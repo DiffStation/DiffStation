@@ -1,0 +1,55 @@
+// Browser preview only: when the page isn't running inside Electron (no preload script),
+// install a `window.api` that talks to src/web/server.ts over HTTP. In the desktop app this does nothing.
+// Must be imported before anything that reads window.api.
+import { API_METHODS, type OperationProgress, type WindowApi } from '../../shared/api'
+
+async function call(method: string, args: unknown[]): Promise<unknown> {
+  const res = await fetch(`/api/${method}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-GitDesk': '1' },
+    body: JSON.stringify(args)
+  })
+  if (!res.ok) throw new Error(`Preview server returned HTTP ${res.status} for ${method}`)
+  const body = (await res.json()) as { value?: unknown; error?: string }
+  if (body.error) throw new Error(body.error)
+  return body.value
+}
+
+if (!('api' in window)) {
+  const methods = Object.fromEntries(API_METHODS.map((name) => [name, (...args: unknown[]) => call(name, args)]))
+  const listeners = new Set<(p: OperationProgress) => void>()
+  new EventSource('/api/events').onmessage = (e) => {
+    const progress = JSON.parse(e.data) as OperationProgress
+    for (const listener of listeners) listener(progress)
+  }
+
+  // There are no native folder pickers in a browser, so ask for the path instead.
+  const askFolder = (message: string, fallback = '~') => {
+    const value = window.prompt(message, fallback)
+    return value && value.trim() ? value.trim() : null
+  }
+
+  const api: WindowApi = {
+    ...(methods as unknown as WindowApi),
+    async addRepo() {
+      const dir = askFolder('Path of a local Git repository (any folder inside it):')
+      return dir ? ((await call('addRepo', [dir])) as Awaited<ReturnType<WindowApi['addRepo']>>) : null
+    },
+    async initRepo() {
+      const dir = askFolder('Create a new repository in this folder:')
+      return dir ? ((await call('initRepo', [dir])) as Awaited<ReturnType<WindowApi['initRepo']>>) : null
+    },
+    async cloneRepo(url) {
+      const parent = askFolder('Clone into which folder? (a subfolder named after the repository is created)')
+      return parent ? ((await call('cloneRepo', [url, parent])) as Awaited<ReturnType<WindowApi['cloneRepo']>>) : null
+    },
+    onProgress(listener) {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    }
+  }
+  ;(window as unknown as { api: WindowApi }).api = api
+  document.title = 'GitDesk (browser preview)'
+}

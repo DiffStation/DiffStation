@@ -1,0 +1,170 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { GitHubRepo } from '../../../shared/api'
+import { relativeTime } from '../format'
+import { useStore } from '../store'
+
+type Tab = 'github' | 'url'
+
+export function CloneDialog({ onClose }: { onClose(): void }) {
+  const account = useStore((s) => s.account)
+  const signIn = useStore((s) => s.signIn)
+  const repos = useStore((s) => s.githubRepos)
+  const loading = useStore((s) => s.githubReposLoading)
+  const loadError = useStore((s) => s.githubReposError)
+  const { loadGitHubRepos, startSignIn, cloneRepo } = useStore.getState()
+
+  const ref = useRef<HTMLDialogElement>(null)
+  const [tab, setTab] = useState<Tab>('github')
+  const [query, setQuery] = useState('')
+  const [selected, setSelected] = useState<GitHubRepo | null>(null)
+  const [url, setUrl] = useState('')
+
+  useEffect(() => {
+    ref.current?.showModal()
+  }, [])
+
+  // Load the list the first time the GitHub tab is shown while signed in (also right after signing in).
+  useEffect(() => {
+    if (tab === 'github' && account && repos === null && !loading && !loadError) void loadGitHubRepos()
+  }, [tab, account, repos, loading, loadError, loadGitHubRepos])
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    const list = repos ?? []
+    return q
+      ? list.filter((r) => r.fullName.toLowerCase().includes(q) || r.description?.toLowerCase().includes(q))
+      : list
+  }, [repos, query])
+
+  const cloneUrl = tab === 'github' ? selected?.cloneUrl : url.trim()
+
+  const clone = (target = cloneUrl) => {
+    if (!target) return
+    onClose()
+    void cloneRepo(target)
+  }
+
+  return (
+    <dialog ref={ref} className="dialog clone-dialog" onCancel={onClose} aria-label="Clone a repository">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault()
+          clone()
+        }}
+      >
+        <h2>Clone a repository</h2>
+        <div className="seg" role="tablist">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'github'}
+            className={tab === 'github' ? 'active' : ''}
+            onClick={() => setTab('github')}
+          >
+            GitHub
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'url'}
+            className={tab === 'url' ? 'active' : ''}
+            onClick={() => setTab('url')}
+          >
+            URL
+          </button>
+        </div>
+
+        {tab === 'github' && !account && (
+          <div className="clone-empty">
+            <p>Sign in to GitHub to see your repositories.</p>
+            <button type="button" className="primary" disabled={signIn !== null} onClick={() => void startSignIn()}>
+              Sign in to GitHub
+            </button>
+          </div>
+        )}
+
+        {tab === 'github' && account && (
+          <>
+            <div className="clone-search">
+              <input
+                autoFocus
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Filter your repositories"
+                aria-label="Filter repositories"
+              />
+              <button
+                type="button"
+                className="ghost"
+                disabled={loading}
+                onClick={() => void loadGitHubRepos()}
+                title="Reload from GitHub"
+              >
+                ↻
+              </button>
+            </div>
+            <ul className="repo-list" role="listbox" aria-label="Your GitHub repositories">
+              {loading && repos === null && <li className="clone-empty">Loading repositories…</li>}
+              {loadError && (
+                <li className="clone-empty">
+                  <p className="warn">{loadError}</p>
+                  <button type="button" onClick={() => void loadGitHubRepos()}>
+                    Retry
+                  </button>
+                </li>
+              )}
+              {repos !== null && filtered.length === 0 && (
+                <li className="clone-empty muted">{query ? 'No repositories match.' : 'No repositories found.'}</li>
+              )}
+              {filtered.map((r) => (
+                <li key={r.id} role="option" aria-selected={selected?.id === r.id}>
+                  <button
+                    type="button"
+                    className={`repo-item ${selected?.id === r.id ? 'selected' : ''}`}
+                    onClick={() => setSelected(r)}
+                    onDoubleClick={() => clone(r.cloneUrl)}
+                    title={r.description ?? r.fullName}
+                  >
+                    <span className="repo-title">
+                      <span className="muted">{r.owner}/</span>
+                      {r.name}
+                      {r.private && <span className="tag">Private</span>}
+                      {r.fork && <span className="tag">Fork</span>}
+                      {r.archived && <span className="tag">Archived</span>}
+                    </span>
+                    <span className="repo-meta">
+                      {r.description && <span className="repo-desc">{r.description}</span>}
+                      <span className="muted">{relativeTime(r.pushedAt)}</span>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+
+        {tab === 'url' && (
+          <label>
+            Repository URL or path
+            <input
+              autoFocus
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+              placeholder="https://github.com/owner/repo.git  or  git@github.com:owner/repo.git"
+            />
+          </label>
+        )}
+
+        <div className="dialog-actions">
+          <span className="muted hint">You'll choose the destination folder next.</span>
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" className="primary" disabled={!cloneUrl}>
+            {tab === 'github' && selected ? `Clone ${selected.name}` : 'Clone'}
+          </button>
+        </div>
+      </form>
+    </dialog>
+  )
+}

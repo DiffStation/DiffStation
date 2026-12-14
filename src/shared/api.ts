@@ -1,0 +1,542 @@
+import type { LineAction } from './patch'
+
+// The contract between the renderer (UI) and the main process (Git, files, dialogs).
+// The preload script exposes exactly these methods as `window.api`.
+
+export interface RepoInfo {
+  id: string
+  name: string
+  path: string
+}
+
+/** Single-letter codes from `git status --porcelain=v2`. `?` = untracked, `U` = conflict. */
+export type ChangeCode = 'M' | 'T' | 'A' | 'D' | 'R' | 'C' | 'U' | '?'
+
+export interface FileStatus {
+  path: string
+  /** Original path for renames/copies. */
+  oldPath?: string
+  /** Change in the index (staged), or null. */
+  index: ChangeCode | null
+  /** Change in the working tree (unstaged), or null. */
+  worktree: ChangeCode | null
+  conflicted: boolean
+}
+
+export interface BranchState {
+  /** Current branch name, or null when HEAD is detached. */
+  head: string | null
+  /** HEAD commit, or null before the first commit. */
+  oid: string | null
+  upstream: string | null
+  ahead: number
+  behind: number
+}
+
+export interface RepoOperation {
+  kind: 'merge' | 'rebase' | 'cherry-pick' | 'revert'
+  /** Git's prepared commit message (MERGE_MSG), if any. */
+  message: string | null
+  /** For a rebase: the branch being rebased (HEAD is detached meanwhile). */
+  branch?: string | null
+}
+
+export interface RepoStatus {
+  branch: BranchState
+  files: FileStatus[]
+  /** A merge / rebase / cherry-pick / revert that is waiting for conflicts to be resolved. */
+  operation: RepoOperation | null
+}
+
+export interface GitIdentity {
+  name: string | null
+  email: string | null
+}
+
+export interface IdentityInfo {
+  /** What Git will use in the current repository (local, global, or included config). */
+  effective: GitIdentity
+  /** The user's global setting (~/.gitconfig). */
+  global: GitIdentity
+}
+
+export type IdentityScope = 'global' | 'repo'
+
+export type ConflictSide = 'ours' | 'theirs'
+
+export type MergeResult = 'up-to-date' | 'fast-forward' | 'merged' | 'conflicts'
+
+/** done = new commit created; empty = the branch already has these changes (nothing was done). */
+export type PickResult = 'done' | 'conflicts' | 'empty'
+
+/**
+ * soft: keep changes staged · mixed: keep changes unstaged · hard: discard changes ·
+ * keep: like hard, but refuses if it would discard local changes (used to undo a reset).
+ */
+export type ResetMode = 'soft' | 'mixed' | 'hard' | 'keep'
+
+/** What resetting HEAD to `target` would do. */
+export interface ResetPreview {
+  target: string
+  /** HEAD now; pass it back to resetTo so a moved branch is not reset by mistake. */
+  head: string
+  /** Current branch, or null when HEAD is detached. */
+  branch: string | null
+  /** Commits that leave the branch. */
+  removed: number
+  /** Commits the branch gains (target is on another line of history). */
+  added: number
+  /** Removed commits that no other branch, tag or remote has (afterwards only in the reflog). */
+  unreferenced: number
+  /** Removed commits already on the upstream branch: pushing afterwards needs a force push. */
+  pushed: number
+  upstream: string | null
+  /** Changed tracked files (a hard reset discards these). */
+  changedFiles: number
+  /** Untracked files (no reset touches them). */
+  untrackedFiles: number
+  /** Why a reset is not possible right now, or null. */
+  blocked: string | null
+}
+
+export interface ResetResult {
+  previous: string
+  current: string
+}
+
+/** The versions of a conflicted file. `null` = that side has no version (deleted, or no common ancestor). */
+export interface ConflictInfo {
+  path: string
+  base: string | null
+  ours: string | null
+  theirs: string | null
+  /** False for binary / non-UTF-8 files and modify/delete conflicts: resolve by picking a side. */
+  textMergeable: boolean
+}
+
+export interface StashEntry {
+  /** Position in the stash list: stash@{index}. Changes when entries are added or dropped. */
+  index: number
+  /** Commit id of the entry; checked before every action. */
+  sha: string
+  /** Branch it was made on, or null if Git's description could not be read. */
+  branch: string | null
+  /** The user's message; empty for an unnamed stash. */
+  message: string
+  /** For an unnamed stash: subject of the commit it was made on. */
+  baseSubject: string | null
+  /** ms since epoch */
+  timestamp: number
+  hasUntracked: boolean
+}
+
+/** Identifies a stash entry: the index must still point at the same commit. */
+export interface StashRef {
+  index: number
+  sha: string
+}
+
+export interface StashSaveOptions {
+  message: string
+  includeUntracked: boolean
+  /** Stash only the staged changes (leave unstaged and untracked ones in place). */
+  stagedOnly: boolean
+}
+
+export type StashApplyResult = 'applied' | 'conflicts'
+
+/** One commit in a file's history. */
+export interface FileHistoryEntry {
+  sha: string
+  parents: string[]
+  author: string
+  email: string
+  /** ms since epoch */
+  timestamp: number
+  subject: string
+  /** A (added), M, D, R (renamed), C (copied), T */
+  status: string
+  /** The file's path in this commit. */
+  path: string
+  /** For a rename / copy: the path before. */
+  oldPath: string | null
+}
+
+export interface BlameCommit {
+  sha: string
+  author: string
+  email: string
+  timestamp: number
+  summary: string
+  /** The file's path in this commit. */
+  path: string
+  /** The commit before this one that touched the file (for "blame before this commit"). */
+  previous: { sha: string; path: string } | null
+  /** Lines changed in the working copy and not committed yet. */
+  uncommitted: boolean
+}
+
+export interface BlameLine {
+  sha: string
+  /** Line number in the commit that last changed it. */
+  origLine: number
+  /** Line number in the blamed version (1-based). */
+  line: number
+  text: string
+}
+
+export interface BlameResult {
+  path: string
+  /** The commit blamed at, or null for the working copy. */
+  rev: string | null
+  lines: BlameLine[]
+  commits: Record<string, BlameCommit>
+}
+
+export interface BranchDeleteInfo {
+  /** `feature` or, for a remote branch, `origin/feature` */
+  name: string
+  remote: boolean
+  /** Tip commit; pass it back as expectedSha. */
+  sha: string
+  /** Checked out (cannot be deleted). */
+  current: boolean
+  /** Commits that no other branch, remote branch, tag or HEAD has: lost from view if deleted. */
+  uniqueCommits: number
+  upstream: string | null
+  upstreamExists: boolean
+  /** For a remote branch: the remote, e.g. `origin`. */
+  remoteName: string | null
+}
+
+export interface DeletedBranch {
+  name: string
+  sha: string
+  upstream: string | null
+  /** The remote branch that was deleted too, if any. */
+  deletedUpstream: string | null
+}
+
+export interface RebasePreview {
+  /** The branch being rebased (current), or null when HEAD is detached. */
+  branch: string | null
+  onto: string
+  /** HEAD now; pass it back to rebaseOnto. */
+  head: string
+  /** Commits that get replayed (new ids) on top of `onto`. */
+  replay: number
+  /** Merge commits among them: a rebase flattens them. */
+  merges: number
+  /** Commits on `onto` that the branch gains. 0 = already up to date. */
+  incoming: number
+  /** Replayed commits already on the upstream: the next push needs a force push. */
+  pushed: number
+  upstream: string | null
+  /** Uncommitted changes to tracked files (the rebase must stash them). */
+  changedFiles: number
+  blocked: string | null
+}
+
+export interface RebaseResult {
+  outcome: 'up-to-date' | 'fast-forward' | 'rebased' | 'conflicts'
+  /** HEAD before the rebase (for Undo). */
+  previous: string
+  /** The autostashed changes could not be re-applied cleanly: they are kept in the stash list. */
+  autostashConflict: boolean
+}
+
+export interface ForcePushPreview {
+  branch: string
+  remote: string
+  remoteBranch: string
+  localSha: string
+  /** The remote branch as of the last fetch: the push only goes through if it is still there. */
+  remoteSha: string
+  /** Local commits the remote does not have. */
+  ahead: number
+  /** Remote commits the push removes from the branch. */
+  overwritten: number
+  /** The newest of those (up to 50). */
+  lost: { sha: string; author: string; timestamp: number; subject: string }[]
+  /** The remote's default branch (e.g. main): overwriting it affects everyone most. */
+  isDefaultBranch: boolean
+}
+
+export interface Branch {
+  /** Short name, e.g. `main` or `origin/main`. */
+  name: string
+  oid: string
+  remote: boolean
+  current: boolean
+  upstream: string | null
+}
+
+export interface Commit {
+  sha: string
+  parents: string[]
+  author: string
+  email: string
+  /** Author time, ms since epoch. */
+  timestamp: number
+  subject: string
+  /** Decorations, e.g. `HEAD -> main`, `origin/main`, `tag: v1.0`. */
+  refs: string[]
+}
+
+export interface DiffRequest {
+  path: string
+  staged: boolean
+  untracked: boolean
+}
+
+export interface LineActionRequest extends DiffRequest {
+  action: LineAction
+  /** The diff text the user made the selection on (must still match the file's current diff). */
+  diff: string
+  /** Indices into splitDiffLines(diff) of the selected `+`/`-` lines. */
+  lines: number[]
+}
+
+export interface DiscardRequest {
+  path: string
+  untracked: boolean
+}
+
+export interface GitHubAccount {
+  id: number
+  login: string
+  name: string
+  /** Primary verified email, if GitHub shared it. */
+  email: string | null
+  avatarUrl: string
+  /** False when the OS has no secure storage: the user must sign in again next launch. */
+  remembered: boolean
+}
+
+export interface DeviceCodeInfo {
+  /** Code the user types at verificationUri, e.g. `ABCD-1234`. */
+  userCode: string
+  verificationUri: string
+  /** Seconds until the code expires. */
+  expiresIn: number
+}
+
+export interface GitHubRepo {
+  id: number
+  name: string
+  /** `owner/name` */
+  fullName: string
+  owner: string
+  private: boolean
+  fork: boolean
+  archived: boolean
+  description: string | null
+  cloneUrl: string
+  htmlUrl: string
+  /** Last push, ms since epoch. */
+  pushedAt: number
+}
+
+/** One progress update parsed from Git's `--progress` output. */
+export interface ProgressPhase {
+  /** Human-readable phase, e.g. `Downloading`. */
+  phase: string
+  /** Overall progress, 0–100. */
+  percent: number
+  /** e.g. `450 / 1,000 · 1.20 MiB | 2.30 MiB/s` */
+  detail: string
+}
+
+export type ProgressOperation = 'clone' | 'fetch' | 'pull' | 'push'
+
+export interface OperationProgress extends ProgressPhase {
+  operation: ProgressOperation
+  /** The repository, or null for a clone (it has no id yet). */
+  repoId: string | null
+}
+
+export interface GitDesktopApi {
+  // Repositories
+  listRepos(): Promise<RepoInfo[]>
+  addRepo(): Promise<RepoInfo | null>
+  initRepo(): Promise<RepoInfo | null>
+  /** Asks for a parent folder, then clones. Resolves null if the user cancels the picker or the clone. */
+  cloneRepo(url: string): Promise<RepoInfo | null>
+  /** Stop the running clone and remove its partial folder. */
+  cancelClone(): Promise<void>
+  removeRepo(repoId: string): Promise<void>
+  openInFileManager(repoId: string): Promise<void>
+
+  // Working copy
+  status(repoId: string): Promise<RepoStatus>
+  diff(repoId: string, req: DiffRequest): Promise<string>
+  stage(repoId: string, paths: string[]): Promise<void>
+  unstage(repoId: string, paths: string[]): Promise<void>
+  discard(repoId: string, files: DiscardRequest[]): Promise<void>
+  /** Stage / unstage / discard selected lines of one file. */
+  applyLines(repoId: string, req: LineActionRequest): Promise<void>
+
+  // Git identity (user.name / user.email)
+  /** The identity for a repository (or only the global one, for null). */
+  gitIdentity(repoId: string | null): Promise<IdentityInfo>
+  /** Save the identity for all repositories (global) or only for repoId. */
+  setGitIdentity(name: string, email: string, scope: IdentityScope, repoId: string | null): Promise<void>
+
+  // Conflicts
+  conflictInfo(repoId: string, path: string): Promise<ConflictInfo>
+  /** Write the merged text to the file and mark it resolved. */
+  resolveConflict(repoId: string, path: string, content: string): Promise<void>
+  /** Resolve by taking one side's whole version. */
+  resolveConflictWithSide(repoId: string, path: string, side: ConflictSide): Promise<void>
+  abortOperation(repoId: string): Promise<void>
+  continueOperation(repoId: string): Promise<void>
+  commit(repoId: string, message: string, amend: boolean): Promise<void>
+
+  // History & branches
+  log(repoId: string, limit: number): Promise<Commit[]>
+  showCommit(repoId: string, sha: string): Promise<string>
+  branches(repoId: string): Promise<Branch[]>
+  checkout(repoId: string, name: string, remote: boolean): Promise<void>
+  createBranch(repoId: string, name: string): Promise<void>
+  /** Merge a local or remote branch into the current branch. Conflicts are a result, not an error. */
+  mergeBranch(repoId: string, name: string): Promise<MergeResult>
+  /** Rename a local branch; unsetUpstream stops it tracking the old remote branch name. */
+  renameBranch(repoId: string, oldName: string, newName: string, unsetUpstream: boolean): Promise<void>
+  branchDeleteInfo(repoId: string, name: string, remote: boolean): Promise<BranchDeleteInfo>
+  /** Delete a local branch (and optionally its upstream on the remote). */
+  deleteBranch(
+    repoId: string,
+    name: string,
+    options: { force: boolean; deleteUpstream: boolean; expectedSha: string }
+  ): Promise<DeletedBranch>
+  /** Delete a branch on its remote, e.g. `origin/feature`. */
+  deleteRemoteBranch(repoId: string, name: string, expectedSha: string): Promise<void>
+  rebasePreview(repoId: string, onto: string): Promise<RebasePreview>
+  /** Rebase the current branch onto a local or remote branch. Conflicts are a result, not an error. */
+  rebaseOnto(repoId: string, onto: string, autostash: boolean, expectedHead: string): Promise<RebaseResult>
+  /** During a rebase: drop the commit it stopped at and go on. */
+  rebaseSkip(repoId: string): Promise<void>
+  /** Undo a local delete. */
+  restoreBranch(repoId: string, name: string, sha: string, upstream: string | null): Promise<void>
+  /** Apply a commit from another branch onto the current branch as a new commit. */
+  cherryPick(repoId: string, sha: string): Promise<PickResult>
+  /** Create a new commit on the current branch that undoes one of its commits. */
+  revertCommit(repoId: string, sha: string): Promise<PickResult>
+  resetPreview(repoId: string, sha: string): Promise<ResetPreview>
+  /** Move HEAD (and the current branch) to a commit. Fails if HEAD is no longer expectedHead. */
+  resetTo(repoId: string, sha: string, mode: ResetMode, expectedHead: string): Promise<ResetResult>
+
+  // Files: history and blame
+  listFiles(repoId: string): Promise<{ files: string[]; truncated: boolean }>
+  /** Commits that changed the file, newest first, following renames. */
+  fileHistory(repoId: string, path: string): Promise<FileHistoryEntry[]>
+  /** One commit's change to one file. Pass oldPath for a rename. */
+  fileDiff(repoId: string, sha: string, path: string, oldPath: string | null): Promise<string>
+  /** Blame the working-copy file (rev null) or the file as of a commit. */
+  blame(repoId: string, path: string, rev: string | null): Promise<BlameResult>
+
+  // Stash
+  stashes(repoId: string): Promise<StashEntry[]>
+  stashSave(repoId: string, options: StashSaveOptions): Promise<void>
+  stashShow(repoId: string, ref: StashRef): Promise<string>
+  /** Apply (pop = and then drop) an entry. Conflicts are a result, not an error; a pop then keeps the entry. */
+  stashApply(repoId: string, ref: StashRef, pop: boolean): Promise<StashApplyResult>
+  stashDrop(repoId: string, ref: StashRef): Promise<void>
+
+  // Remotes
+  fetch(repoId: string): Promise<void>
+  pull(repoId: string): Promise<void>
+  push(repoId: string): Promise<void>
+  forcePushPreview(repoId: string): Promise<ForcePushPreview>
+  /** Force push with lease: refused if the remote branch is no longer at expectedRemoteSha. */
+  forcePush(repoId: string, expectedLocalSha: string, expectedRemoteSha: string): Promise<void>
+
+  // GitHub account (OAuth Device Flow)
+  githubAccount(): Promise<GitHubAccount | null>
+  /** Request a device code. Show userCode to the user, then call githubSignInWait. */
+  githubSignInStart(): Promise<DeviceCodeInfo>
+  /** Resolves once the user approves in the browser; rejects on expiry, denial or cancel. */
+  githubSignInWait(): Promise<GitHubAccount>
+  githubSignInCancel(): Promise<void>
+  githubSignOut(): Promise<void>
+  /** Repositories the signed-in user can access (owned, collaborator, organization). */
+  githubRepos(): Promise<GitHubRepo[]>
+}
+
+export const API_METHODS = [
+  'listRepos',
+  'addRepo',
+  'initRepo',
+  'cloneRepo',
+  'cancelClone',
+  'removeRepo',
+  'openInFileManager',
+  'status',
+  'diff',
+  'stage',
+  'unstage',
+  'discard',
+  'applyLines',
+  'gitIdentity',
+  'setGitIdentity',
+  'conflictInfo',
+  'resolveConflict',
+  'resolveConflictWithSide',
+  'abortOperation',
+  'continueOperation',
+  'commit',
+  'log',
+  'showCommit',
+  'branches',
+  'checkout',
+  'createBranch',
+  'mergeBranch',
+  'renameBranch',
+  'branchDeleteInfo',
+  'deleteBranch',
+  'deleteRemoteBranch',
+  'restoreBranch',
+  'rebasePreview',
+  'rebaseOnto',
+  'rebaseSkip',
+  'cherryPick',
+  'revertCommit',
+  'resetPreview',
+  'resetTo',
+  'listFiles',
+  'fileHistory',
+  'fileDiff',
+  'blame',
+  'stashes',
+  'stashSave',
+  'stashShow',
+  'stashApply',
+  'stashDrop',
+  'fetch',
+  'pull',
+  'push',
+  'forcePushPreview',
+  'forcePush',
+  'githubAccount',
+  'githubSignInStart',
+  'githubSignInWait',
+  'githubSignInCancel',
+  'githubSignOut',
+  'githubRepos'
+] as const satisfies readonly (keyof GitDesktopApi)[]
+
+// Compile-time check: fails if a method of GitDesktopApi is missing from API_METHODS.
+type Missing = Exclude<keyof GitDesktopApi, (typeof API_METHODS)[number]>
+const allMethodsListed: [Missing] extends [never] ? true : Missing = true
+void allMethodsListed
+
+// Events pushed from the main process (not request/response).
+export const PROGRESS_CHANNEL = 'event:progress'
+
+export interface GitDesktopEvents {
+  /** Subscribe to clone/fetch/pull/push progress; returns an unsubscribe function. */
+  onProgress(listener: (progress: OperationProgress) => void): () => void
+}
+
+/** What the preload script exposes as `window.api`. */
+export type WindowApi = GitDesktopApi & GitDesktopEvents

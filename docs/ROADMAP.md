@@ -1,0 +1,60 @@
+# Roadmap
+
+Goal: everyday simplicity together with the power features of advanced Git clients, as free, open-source software.
+
+> We write our own code and design our own look. Do not copy another product's UI assets, icons or names, and do not use proprietary packages.
+
+## Phase 1: Core (everyday essentials)
+- [x] Add / clone / create repositories
+- [x] Status, stage/unstage files, discard, commit, amend
+- [x] Diff viewer
+- [x] History with commit graph
+- [x] Branches: list, checkout, create; fetch / pull / push
+- [ ] File watcher (`@parcel/watcher`) instead of refresh-on-focus
+- [x] Clone progress bar with cancel (`git clone --progress`)
+- [x] Fetch / pull / push progress in the toolbar
+- [x] Force push with lease (▾ next to Push): lists the remote commits it removes; refused if anyone pushed since your fetch
+- [x] Merge a branch into the current one (sidebar menu: right-click or ⋯)
+- [x] Branch rename / delete (local and on the remote; warns about unique commits; Undo for local deletes)
+- [x] Rebase the current branch onto a branch (preview, autostash, skip / continue / abort, Undo)
+- [ ] Branch compare
+- [ ] Settings: name/email, default clone folder, theme
+- [x] **GitHub sign-in** (OAuth device flow, token stored with Electron `safeStorage`); HTTPS fetch/pull/push/clone to github.com use it automatically
+- [x] Clone dialog: pick from your GitHub repositories (filter, private/fork/archived tags) or paste a URL
+- [x] Git name / email setup: prompted when missing or when Git refuses; global or per-repo; GitHub email / no-reply suggestions
+- [ ] GitHub Enterprise Server (custom host)
+
+## Phase 2: Power staging
+- [x] Stage / unstage / discard **individual hunks and lines** (partial patch + `git apply`)
+- [x] Keyboard line selection in the diff (arrow keys + Space), drag to select
+- [ ] Monaco-based diff (side-by-side + inline, syntax highlighting)
+- [x] Stash: save (optionally with untracked files, or staged changes only), list, view, apply, pop, drop
+- [x] Cherry-pick and revert from History (context menu and buttons; conflicts go to the merge editor)
+- [x] Reset (soft / mixed / hard) from History, with a preview of what it changes and Undo
+- [x] Blame and file history (Files tab: follows renames, "blame before this commit", opens from Changes, History and diff headers)
+- [ ] Undo / redo for the last action (via reflog)
+
+## Phase 3: Graph and merge (power features)
+- [ ] Virtualized graph for 100k+ commits (TanStack Virtual, layout in a worker)
+- [ ] Graph context menu: checkout, branch here, tag, cherry-pick, rebase onto, merge
+- [ ] **Drag and drop a branch onto another** to merge or rebase
+- [ ] Search and filter commits (message, author, sha, file)
+- [x] **3-way merge editor**: per-conflict accept current / incoming / both / edit; side pick for binary + modify/delete; abort / continue merge, rebase, cherry-pick, revert
+- [ ] Merge editor on Monaco (syntax highlighting, in-place editing of the whole result)
+- [ ] **Interactive rebase** editor (reorder, squash, fixup, reword, drop)
+- [ ] Compare any two commits or branches
+
+## Phase 4: GitHub and other hosts
+- [ ] Pull requests: list, check out, create, view checks/CI status
+- [ ] Issues list, link commits to issues
+- [ ] Fork & "publish repository" to GitHub
+- [ ] Provider interface → GitLab, Bitbucket, Gitea
+
+## Phase 5: Polish & distribution
+- [ ] Command palette (Ctrl+Shift+P) and keyboard shortcuts
+- [ ] Light theme, high-contrast theme, i18n
+- [ ] Auto-update (electron-updater + GitHub Releases)
+- [ ] Code signing (SignPath.io for OSS) to avoid SmartScreen warnings
+- [ ] Windows extras: Explorer context menu, jump lists, `core.longpaths`
+- [ ] Workspaces (groups of repos), worktrees, submodules, LFS
+- [ ] Built-in terminal (xterm.js + node-pty)

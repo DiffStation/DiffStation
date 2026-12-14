@@ -1,0 +1,30 @@
+appId: io.github.gitdesk.app # TODO: change when the project has its final name
+productName: GitDesk
+directories:
+  buildResources: build
+  output: dist
+files:
+  - out/**
+  - package.json
+# dugite ships a real Git binary; it must live outside the asar archive to be executable.
+# Note: dugite downloads the Git build for the OS it is *installed* on, so build the
+# Windows installer on Windows (see .github/workflows/build.yml).
+asarUnpack:
+  - node_modules/dugite/git/**
+win:
+  target:
+    - nsis
+    - portable
+  artifactName: ${productName}-${version}-${arch}-${target}.${ext}
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+linux:
+  target:
+    - AppImage
+  category: Development
+mac:
+  target:
+    - dmg
+  category: public.app-category.developer-tools

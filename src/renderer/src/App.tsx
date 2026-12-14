@@ -1,0 +1,108 @@
+import { useEffect } from 'react'
+import { DeleteBranchDialog, RebaseDialog, RenameBranchDialog } from './components/BranchDialogs'
+import { ForcePushDialog } from './components/ForcePushDialog'
+import { ChangesView } from './components/ChangesView'
+import { CloneDialog } from './components/CloneDialog'
+import { CloneProgressDialog } from './components/CloneProgressDialog'
+import { FileView } from './components/FileView'
+import { HistoryView } from './components/HistoryView'
+import { IdentityDialog } from './components/IdentityDialog'
+import { ResetDialog } from './components/ResetDialog'
+import { Sidebar } from './components/Sidebar'
+import { SignInDialog } from './components/SignInDialog'
+import { StashDialog } from './components/StashDialog'
+import { StashView } from './components/StashView'
+import { TextDialog } from './components/TextDialog'
+import { Toolbar } from './components/Toolbar'
+import { Welcome } from './components/Welcome'
+import { useStore } from './store'
+
+export function App() {
+  const repoId = useStore((s) => s.repoId)
+  const view = useStore((s) => s.view)
+  const error = useStore((s) => s.error)
+  const notice = useStore((s) => s.notice)
+  const noticeAction = useStore((s) => s.noticeAction)
+  const busy = useStore((s) => s.busy)
+  const dialog = useStore((s) => s.dialog)
+  const signIn = useStore((s) => s.signIn)
+  const cloning = useStore((s) => s.clone !== null)
+  const { init, refresh, setError, setNotice, setDialog, run } = useStore.getState()
+
+  useEffect(() => {
+    void init()
+    // Pick up changes made outside the app (editor, terminal) when the window regains focus.
+    const onFocus = () => void refresh()
+    window.addEventListener('focus', onFocus)
+    return () => window.removeEventListener('focus', onFocus)
+  }, [init, refresh])
+
+  return (
+    <div className="app">
+      <Toolbar />
+      {error && (
+        <div className="error-banner" role="alert">
+          <pre>{error}</pre>
+          <button className="ghost" onClick={() => setError(null)} aria-label="Dismiss error">
+            ✕
+          </button>
+        </div>
+      )}
+      {notice && (
+        <div className="notice-banner" role="status">
+          <span>{notice}</span>
+          {noticeAction && (
+            <button className="small" disabled={!!busy} onClick={noticeAction.run}>
+              {noticeAction.label}
+            </button>
+          )}
+          <button className="ghost" onClick={() => setNotice(null)} aria-label="Dismiss message">
+            ✕
+          </button>
+        </div>
+      )}
+      {repoId ? (
+        <div className="workspace">
+          <Sidebar />
+          <main className="main">
+            {view === 'changes' ? (
+              <ChangesView />
+            ) : view === 'history' ? (
+              <HistoryView />
+            ) : view === 'files' ? (
+              <FileView />
+            ) : (
+              <StashView />
+            )}
+          </main>
+        </div>
+      ) : (
+        <Welcome />
+      )}
+
+      {signIn && <SignInDialog />}
+      {cloning && <CloneProgressDialog />}
+      {dialog === 'clone' && <CloneDialog onClose={() => setDialog(null)} />}
+      {dialog === 'identity' && <IdentityDialog />}
+      {dialog === 'stash' && <StashDialog />}
+      {dialog === 'reset' && <ResetDialog />}
+      {dialog === 'renameBranch' && <RenameBranchDialog />}
+      {dialog === 'deleteBranch' && <DeleteBranchDialog />}
+      {dialog === 'rebase' && <RebaseDialog />}
+      {dialog === 'forcePush' && <ForcePushDialog />}
+      {dialog === 'branch' && (
+        <TextDialog
+          title="Create a branch"
+          label="Branch name"
+          placeholder="feature/my-change"
+          confirmLabel="Create branch"
+          onCancel={() => setDialog(null)}
+          onSubmit={(name) => {
+            setDialog(null)
+            void run('Creating branch', (id) => window.api.createBranch(id, name))
+          }}
+        />
+      )}
+    </div>
+  )
+}

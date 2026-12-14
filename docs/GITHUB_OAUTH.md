@@ -1,0 +1,43 @@
+# GitHub sign-in setup
+
+GitDesk signs in with GitHub's **OAuth Device Flow**. The app shows a short code, the user enters it at github.com/login/device, and GitDesk receives a token. Device Flow needs **no client secret**, so nothing private ships inside the app.
+
+## 1. Register an OAuth App (once, by the maintainer)
+
+1. Go to GitHub → **Settings → Developer settings → OAuth Apps → New OAuth App**.
+   For an organization: **Org settings → Developer settings → OAuth Apps**.
+2. Fill in:
+   - **Application name:** GitDesk (users see this name on the consent screen)
+   - **Homepage URL:** your project's repository URL
+   - **Authorization callback URL:** `http://127.0.0.1/callback`. GitHub requires a value, but Device Flow never uses it.
+3. Create the app, then tick **Enable Device Flow** and save.
+4. Copy the **Client ID**. Do *not* generate a client secret; the app doesn't need one.
+
+## 2. Configure the app
+
+Put the Client ID in `src/main/github/config.ts`:
+
+```ts
+export const GITHUB_CLIENT_ID = 'Ov23li…'
+```
+
+A client ID is public, so committing it is fine. To test without editing the file:
+
+```bash
+GITDESK_GITHUB_CLIENT_ID=Ov23li… npm run dev
+```
+
+## How it works
+
+| Step | Where |
+|---|---|
+| Request a device code, then poll for the token | `src/main/github/auth.ts` (main process only) |
+| Token storage | Encrypted with Electron `safeStorage` (Windows DPAPI, macOS Keychain, Linux libsecret/kwallet) in `github-account.json` in the app's data folder. If the OS has no secure storage, the token is kept in memory only. |
+| Git authentication | The token is given to Git through `GIT_CONFIG_*` environment variables as `http.https://github.com/.extraheader`. It is sent only to `https://github.com/`, never written to `.git/config`, and never on a command line. |
+| Renderer | Never sees the token. It only gets the account's login, name and avatar. |
+
+Scopes requested: `repo workflow read:org user:email`.
+
+## Signing out
+
+**Sign out** deletes the stored token from this computer. To revoke the token on GitHub as well, the user goes to **Settings → Applications → Authorized OAuth Apps → GitDesk → Revoke**.

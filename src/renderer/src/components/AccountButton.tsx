@@ -1,0 +1,33 @@
+import { useStore } from '../store'
+
+export function AccountButton() {
+  const account = useStore((s) => s.account)
+  const signIn = useStore((s) => s.signIn)
+  const { startSignIn, signOut } = useStore.getState()
+
+  if (!account) {
+    return (
+      <button onClick={() => void startSignIn()} disabled={signIn !== null}>
+        Sign in to GitHub
+      </button>
+    )
+  }
+
+  const title =
+    `Signed in to GitHub as ${account.login}` +
+    (account.remembered ? '' : '\nNo secure storage available: you will need to sign in again next launch.') +
+    '\nClick to sign out.'
+
+  return (
+    <button
+      className="ghost account"
+      title={title}
+      onClick={() => {
+        if (confirm(`Sign out of GitHub (${account.login})?`)) void signOut()
+      }}
+    >
+      <img src={account.avatarUrl} alt="" width={20} height={20} />
+      {account.login}
+    </button>
+  )
+}

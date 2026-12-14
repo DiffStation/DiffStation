@@ -1,0 +1,79 @@
+# GitDesk
+
+> Working title. Pick the final name before the first public release.
+
+An open-source desktop Git client for Windows (and macOS and Linux). The everyday flow is simple, and the power features are those of a full Git GUI: a commit graph, line-level staging, a 3-way merge editor and interactive rebase.
+
+Built with Electron, React, TypeScript and [dugite](https://github.com/desktop/dugite). dugite bundles its own Git, so users don't need Git installed.
+
+## Status
+
+**v0.1 (Phase 1 in progress).** It works today:
+
+- Add, clone and create repositories, with a repository switcher
+- Changes view: unstaged and staged lists, stage/unstage per file or all, discard (new files go to the Recycle Bin)
+- Diff viewer with line numbers
+- Commit, and amend the last commit
+- History with a **commit graph** (all branches), ref badges and a commit diff
+- Local and remote branches: double-click to check out, create a branch
+- Fetch, pull and push (sets the upstream on the first push)
+- **Sign in to GitHub** (Device Flow). Private repos then work over HTTPS with no extra setup. See [docs/GITHUB_OAUTH.md](docs/GITHUB_OAUTH.md) for the one-time OAuth App registration.
+
+See [docs/ROADMAP.md](docs/ROADMAP.md) for what comes next.
+
+## Develop
+
+Requirements: **Node.js 22+**. You don't need Git installed to run the app, but you need it to work on this repository.
+
+```bash
+npm install        # also downloads Electron and dugite's bundled Git
+npm run dev        # start the app with hot reload
+npm run typecheck
+npm run build
+```
+
+### Build an installer
+
+```bash
+npm run dist:win     # run on Windows → dist/*.exe (NSIS installer + portable)
+npm run dist:linux   # run on Linux   → dist/*.AppImage
+```
+
+dugite downloads the Git build for the OS it is installed on, so **build each platform on that platform**. CI does this; see `.github/workflows/build.yml`.
+
+## Project layout
+
+```
+src/
+  shared/api.ts        Typed contract between UI and main process
+  main/                Electron main process
+    git/exec.ts        Runs Git (dugite) + per-repo command queue
+    git/commands.ts    status, diff, stage, commit, log, branches, fetch/pull/push…
+    git/parse.ts       Parsers for porcelain v2 / log / for-each-ref output
+    github/auth.ts     GitHub Device Flow sign-in, token storage, Git auth
+    repos.ts           Saved repository list
+    ipc.ts             IPC handlers (dialogs, validation, queueing)
+  preload/index.ts     Exposes window.api (contextIsolation + sandbox)
+  renderer/            React UI
+    src/store.ts       App state (zustand)
+    src/graph.ts       Commit-graph lane layout
+    src/components/    Toolbar, Sidebar, ChangesView, HistoryView, DiffView…
+```
+
+### Security model
+
+- The renderer is sandboxed (`contextIsolation`, `sandbox`, no Node). It can only call the methods in `src/shared/api.ts`.
+- The renderer refers to repositories by id. The main process acts only on repositories the user added.
+- Git runs with `GIT_TERMINAL_PROMPT=0` and `GIT_LITERAL_PATHSPECS=1`, and paths are passed on stdin, never interpreted as options.
+
+## Contributing
+
+Issues and PRs are welcome. Please open an issue before starting a large feature.
+
+## License
+
+GitDesk is free software: you can redistribute it and/or modify it under the terms of the [GNU General Public License](LICENSE) as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+
+Copyright (C) 2026 Ahsan Habib
+
+"Git" is a trademark of the Software Freedom Conservancy.

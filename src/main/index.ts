@@ -1,0 +1,64 @@
+import { app, BrowserWindow, shell } from 'electron'
+import { join } from 'node:path'
+import { loadAccount } from './github/auth'
+import { registerIpc } from './ipc'
+import { setDataDir } from './repos'
+
+// In the packaged app, dugite's Git binary lives outside app.asar (see electron-builder.yml).
+if (app.isPackaged) {
+  process.env.LOCAL_GIT_DIRECTORY = join(
+    process.resourcesPath,
+    'app.asar.unpacked',
+    'node_modules',
+    'dugite',
+    'git'
+  )
+}
+
+function createWindow(): void {
+  const win = new BrowserWindow({
+    width: 1360,
+    height: 860,
+    minWidth: 960,
+    minHeight: 600,
+    show: false,
+    title: 'GitDesk',
+    backgroundColor: '#16181d',
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: join(__dirname, '../preload/index.js'),
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false
+    }
+  })
+
+  win.once('ready-to-show', () => win.show())
+
+  // Links open in the user's browser; the app window never navigates away.
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (url.startsWith('https://')) void shell.openExternal(url)
+    return { action: 'deny' }
+  })
+  win.webContents.on('will-navigate', (event) => event.preventDefault())
+
+  if (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) {
+    void win.loadURL(process.env.ELECTRON_RENDERER_URL)
+  } else {
+    void win.loadFile(join(__dirname, '../renderer/index.html'))
+  }
+}
+
+app.whenReady().then(async () => {
+  setDataDir(app.getPath('userData'))
+  await loadAccount()
+  registerIpc()
+  createWindow()
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow()
+  })
+})
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') app.quit()
+})

@@ -1,0 +1,235 @@
+// API handlers that need no Electron. Shared by the desktop app (ipc.ts) and the
+// browser preview server (src/web/server.ts), which each add their own host-specific parts:
+// folder pickers, the file manager, the trash, and GitHub sign-in.
+import type { ChildProcess } from 'node:child_process'
+import { existsSync, promises as fs } from 'node:fs'
+import { homedir } from 'node:os'
+import { join, resolve, sep } from 'node:path'
+import type {
+  DiscardRequest,
+  GitDesktopApi,
+  OperationProgress,
+  ProgressOperation,
+  ProgressPhase,
+  RepoInfo
+} from '../shared/api'
+import * as cmd from './git/commands'
+import * as conflicts from './git/conflicts'
+import { enqueue } from './git/exec'
+import * as identity from './git/identity'
+import * as branchOps from './git/branchOps'
+import * as files from './git/files'
+import * as pick from './git/pick'
+import * as rebaseCmd from './git/rebase'
+import * as resetCmd from './git/reset'
+import * as stash from './git/stash'
+import * as repos from './repos'
+
+export interface Host {
+  /** Deliver a progress update to the UI. */
+  sendProgress(progress: OperationProgress): void
+  /** Move a file to the Recycle Bin / Trash. */
+  trash(absolutePath: string): Promise<void>
+}
+
+/** The handlers in this file; the host adds the rest of GitDesktopApi. */
+export type CoreHandlers = Omit<
+  GitDesktopApi,
+  | 'addRepo'
+  | 'initRepo'
+  | 'cloneRepo'
+  | 'openInFileManager'
+  | 'githubAccount'
+  | 'githubSignInStart'
+  | 'githubSignInWait'
+  | 'githubSignInCancel'
+  | 'githubSignOut'
+  | 'githubRepos'
+>
+
+/** Resolve a repo id to its path and run the command in that repo's queue. */
+function inRepo<A extends unknown[], R>(fn: (repoPath: string, ...args: A) => Promise<R>) {
+  return async (repoId: string, ...args: A): Promise<R> => {
+    const repo = await repos.getRepo(repoId)
+    return enqueue(repo.path, () => fn(repo.path, ...args))
+  }
+}
+
+export function repoNameFromUrl(url: string): string {
+  const name = url.trim().replace(/[/\\]+$/, '').replace(/\.git$/, '').split(/[/:\\]/).pop()
+  if (!name || name === '.' || name === '..') throw new Error('Cannot work out a folder name from that URL')
+  return name
+}
+
+interface CloneJob {
+  process: ChildProcess | null
+  cancelled: boolean
+}
+
+export function createCore(host: Host) {
+  /** Report progress at most every 100 ms, but always when the phase changes or it completes. */
+  function progressReporter(operation: ProgressOperation, repoId: string | null): (p: ProgressPhase) => void {
+    let last: ProgressPhase | null = null
+    let lastSent = 0
+    return (p) => {
+      const now = Date.now()
+      if (last && p.phase === last.phase && p.percent < 100 && now - lastSent < 100) return
+      last = p
+      lastSent = now
+      host.sendProgress({ ...p, operation, repoId })
+    }
+  }
+
+  /** A network command in a repo's queue that reports progress. */
+  function withProgress(
+    operation: ProgressOperation,
+    fn: (repoPath: string, onProgress: (p: ProgressPhase) => void) => Promise<void>
+  ) {
+    return async (repoId: string): Promise<void> => {
+      const repo = await repos.getRepo(repoId)
+      const report = progressReporter(operation, repoId)
+      return enqueue(repo.path, () => {
+        report({ phase: 'Connecting', percent: 0, detail: '' })
+        return fn(repo.path, report)
+      })
+    }
+  }
+
+  async function discard(repoPath: string, files: DiscardRequest[]): Promise<void> {
+    if (!Array.isArray(files)) throw new Error('Invalid file list')
+    await cmd.discardTracked(
+      repoPath,
+      files.filter((f) => !f.untracked).map((f) => f.path)
+    )
+    // Untracked files go to the Recycle Bin / Trash, so a mistake can be undone.
+    const root = resolve(repoPath) + sep
+    for (const f of files.filter((f) => f.untracked)) {
+      const abs = resolve(repoPath, f.path)
+      if (!abs.startsWith(root)) throw new Error(`Refusing to delete a file outside the repository: ${f.path}`)
+      await host.trash(abs)
+    }
+  }
+
+  let activeClone: CloneJob | null = null
+
+  /** Add an existing repository (any folder inside it). */
+  async function addRepoAt(dir: string): Promise<RepoInfo> {
+    let top: string
+    try {
+      top = await cmd.toplevel(dir)
+    } catch {
+      throw new Error('That folder is not a Git repository. Use "Create" to start a new one there.')
+    }
+    return repos.addRepo(top)
+  }
+
+  async function initRepoAt(dir: string): Promise<RepoInfo> {
+    await cmd.init(dir)
+    return repos.addRepo(dir)
+  }
+
+  /** Clone into parent/<name from URL>. Resolves null if cancelled. */
+  async function cloneInto(url: string, parent: string): Promise<RepoInfo | null> {
+    if (typeof url !== 'string' || !url.trim()) throw new Error('Enter a repository URL')
+    const target = join(parent, repoNameFromUrl(url))
+    if (existsSync(target)) throw new Error(`A folder named "${target}" already exists`)
+    if (activeClone) throw new Error('Another clone is still running')
+
+    const job: CloneJob = { process: null, cancelled: false }
+    activeClone = job
+    const report = progressReporter('clone', null)
+    report({ phase: 'Connecting', percent: 0, detail: url.trim() })
+    try {
+      await cmd.clone(url.trim(), target, report, (child) => {
+        job.process = child
+        if (job.cancelled) child.kill()
+      })
+    } catch (e) {
+      if (!job.cancelled) throw e
+    } finally {
+      activeClone = null
+    }
+    if (job.cancelled) {
+      // The folder did not exist before (checked above), so everything in it is from this clone.
+      await fs.rm(target, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => undefined)
+      return null
+    }
+    return repos.addRepo(target)
+  }
+
+  const handlers: CoreHandlers = {
+    listRepos: () => repos.listRepos(),
+    removeRepo: (repoId) => repos.removeRepo(repoId),
+
+    async cancelClone() {
+      if (!activeClone) return
+      activeClone.cancelled = true
+      activeClone.process?.kill()
+    },
+
+    async gitIdentity(repoId) {
+      return identity.identityInfo(repoId ? (await repos.getRepo(repoId)).path : null)
+    },
+
+    async setGitIdentity(name, email, scope, repoId) {
+      if (scope === 'global') return identity.setIdentity(homedir(), 'global', name, email)
+      if (scope !== 'repo' || !repoId) throw new Error('Choose where to save the identity')
+      const repo = await repos.getRepo(repoId)
+      return enqueue(repo.path, () => identity.setIdentity(repo.path, 'repo', name, email))
+    },
+
+    status: inRepo(cmd.status),
+    diff: inRepo(cmd.diff),
+    stage: inRepo(cmd.stage),
+    unstage: inRepo(cmd.unstage),
+    discard: inRepo(discard),
+    applyLines: inRepo(cmd.applyLines),
+    conflictInfo: inRepo(conflicts.conflictInfo),
+    resolveConflict: inRepo(conflicts.resolveWithContent),
+    resolveConflictWithSide: inRepo(conflicts.resolveWithSide),
+    abortOperation: inRepo(conflicts.abortOperation),
+    continueOperation: inRepo(conflicts.continueOperation),
+    commit: inRepo(cmd.commit),
+    log: inRepo(cmd.log),
+    showCommit: inRepo(cmd.showCommit),
+    branches: inRepo(cmd.branches),
+    checkout: inRepo(cmd.checkout),
+    createBranch: inRepo(cmd.createBranch),
+    mergeBranch: inRepo(cmd.mergeBranch),
+    renameBranch: inRepo(branchOps.renameBranch),
+    branchDeleteInfo: inRepo(branchOps.deleteInfo),
+    deleteBranch: inRepo(branchOps.deleteBranch),
+    deleteRemoteBranch: inRepo(branchOps.deleteRemoteBranch),
+    restoreBranch: inRepo(branchOps.restoreBranch),
+    rebasePreview: inRepo(rebaseCmd.preview),
+    rebaseOnto: inRepo(rebaseCmd.rebase),
+    rebaseSkip: inRepo(rebaseCmd.skip),
+    cherryPick: inRepo(pick.cherryPick),
+    revertCommit: inRepo(pick.revert),
+    resetPreview: inRepo(resetCmd.preview),
+    resetTo: inRepo(resetCmd.reset),
+    listFiles: inRepo(files.listFiles),
+    fileHistory: inRepo(files.fileHistory),
+    fileDiff: inRepo(files.fileDiff),
+    blame: inRepo(files.blame),
+    stashes: inRepo(stash.list),
+    stashSave: inRepo(stash.save),
+    stashShow: inRepo(stash.show),
+    stashApply: inRepo(stash.apply),
+    stashDrop: inRepo(stash.drop),
+    fetch: withProgress('fetch', cmd.fetch),
+    pull: withProgress('pull', cmd.pull),
+    push: withProgress('push', cmd.push),
+    forcePushPreview: inRepo(cmd.forcePushPreview),
+    async forcePush(repoId, expectedLocalSha, expectedRemoteSha) {
+      const repo = await repos.getRepo(repoId)
+      const report = progressReporter('push', repoId)
+      return enqueue(repo.path, () => {
+        report({ phase: 'Connecting', percent: 0, detail: '' })
+        return cmd.forcePush(repo.path, expectedLocalSha, expectedRemoteSha, report)
+      })
+    }
+  }
+
+  return { handlers, addRepoAt, initRepoAt, cloneInto }
+}

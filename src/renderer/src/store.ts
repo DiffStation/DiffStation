@@ -1,0 +1,611 @@
+import { create } from 'zustand'
+import type {
+  Branch,
+  Commit,
+  DeletedBranch,
+  DeviceCodeInfo,
+  GitHubAccount,
+  GitHubRepo,
+  IdentityInfo,
+  MergeResult,
+  OperationProgress,
+  PickResult,
+  RebaseResult,
+  ResetMode,
+  ProgressPhase,
+  RepoInfo,
+  RepoStatus,
+  StashApplyResult,
+  StashEntry,
+  StashSaveOptions
+} from '../../shared/api'
+import type { LineAction } from '../../shared/patch'
+
+export type View = 'changes' | 'history' | 'stashes' | 'files'
+export type FileMode = 'history' | 'blame'
+export type Dialog = null | 'clone' | 'branch' | 'identity' | 'stash' | 'reset' | 'renameBranch' | 'deleteBranch' | 'rebase' | 'forcePush'
+
+/** Git's errors when it doesn't know who you are (no user.name / user.email). */
+const MISSING_IDENTITY = /Please tell me who you are|unable to auto-detect email|empty ident name|Author identity unknown/i
+export type Selection =
+  | { kind: 'file'; path: string; staged: boolean; untracked: boolean }
+  | { kind: 'commit'; sha: string }
+  | { kind: 'stash'; index: number; sha: string }
+
+interface State {
+  repos: RepoInfo[]
+  repoId: string | null
+  status: RepoStatus | null
+  branches: Branch[]
+  commits: Commit[]
+  stashes: StashEntry[]
+  view: View
+  selection: Selection | null
+  diff: string
+  busy: string | null
+  /** Informational message (not an error), e.g. the result of a merge. */
+  notice: string | null
+  /** A button shown with the notice, e.g. Undo after a reset. */
+  noticeAction: { label: string; run(): void } | null
+  /** The file shown in the Files view, and how. */
+  file: { path: string; mode: FileMode; rev: string | null } | null
+  /** The branch the rename / delete dialog acts on. */
+  branchTarget: Branch | null
+  /** The commit the reset dialog resets to. */
+  resetTarget: Commit | null
+  /** Progress of the running fetch/pull/push, if Git reported any. */
+  progress: OperationProgress | null
+  error: string | null
+  dialog: Dialog
+  /** user.name / user.email for the current repository; null until loaded. */
+  identity: IdentityInfo | null
+  account: GitHubAccount | null
+  /** null = no sign-in in progress; 'starting' = waiting for a code; otherwise the code to show. */
+  signIn: null | 'starting' | DeviceCodeInfo
+  /** The signed-in user's GitHub repositories; null until loaded. */
+  githubRepos: GitHubRepo[] | null
+  githubReposLoading: boolean
+  githubReposError: string | null
+
+  init(): Promise<void>
+  startSignIn(): Promise<void>
+  cancelSignIn(): void
+  signOut(): Promise<void>
+  loadGitHubRepos(): Promise<void>
+  selectRepo(id: string): Promise<void>
+  refresh(): Promise<void>
+  loadIdentity(): Promise<void>
+  /** Run a repo action with a busy label; errors go to the error banner. Returns success. */
+  run(label: string, action: (repoId: string) => Promise<unknown>): Promise<boolean>
+  select(selection: Selection | null): void
+  /** Stage / unstage / discard some lines of the selected file's diff. */
+  applyLines(action: LineAction, lines: number[]): Promise<void>
+  setView(view: View): void
+  setDialog(dialog: Dialog): void
+  setError(error: string | null): void
+  setNotice(notice: string | null): void
+  /** Merge a branch into the current branch (asks nothing: confirm before calling). */
+  mergeBranch(name: string): Promise<void>
+  /** Cherry-pick or revert a commit onto the current branch (asks nothing: confirm before calling). */
+  pickCommit(kind: 'cherry-pick' | 'revert', commit: Commit): Promise<void>
+  openReset(commit: Commit): void
+  openBranchDialog(kind: 'renameBranch' | 'deleteBranch' | 'rebase', branch: Branch): void
+  /** Rebase the current branch onto branchTarget (the dialog confirms first). Returns success. */
+  rebaseOnto(autostash: boolean, expectedHead: string): Promise<boolean>
+  forcePush(expectedLocalSha: string, expectedRemoteSha: string, label: string): Promise<boolean>
+  /** Returns success (dialogs stay open on failure). */
+  renameBranch(oldName: string, newName: string, unsetUpstream: boolean): Promise<boolean>
+  deleteBranch(branch: Branch, options: { force: boolean; deleteUpstream: boolean; expectedSha: string }): Promise<boolean>
+  /** Show a file's history or blame (of the working copy, or as of commit `rev`) in the Files view. */
+  openFile(path: string, mode: FileMode, rev?: string | null): void
+  /** Show a commit in the History view. */
+  showCommitInHistory(sha: string): void
+  /** Reset to resetTarget (the dialog confirms first). Returns success. */
+  resetTo(mode: ResetMode, expectedHead: string): Promise<boolean>
+  /** Stash the working copy. Returns success (the dialog stays open on failure). */
+  saveStash(options: StashSaveOptions): Promise<boolean>
+  /** Apply or pop a stash entry (asks nothing: confirm before calling). */
+  applyStash(entry: StashEntry, pop: boolean): Promise<void>
+  dropStash(entry: StashEntry): Promise<void>
+  addRepo(kind: 'add' | 'init'): Promise<void>
+  /** Set while a clone runs (after the destination folder is chosen). */
+  clone: { name: string; progress: ProgressPhase; cancelling: boolean } | null
+  cloneRepo(url: string): Promise<void>
+  cancelClone(): void
+  removeCurrentRepo(): Promise<void>
+}
+
+const api = window.api
+let identityPrompted = false
+const LAST_REPO_KEY = 'gitdesk.lastRepo'
+
+export function errorMessage(e: unknown): string {
+  const msg = e instanceof Error ? e.message : String(e)
+  return msg.replace(/^Error invoking remote method '[^']+': (?:\w*Error: )?/, '')
+}
+
+export const useStore = create<State>((set, get) => {
+  async function loadDiff(): Promise<void> {
+    const { repoId, selection } = get()
+    if (!repoId || !selection) {
+      set({ diff: '' })
+      return
+    }
+    try {
+      const diff =
+        selection.kind === 'commit'
+          ? await api.showCommit(repoId, selection.sha)
+          : selection.kind === 'stash'
+            ? await api.stashShow(repoId, { index: selection.index, sha: selection.sha })
+            : await api.diff(repoId, selection)
+      if (get().selection === selection) set({ diff })
+    } catch (e) {
+      set({ diff: '', error: errorMessage(e) })
+    }
+  }
+
+  async function openRepo(repo: RepoInfo | null): Promise<void> {
+    if (!repo) return
+    set({ repos: await api.listRepos() })
+    await get().selectRepo(repo.id)
+  }
+
+  return {
+    repos: [],
+    repoId: null,
+    status: null,
+    branches: [],
+    commits: [],
+    stashes: [],
+    view: 'changes',
+    selection: null,
+    diff: '',
+    busy: null,
+    notice: null,
+    noticeAction: null,
+    resetTarget: null,
+    branchTarget: null,
+    file: null,
+    progress: null,
+    error: null,
+    dialog: null,
+    identity: null,
+
+    async loadIdentity() {
+      const { repoId } = get()
+      try {
+        const identity = await api.gitIdentity(repoId)
+        if (get().repoId !== repoId) return
+        set({ identity })
+        // Ask once per session when the identity is missing, so the first commit doesn't fail.
+        const missing = !identity.effective.name || !identity.effective.email
+        if (missing && !identityPrompted && !get().dialog) {
+          identityPrompted = true
+          set({ dialog: 'identity' })
+        }
+      } catch (e) {
+        set({ error: errorMessage(e) })
+      }
+    },
+    account: null,
+    signIn: null,
+    githubRepos: null,
+    githubReposLoading: false,
+    githubReposError: null,
+
+    async loadGitHubRepos() {
+      if (get().githubReposLoading) return
+      set({ githubReposLoading: true, githubReposError: null })
+      try {
+        const githubRepos = await api.githubRepos()
+        set({ githubRepos, githubReposLoading: false })
+      } catch (e) {
+        set({ githubReposLoading: false, githubReposError: errorMessage(e) })
+      }
+    },
+
+    async startSignIn() {
+      if (get().signIn) return
+      set({ signIn: 'starting', error: null })
+      try {
+        const code = await api.githubSignInStart()
+        if (get().signIn !== 'starting') return // cancelled meanwhile
+        set({ signIn: code })
+        const account = await api.githubSignInWait()
+        if (get().signIn !== code) return
+        set({ account, signIn: null })
+      } catch (e) {
+        // A cancel also rejects the wait; only report errors for the sign-in still on screen.
+        if (get().signIn !== null) set({ signIn: null, error: errorMessage(e) })
+      }
+    },
+
+    cancelSignIn() {
+      set({ signIn: null })
+      void api.githubSignInCancel()
+    },
+
+    async signOut() {
+      await api.githubSignOut()
+      set({ account: null, githubRepos: null, githubReposError: null })
+    },
+
+    async init() {
+      set({ account: await api.githubAccount() })
+      const repos = await api.listRepos()
+      const last = localStorage.getItem(LAST_REPO_KEY)
+      const id = repos.find((r) => r.id === last)?.id ?? repos[0]?.id
+      set({ repos })
+      if (id) await get().selectRepo(id)
+    },
+
+    async selectRepo(id) {
+      localStorage.setItem(LAST_REPO_KEY, id)
+      set({ repoId: id, file: null, status: null, branches: [], commits: [], stashes: [], selection: null, diff: '', error: null, identity: null })
+      await Promise.all([get().refresh(), get().loadIdentity()])
+    },
+
+    async refresh() {
+      const { repoId } = get()
+      if (!repoId) return
+      try {
+        const [status, branches, commits, stashes] = await Promise.all([
+          api.status(repoId),
+          api.branches(repoId),
+          api.log(repoId, 1000),
+          api.stashes(repoId)
+        ])
+        if (get().repoId !== repoId) return
+        // Keep the selected file only if it still has changes on the same side.
+        const cur = get().selection
+        let sel: Selection | null = cur
+        if (cur?.kind === 'file') {
+          const keep = status.files.some(
+            (f) => f.path === cur.path && (cur.staged ? f.index !== null : f.worktree !== null)
+          )
+          if (!keep) sel = null
+        } else if (cur?.kind === 'stash') {
+          // Entries move when others are added or dropped: follow the same commit.
+          const entry = stashes.find((s) => s.sha === cur.sha)
+          sel = !entry ? null : entry.index === cur.index ? cur : { kind: 'stash', index: entry.index, sha: entry.sha }
+        }
+        set({ status, branches, commits, stashes, selection: sel })
+        await loadDiff()
+      } catch (e) {
+        set({ error: errorMessage(e) })
+      }
+    },
+
+    async run(label, action) {
+      const { repoId, busy } = get()
+      if (!repoId || busy) return false
+      set({ busy: label, progress: null, error: null, notice: null, noticeAction: null })
+      // Fetch/pull/push report progress; other actions simply never send any.
+      const off = api.onProgress((p) => {
+        if (p.operation !== 'clone' && p.repoId === repoId) set({ progress: p })
+      })
+      let ok = true
+      try {
+        await action(repoId)
+      } catch (e) {
+        ok = false
+        const message = errorMessage(e)
+        if (MISSING_IDENTITY.test(message)) {
+          set({ error: 'Git needs your name and email before it can record commits.', dialog: 'identity' })
+        } else if (/local changes to the following files would be overwritten/i.test(message)) {
+          set({ error: message + '\n\nTip: stash your changes first (Stash button), then try again.' })
+        } else {
+          set({ error: message })
+        }
+      } finally {
+        off()
+        set({ busy: null, progress: null })
+      }
+      await get().refresh()
+      return ok
+    },
+
+    select(selection) {
+      set({ selection })
+      void loadDiff()
+    },
+
+    async applyLines(action, lines) {
+      const { selection, diff } = get()
+      if (selection?.kind !== 'file') return
+      const label = { stage: 'Staging lines', unstage: 'Unstaging lines', discard: 'Discarding lines' }[action]
+      const { path, staged, untracked } = selection
+      await get().run(label, (id) => api.applyLines(id, { path, staged, untracked, action, diff, lines }))
+    },
+
+    setView: (view) => set({ view, selection: null, diff: '' }),
+    setDialog: (dialog) => set({ dialog }),
+    setError: (error) => set({ error }),
+    setNotice: (notice) => set({ notice, noticeAction: null }),
+
+    async mergeBranch(name) {
+      const into = get().status?.branch.head ?? 'HEAD'
+      const out: { result?: MergeResult } = {}
+      const ok = await get().run(`Merging ${name}`, async (id) => {
+        out.result = await api.mergeBranch(id, name)
+      })
+      const r = out.result
+      if (!ok || !r) return
+      if (r === 'conflicts') {
+        set({
+          view: 'changes',
+          selection: null,
+          diff: '',
+          notice: `Merging ${name} into ${into} stopped with conflicts. Select each conflicted file to resolve it, then commit the merge.`
+        })
+      } else {
+        const text: Record<Exclude<MergeResult, 'conflicts'>, string> = {
+          'up-to-date': `${into} already contains everything from ${name}.`,
+          'fast-forward': `Fast-forwarded ${into} to ${name}.`,
+          merged: `Merged ${name} into ${into}.`
+        }
+        set({ notice: text[r] })
+      }
+    },
+
+    async pickCommit(kind, commit) {
+      const branch = get().status?.branch.head ?? 'HEAD'
+      const short = commit.sha.slice(0, 7)
+      const out: { result?: PickResult } = {}
+      const label = kind === 'cherry-pick' ? `Cherry-picking ${short}` : `Reverting ${short}`
+      const ok = await get().run(label, async (id) => {
+        out.result = kind === 'cherry-pick' ? await api.cherryPick(id, commit.sha) : await api.revertCommit(id, commit.sha)
+      })
+      const r = out.result
+      if (!ok || !r) return
+      const what = `"${commit.subject}" (${short})`
+      if (r === 'conflicts') {
+        set({
+          view: 'changes',
+          selection: null,
+          diff: '',
+          notice: `${kind === 'cherry-pick' ? 'Cherry-picking' : 'Reverting'} ${what} stopped with conflicts. Select each conflicted file to resolve it, then continue.`
+        })
+      } else if (r === 'empty') {
+        set({
+          notice:
+            kind === 'cherry-pick'
+              ? `${branch} already has the changes from ${what}. Nothing was done.`
+              : `The changes from ${what} are already undone on ${branch}. Nothing was done.`
+        })
+      } else {
+        set({
+          notice:
+            kind === 'cherry-pick'
+              ? `Cherry-picked ${what} onto ${branch} as a new commit.`
+              : `Reverted ${what}: a new commit on ${branch} undoes it.`
+        })
+      }
+    },
+
+    openFile(path, mode, rev = null) {
+      set({ view: 'files', file: { path, mode, rev }, selection: null, diff: '' })
+    },
+
+    showCommitInHistory(sha) {
+      set({ view: 'history', selection: null, diff: '' })
+      get().select({ kind: 'commit', sha })
+    },
+
+    openBranchDialog(kind, branch) {
+      set({ branchTarget: branch, dialog: kind })
+    },
+
+    async forcePush(expectedLocalSha, expectedRemoteSha, label) {
+      const ok = await get().run('Force pushing', (id) => api.forcePush(id, expectedLocalSha, expectedRemoteSha))
+      if (ok) set({ notice: `Force pushed: ${label} now matches your branch.` })
+      return ok
+    },
+
+    async rebaseOnto(autostash, expectedHead) {
+      const onto = get().branchTarget
+      if (!onto) return false
+      const branch = get().status?.branch.head ?? 'HEAD'
+      const out: { result?: RebaseResult } = {}
+      const ok = await get().run(`Rebasing ${branch} onto ${onto.name}`, async (id) => {
+        out.result = await api.rebaseOnto(id, onto.name, autostash, expectedHead)
+      })
+      const r = out.result
+      if (!ok || !r) return false
+      if (r.outcome === 'conflicts') {
+        set({
+          view: 'changes',
+          selection: null,
+          diff: '',
+          notice: `Rebasing ${branch} onto ${onto.name} stopped with conflicts. Resolve each conflicted file, then Continue (or Skip this commit, or Abort).`
+        })
+        return true
+      }
+      if (r.outcome === 'up-to-date') {
+        set({ notice: `${branch} already contains everything on ${onto.name}. Nothing to do.` })
+        return true
+      }
+      const stashNote = r.autostashConflict
+        ? ' Your uncommitted changes could not be re-applied cleanly: they are safe under Stashes.'
+        : ''
+      const head = get().status?.branch.oid
+      set({
+        notice:
+          (r.outcome === 'fast-forward'
+            ? `Fast-forwarded ${branch} to ${onto.name}.`
+            : `Rebased ${branch} onto ${onto.name}.`) + stashNote,
+        noticeAction: head
+          ? {
+              label: 'Undo',
+              run: () => {
+                // --keep: moves back, but refuses rather than discarding changes made since.
+                void get()
+                  .run('Undoing rebase', (id) => api.resetTo(id, r.previous, 'keep', head))
+                  .then((done) => {
+                    if (done) set({ notice: `Undone: ${branch} is back at ${r.previous.slice(0, 7)}.`, noticeAction: null })
+                  })
+              }
+            }
+          : null
+      })
+      return true
+    },
+
+    async renameBranch(oldName, newName, unsetUpstream) {
+      const ok = await get().run(`Renaming ${oldName}`, (id) => api.renameBranch(id, oldName, newName, unsetUpstream))
+      if (ok) set({ notice: `Renamed ${oldName} to ${newName}.` })
+      return ok
+    },
+
+    async deleteBranch(branch, options) {
+      const out: { deleted?: DeletedBranch } = {}
+      const remote = branch.remote
+      const ok = await get().run(`Deleting ${branch.name}`, async (id) => {
+        if (remote) await api.deleteRemoteBranch(id, branch.name, options.expectedSha)
+        else out.deleted = await api.deleteBranch(id, branch.name, options)
+      })
+      if (!ok) return false
+      if (remote) {
+        set({ notice: `Deleted ${branch.name} on the remote.` })
+        return true
+      }
+      const d = out.deleted!
+      set({
+        notice:
+          `Deleted branch ${d.name} (was ${d.sha.slice(0, 7)}).` +
+          (d.deletedUpstream ? ` Also deleted ${d.deletedUpstream} on the remote; Undo restores only the local branch.` : ''),
+        noticeAction: {
+          label: 'Undo',
+          run: () => {
+            void get()
+              .run(`Restoring ${d.name}`, (id) => api.restoreBranch(id, d.name, d.sha, d.upstream))
+              .then((done) => {
+                if (done) set({ notice: `Restored branch ${d.name} at ${d.sha.slice(0, 7)}.`, noticeAction: null })
+              })
+          }
+        }
+      })
+      return true
+    },
+
+    openReset(commit) {
+      set({ resetTarget: commit, dialog: 'reset' })
+    },
+
+    async resetTo(mode, expectedHead) {
+      const target = get().resetTarget
+      if (!target) return false
+      const where = get().status?.branch.head ?? 'HEAD'
+      const out: { previous?: string } = {}
+      const ok = await get().run(`Resetting ${where}`, async (id) => {
+        out.previous = (await api.resetTo(id, target.sha, mode, expectedHead)).previous
+      })
+      const previous = out.previous
+      if (!ok || !previous) return false
+      const kept = { soft: ' Changes from the removed commits are staged.', mixed: ' Changes from the removed commits are unstaged.', hard: '', keep: '' }[mode]
+      set({
+        notice: `Reset ${where} to "${target.subject}" (${target.sha.slice(0, 7)}).${kept}`,
+        noticeAction: {
+          label: 'Undo',
+          run: () => {
+            // Undo moves back to the previous commit. After a hard reset use --keep, which
+            // refuses (instead of discarding) if files changed since.
+            const undoMode: ResetMode = mode === 'hard' ? 'keep' : mode
+            void get()
+              .run(`Undoing reset`, (id) => api.resetTo(id, previous, undoMode, target.sha))
+              .then((done) => {
+                if (done) set({ notice: `Undone: ${where} is back at ${previous.slice(0, 7)}.`, noticeAction: null })
+              })
+          }
+        }
+      })
+      return true
+    },
+
+    async saveStash(options) {
+      const ok = await get().run('Stashing', (id) => api.stashSave(id, options))
+      if (ok) {
+        const what = options.stagedOnly ? 'Staged changes' : 'Changes'
+        set({ notice: `${what} stashed. Find them under Stashes to apply them again.` })
+      }
+      return ok
+    },
+
+    async applyStash(entry, pop) {
+      const out: { result?: StashApplyResult } = {}
+      const ok = await get().run(pop ? 'Popping stash' : 'Applying stash', async (id) => {
+        out.result = await api.stashApply(id, { index: entry.index, sha: entry.sha }, pop)
+      })
+      if (!ok || !out.result) return
+      if (out.result === 'conflicts') {
+        set({
+          view: 'changes',
+          selection: null,
+          diff: '',
+          notice:
+            'The stash was applied with conflicts. Select each conflicted file to resolve it.' +
+            (pop ? ' The stash entry was kept, so you can drop it once you are done.' : '')
+        })
+      } else {
+        set({
+          notice: pop ? 'Stash applied and removed from the list.' : 'Stash applied. The entry is still in the list.'
+        })
+      }
+    },
+
+    async dropStash(entry) {
+      const ok = await get().run('Dropping stash', (id) => api.stashDrop(id, { index: entry.index, sha: entry.sha }))
+      if (ok) {
+        set({
+          notice: `Stash dropped. Until Git cleans up, it can still be restored with: git stash apply ${entry.sha.slice(0, 10)}`
+        })
+      }
+    },
+
+    async addRepo(kind) {
+      try {
+        await openRepo(kind === 'add' ? await api.addRepo() : await api.initRepo())
+      } catch (e) {
+        set({ error: errorMessage(e) })
+      }
+    },
+
+    clone: null,
+
+    async cloneRepo(url) {
+      if (get().busy) return
+      const name = url.trim().replace(/[/\\]+$/, '').replace(/\.git$/, '').split(/[/:\\]/).pop() || url
+      set({ busy: 'Cloning', error: null })
+      // Progress events start once the user has picked the destination folder.
+      const off = api.onProgress((progress) => {
+        if (progress.operation !== 'clone') return
+        set((s) => ({ clone: { name, progress, cancelling: s.clone?.cancelling ?? false } }))
+      })
+      try {
+        const repo = await api.cloneRepo(url)
+        off()
+        set({ busy: null, clone: null })
+        await openRepo(repo)
+      } catch (e) {
+        off()
+        set({ busy: null, clone: null, error: errorMessage(e) })
+      }
+    },
+
+    cancelClone() {
+      const { clone } = get()
+      if (!clone || clone.cancelling) return
+      set({ clone: { ...clone, cancelling: true } })
+      void api.cancelClone()
+    },
+
+    async removeCurrentRepo() {
+      const { repoId } = get()
+      if (!repoId) return
+      await api.removeRepo(repoId)
+      const repos = await api.listRepos()
+      set({ repos, repoId: null, status: null, branches: [], commits: [], stashes: [], selection: null, diff: '' })
+      if (repos[0]) await get().selectRepo(repos[0].id)
+    }
+  }
+})

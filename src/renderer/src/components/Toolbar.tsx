@@ -1,0 +1,201 @@
+import { useState } from 'react'
+import { useStore } from '../store'
+import { AccountButton } from './AccountButton'
+import { ContextMenu } from './ContextMenu'
+
+export function Toolbar() {
+  const repos = useStore((s) => s.repos)
+  const repoId = useStore((s) => s.repoId)
+  const status = useStore((s) => s.status)
+  const busy = useStore((s) => s.busy)
+  const progress = useStore((s) => s.progress)
+  const view = useStore((s) => s.view)
+  const stashCount = useStore((s) => s.stashes.length)
+  const { selectRepo, addRepo, setDialog, run, setView, removeCurrentRepo } = useStore.getState()
+  const api = window.api
+  const [repoMenu, setRepoMenu] = useState<{ x: number; y: number; from: HTMLElement } | null>(null)
+  const [pushMenu, setPushMenu] = useState<{ x: number; y: number; from: HTMLElement } | null>(null)
+  const repoPath = repos.find((r) => r.id === repoId)?.path
+
+  const branch = status?.branch
+  const hasRepo = repoId !== null
+
+  return (
+    <header className="toolbar">
+      <div className="toolbar-group">
+        <select
+          className="repo-select"
+          value={repoId ?? ''}
+          onChange={(e) => void selectRepo(e.target.value)}
+          disabled={repos.length === 0}
+          aria-label="Current repository"
+        >
+          {repos.length === 0 && <option value="">No repositories</option>}
+          {repos.map((r) => (
+            <option key={r.id} value={r.id} title={r.path}>
+              {r.name}
+            </option>
+          ))}
+        </select>
+        {repoId && (
+          <button
+            className="ghost repo-more"
+            aria-label="Repository actions"
+            aria-haspopup="menu"
+            aria-expanded={!!repoMenu}
+            title={repoPath}
+            onClick={(e) => {
+              const r = e.currentTarget.getBoundingClientRect()
+              setRepoMenu({ x: r.left, y: r.bottom + 2, from: e.currentTarget })
+            }}
+          >
+            ⋯
+          </button>
+        )}
+        <button onClick={() => void addRepo('add')} title="Add an existing local repository">
+          Add
+        </button>
+        <button onClick={() => setDialog('clone')} title="Clone a remote repository">
+          Clone
+        </button>
+        <button onClick={() => void addRepo('init')} title="Create a new repository">
+          Create
+        </button>
+      </div>
+
+      {hasRepo && (
+        <>
+          <div className="toolbar-group">
+            <span className="branch-pill" title={branch?.upstream ? `Tracking ${branch.upstream}` : 'No upstream'}>
+              ⎇{' '}
+              {!branch
+                ? '…'
+                : (branch.head ??
+                  (status?.operation?.kind === 'rebase' && status.operation.branch
+                    ? `rebasing ${status.operation.branch}`
+                    : `detached @ ${branch.oid?.slice(0, 7) ?? '?'}`))}
+            </span>
+            <button disabled={!!busy} onClick={() => void run('Fetching', (id) => api.fetch(id))}>
+              Fetch
+            </button>
+            <button disabled={!!busy} onClick={() => void run('Pulling', (id) => api.pull(id))}>
+              Pull{branch?.behind ? <span className="count">↓{branch.behind}</span> : null}
+            </button>
+            <button disabled={!!busy} onClick={() => void run('Pushing', (id) => api.push(id))}>
+              Push{branch?.ahead ? <span className="count">↑{branch.ahead}</span> : null}
+            </button>
+            <button
+              className="push-more"
+              disabled={!!busy}
+              aria-label="More push options"
+              aria-haspopup="menu"
+              aria-expanded={!!pushMenu}
+              title={branch?.ahead && branch.behind ? 'Your branch and the remote have diverged' : 'More push options'}
+              onClick={(e) => {
+                const r = e.currentTarget.getBoundingClientRect()
+                setPushMenu({ x: r.left, y: r.bottom + 2, from: e.currentTarget })
+              }}
+            >
+              ▾
+            </button>
+            <button disabled={!!busy} onClick={() => setDialog('branch')}>
+              Branch
+            </button>
+            <button
+              disabled={!!busy || !status?.files.length}
+              onClick={() => setDialog('stash')}
+              title={status?.files.length ? 'Put your changes aside for later' : 'There are no changes to stash'}
+            >
+              Stash
+            </button>
+          </div>
+
+          <nav className="toolbar-group tabs" aria-label="View">
+            <button className={view === 'changes' ? 'active' : ''} onClick={() => setView('changes')}>
+              Changes{status?.files.length ? <span className="count">{status.files.length}</span> : null}
+            </button>
+            <button className={view === 'history' ? 'active' : ''} onClick={() => setView('history')}>
+              History
+            </button>
+            <button className={view === 'files' ? 'active' : ''} onClick={() => setView('files')}>
+              Files
+            </button>
+            <button className={view === 'stashes' ? 'active' : ''} onClick={() => setView('stashes')}>
+              Stashes{stashCount ? <span className="count">{stashCount}</span> : null}
+            </button>
+          </nav>
+
+        </>
+      )}
+
+      {busy && progress && (
+        <div
+          className={`toolbar-progress ${progress.percent === 0 ? 'indeterminate' : ''}`}
+          role="progressbar"
+          aria-label={busy}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={progress.percent || undefined}
+        >
+          <div className="toolbar-progress-fill" style={progress.percent ? { width: `${progress.percent}%` } : undefined} />
+        </div>
+      )}
+
+      <div className="toolbar-group right">
+        {busy && (
+          <span className="busy" aria-live="polite" title={progress?.detail || undefined}>
+            {busy}
+            {progress && progress.percent > 0 ? ` · ${progress.phase} ${progress.percent}%` : '…'}
+          </span>
+        )}
+        <AccountButton />
+      </div>
+
+      {pushMenu && (
+        <ContextMenu
+          x={pushMenu.x}
+          y={pushMenu.y}
+          label="Push options"
+          onClose={() => {
+            pushMenu.from.focus()
+            setPushMenu(null)
+          }}
+          items={[
+            {
+              label: 'Force push (with lease)…',
+              hint: !branch?.head
+                ? 'Check out a branch first'
+                : !branch.upstream
+                  ? 'Not published yet: use Push'
+                  : 'Overwrite the remote branch with yours, unless someone pushed since your last fetch',
+              disabled: !branch?.head || !branch.upstream || !!busy,
+              onSelect: () => setDialog('forcePush')
+            }
+          ]}
+        />
+      )}
+
+      {repoMenu && repoId && (
+        <ContextMenu
+          x={repoMenu.x}
+          y={repoMenu.y}
+          label="Repository actions"
+          onClose={() => {
+            repoMenu.from.focus()
+            setRepoMenu(null)
+          }}
+          items={[
+            { label: 'Open folder', hint: repoPath, onSelect: () => void api.openInFileManager(repoId) },
+            {
+              label: 'Remove from list…',
+              hint: 'Files on disk are not touched',
+              onSelect: () => {
+                if (confirm('Remove this repository from GitDesk? Files on disk are not touched.')) void removeCurrentRepo()
+              }
+            }
+          ]}
+        />
+      )}
+    </header>
+  )
+}

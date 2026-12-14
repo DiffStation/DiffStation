@@ -1,0 +1,302 @@
+import { useEffect, useMemo, useState } from 'react'
+import type { FileStatus } from '../../../shared/api'
+import { supportedLineActions } from '../../../shared/patch'
+import { CHANGE_LABELS } from '../format'
+import { useStore } from '../store'
+import { ContextMenu } from './ContextMenu'
+import { DiffView } from './DiffView'
+import { MergeEditor } from './MergeEditor'
+import { OperationBanner } from './OperationBanner'
+
+export function ChangesView() {
+  const status = useStore((s) => s.status)
+  const commits = useStore((s) => s.commits)
+  const selection = useStore((s) => s.selection)
+  const diff = useStore((s) => s.diff)
+  const busy = useStore((s) => s.busy)
+  const repoId = useStore((s) => s.repoId)
+  const identity = useStore((s) => s.identity)
+  const { select, run, applyLines, setDialog, openFile } = useStore.getState()
+  const [fileMenu, setFileMenu] = useState<{ file: FileStatus; x: number; y: number; from: HTMLElement } | null>(null)
+  const api = window.api
+
+  const [summary, setSummary] = useState('')
+  const [description, setDescription] = useState('')
+  const [amend, setAmend] = useState(false)
+
+  const files = status?.files ?? []
+  const unstaged = files.filter((f) => f.worktree !== null || f.conflicted)
+  const staged = files.filter((f) => f.index !== null && !f.conflicted)
+  const conflicts = files.filter((f) => f.conflicted).length
+  const headCommit = commits.find((c) => c.sha === status?.branch.oid)
+  const operation = status?.operation ?? null
+  const conflictedSelection =
+    selection?.kind === 'file' && !selection.staged && files.some((f) => f.conflicted && f.path === selection.path)
+      ? selection.path
+      : null
+
+  // Prefill the commit message Git prepared for a merge / cherry-pick / revert.
+  const preparedMessage = operation?.message ?? null
+  useEffect(() => {
+    if (!preparedMessage) return
+    const [first, ...rest] = preparedMessage.split('\n')
+    setSummary((s) => s || first)
+    setDescription((d) => d || rest.join('\n').trim())
+  }, [preparedMessage])
+
+  // Line actions for the selected file's diff (none for conflicts, binary files, deleted files…).
+  const lineActions = useMemo(
+    () => (selection?.kind === 'file' && diff ? supportedLineActions(diff, selection.staged ? 'staged' : 'unstaged') : []),
+    [selection, diff]
+  )
+
+  // Unstaging a rename must also restore the old path in the index.
+  const withOldPaths = (list: FileStatus[]) => list.flatMap((f) => (f.oldPath ? [f.path, f.oldPath] : [f.path]))
+
+  const stage = (list: FileStatus[]) => void run('Staging', (id) => api.stage(id, withOldPaths(list)))
+  const unstage = (list: FileStatus[]) => void run('Unstaging', (id) => api.unstage(id, withOldPaths(list)))
+  const discard = (list: FileStatus[]) => {
+    const names = list.length === 1 ? `"${list[0].path}"` : `${list.length} files`
+    if (!confirm(`Discard changes to ${names}?\n\nNew files are moved to the Recycle Bin / Trash.`)) return
+    void run('Discarding', (id) =>
+      api.discard(
+        id,
+        list.map((f) => ({ path: f.path, untracked: f.worktree === '?' }))
+      )
+    )
+  }
+
+  // A merge can be committed with nothing staged (e.g. the result equals the current branch).
+  const canCommit =
+    !busy && summary.trim() !== '' && conflicts === 0 && (staged.length > 0 || amend || operation?.kind === 'merge')
+  const who = identity?.effective
+  const identityMissing = identity !== null && (!who?.name || !who?.email)
+
+  const doCommit = async () => {
+    if (!canCommit) return
+    if (identityMissing) {
+      setDialog('identity')
+      return
+    }
+    const message = description.trim() ? `${summary.trim()}\n\n${description.trim()}` : summary.trim()
+    if (await run(amend ? 'Amending' : 'Committing', (id) => api.commit(id, message, amend))) {
+      setSummary('')
+      setDescription('')
+      setAmend(false)
+    }
+  }
+
+  const toggleAmend = (on: boolean) => {
+    setAmend(on)
+    if (on && !summary && headCommit) setSummary(headCommit.subject)
+  }
+
+  const isSelected = (f: FileStatus, isStaged: boolean) =>
+    selection?.kind === 'file' && selection.path === f.path && selection.staged === isStaged
+
+  const fileRow = (f: FileStatus, isStaged: boolean) => {
+    const code = isStaged ? f.index! : f.conflicted ? 'U' : f.worktree!
+    const info = CHANGE_LABELS[code]
+    const slash = f.path.lastIndexOf('/')
+    return (
+      <li key={`${isStaged}:${f.path}`} className={`file ${isSelected(f, isStaged) ? 'selected' : ''}`}>
+        <button
+          className="file-main"
+          onClick={() =>
+            select({ kind: 'file', path: f.path, staged: isStaged, untracked: !isStaged && f.worktree === '?' })
+          }
+          title={f.oldPath ? `${f.oldPath} → ${f.path}` : f.path}
+          onContextMenu={(e) => {
+            e.preventDefault()
+            const el = e.currentTarget
+            const r = el.getBoundingClientRect()
+            const keyboard = e.clientX === 0 && e.clientY === 0
+            setFileMenu({ file: f, x: keyboard ? r.left + 40 : e.clientX, y: keyboard ? r.bottom : e.clientY, from: el })
+          }}
+        >
+          <span className={`badge ${info.cls}`} title={info.label}>
+            {code === '?' ? 'N' : code}
+          </span>
+          <span className="file-name">{f.path.slice(slash + 1)}</span>
+          {slash > 0 && <span className="file-dir">{f.path.slice(0, slash)}</span>}
+        </button>
+        <span className="file-actions">
+          {isStaged ? (
+            <button className="icon" disabled={!!busy} onClick={() => unstage([f])} title="Unstage">
+              −
+            </button>
+          ) : (
+            <>
+              {!f.conflicted && (
+                <button className="icon danger" disabled={!!busy} onClick={() => discard([f])} title="Discard changes">
+                  ↺
+                </button>
+              )}
+              <button
+                className="icon"
+                disabled={!!busy}
+                onClick={() => {
+                  if (
+                    f.conflicted &&
+                    !confirm(
+                      `Mark "${f.path}" as resolved as it is now?\n\nMake sure the file no longer contains conflict markers (<<<<<<<, =======, >>>>>>>). To merge it here instead, select it and use the merge editor.`
+                    )
+                  )
+                    return
+                  stage([f])
+                }}
+                title={f.conflicted ? 'Mark as resolved' : 'Stage'}
+              >
+                +
+              </button>
+            </>
+          )}
+        </span>
+      </li>
+    )
+  }
+
+  return (
+    <div className="changes-root">
+      {operation && <OperationBanner operation={operation} conflicts={conflicts} />}
+      <div className="split">
+        <div className="changes-pane">
+          <section className="file-section">
+            <header>
+              <h3>Unstaged ({unstaged.length})</h3>
+              {unstaged.length > 0 && (
+                <button className="small" disabled={!!busy} onClick={() => stage(unstaged)}>
+                  Stage all
+                </button>
+              )}
+            </header>
+            <ul className="file-list">{unstaged.map((f) => fileRow(f, false))}</ul>
+          </section>
+
+          <section className="file-section">
+            <header>
+              <h3>Staged ({staged.length})</h3>
+              {staged.length > 0 && (
+                <button className="small" disabled={!!busy} onClick={() => unstage(staged)}>
+                  Unstage all
+                </button>
+              )}
+            </header>
+            <ul className="file-list">{staged.map((f) => fileRow(f, true))}</ul>
+          </section>
+
+          {operation?.kind === 'rebase' ? (
+            <p className="commit-box muted">
+              A rebase is in progress: resolve the conflicts, then use “Continue rebase” above.
+            </p>
+          ) : (
+            <form
+              className="commit-box"
+              onSubmit={(e) => {
+                e.preventDefault()
+                void doCommit()
+              }}
+            >
+              {conflicts > 0 && <p className="warn">Resolve {conflicts} conflicted file(s) before committing.</p>}
+              <input
+                value={summary}
+                onChange={(e) => setSummary(e.target.value)}
+                placeholder="Summary (required)"
+                aria-label="Commit summary"
+              />
+              <textarea
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void doCommit()
+                }}
+                placeholder="Description (Ctrl+Enter to commit)"
+                rows={3}
+                aria-label="Commit description"
+              />
+              <div className="commit-row-actions">
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={amend}
+                    disabled={!headCommit || operation !== null}
+                    onChange={(e) => toggleAmend(e.target.checked)}
+                  />
+                  Amend last commit
+                </label>
+                <button type="submit" className="primary" disabled={!canCommit}>
+                  {amend ? 'Amend' : `Commit to ${status?.branch.head ?? 'HEAD'}`}
+                </button>
+              </div>
+              {identity && (
+                <p className="identity-line">
+                  {identityMissing ? (
+                    <span className="warn">Git doesn’t know your name and email yet.</span>
+                  ) : (
+                    <span className="muted" title={`${who?.name} <${who?.email}>`}>
+                      Committing as {who?.name} &lt;{who?.email}&gt;
+                    </span>
+                  )}
+                  <button type="button" className="link" onClick={() => setDialog('identity')}>
+                    {identityMissing ? 'Set up' : 'Change'}
+                  </button>
+                </p>
+              )}
+            </form>
+          )}
+        </div>
+
+        {conflictedSelection && repoId ? (
+          <MergeEditor repoId={repoId} path={conflictedSelection} />
+        ) : (
+          <DiffView
+            text={diff}
+            empty={files.length === 0 ? 'No local changes' : 'Select a file to see its changes'}
+            actions={lineActions}
+            onLineAction={applyLines}
+            busy={!!busy}
+            onOpenFile={(path, mode) => openFile(path, mode)}
+          />
+        )}
+      </div>
+      {fileMenu && (
+        <ContextMenu
+          x={fileMenu.x}
+          y={fileMenu.y}
+          label={`Actions for ${fileMenu.file.path}`}
+          onClose={() => {
+            fileMenu.from.focus()
+            setFileMenu(null)
+          }}
+          items={[
+            {
+              label: 'File history',
+              hint: fileMenu.file.worktree === '?' ? 'New file: no history yet' : undefined,
+              disabled: fileMenu.file.worktree === '?',
+              onSelect: () => openFile(fileMenu.file.path, 'history')
+            },
+            {
+              label: 'Blame',
+              hint:
+                fileMenu.file.worktree === '?' || fileMenu.file.index === 'A'
+                  ? 'New file: no history yet'
+                  : fileMenu.file.worktree === 'D' || fileMenu.file.index === 'D'
+                    ? 'Deleted file'
+                    : undefined,
+              disabled:
+                fileMenu.file.worktree === '?' ||
+                fileMenu.file.index === 'A' ||
+                fileMenu.file.worktree === 'D' ||
+                fileMenu.file.index === 'D',
+              onSelect: () => openFile(fileMenu.file.path, 'blame')
+            },
+            {
+              label: 'Copy path',
+              onSelect: () => void navigator.clipboard.writeText(fileMenu.file.path)
+            }
+          ]}
+        />
+      )}
+    </div>
+  )
+}

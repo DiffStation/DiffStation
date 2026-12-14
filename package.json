@@ -1,0 +1,37 @@
+{
+  "name": "gitdesk",
+  "productName": "GitDesk",
+  "version": "0.1.0",
+  "description": "Open-source desktop Git client: simple for everyday work, powerful like a full Git GUI (commit graph, line staging, merge editor).",
+  "main": "./out/main/index.js",
+  "license": "GPL-3.0-or-later",
+  "private": true,
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "preview": "electron-vite preview",
+    "web": "tsx watch --clear-screen=false src/web/server.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.node.json --composite false && tsc --noEmit -p tsconfig.web.json --composite false",
+    "dist:win": "electron-vite build && electron-builder --win --publish never",
+    "dist:linux": "electron-vite build && electron-builder --linux --publish never",
+    "dist:mac": "electron-vite build && electron-builder --mac --publish never"
+  },
+  "dependencies": {
+    "dugite": "^2.7.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "@vitejs/plugin-react": "^5.0.0",
+    "electron": "^38.0.0",
+    "electron-builder": "^26.0.0",
+    "electron-vite": "^4.0.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.0",
+    "vite": "^7.0.0",
+    "zustand": "^5.0.0"
+  }
+}
