@@ -16,6 +16,7 @@ import type {
 } from '../shared/api'
 import { repoNameFromUrl } from '../shared/repoName'
 import * as cmd from './git/commands'
+import * as compareCmd from './git/compare'
 import * as conflicts from './git/conflicts'
 import { enqueue } from './git/exec'
 import * as identity from './git/identity'
@@ -226,6 +227,16 @@ export function createCore(host: Host) {
     log: inRepo(cmd.log),
     showCommit: inRepo(cmd.showCommit),
     branches: inRepo(cmd.branches),
+    // Read-only: outside the repository's queue, so comparing never waits behind a fetch.
+    async refNames(repoId) {
+      return compareCmd.refNames((await repos.getRepo(repoId)).path)
+    },
+    async compare(repoId, base, head, mode) {
+      return compareCmd.compare((await repos.getRepo(repoId)).path, base, head, mode)
+    },
+    async compareDiff(repoId, base, head, mode, path, oldPath) {
+      return compareCmd.compareDiff((await repos.getRepo(repoId)).path, base, head, mode, path, oldPath)
+    },
     checkout: inRepo(cmd.checkout),
     createBranch: inRepo(cmd.createBranch),
     checkoutCommit: inRepo(cmd.checkoutCommit),

@@ -311,6 +311,51 @@ export interface ForcePushPreview {
   isDefaultBranch: boolean
 }
 
+/**
+ * since-split: what `head` changed since it split from `base` (base...head, like a pull request).
+ * direct: the plain difference between the two snapshots (base..head).
+ */
+export type CompareMode = 'since-split' | 'direct'
+
+export interface CompareSide {
+  /** As entered: a branch, remote branch, tag or commit id. */
+  ref: string
+  sha: string
+}
+
+export interface CompareFile {
+  path: string
+  /** For a rename or copy: the path before. */
+  oldPath?: string
+  status: 'A' | 'M' | 'D' | 'R' | 'C' | 'T'
+  /** Lines added / removed; null for binary files. */
+  additions: number | null
+  deletions: number | null
+}
+
+export interface CompareResult {
+  base: CompareSide
+  head: CompareSide
+  /** The newest commit both share; null if their histories are unrelated. */
+  mergeBase: string | null
+  /** Commits only in head (newest first, at most 300) and how many there are in all. */
+  ahead: Commit[]
+  aheadCount: number
+  /** Commits only in base. */
+  behind: Commit[]
+  behindCount: number
+  /** Changed files, per the mode. */
+  files: CompareFile[]
+  mode: CompareMode
+}
+
+/** Names to offer when choosing what to compare. */
+export interface RefNames {
+  local: string[]
+  remote: string[]
+  tags: string[]
+}
+
 export interface Branch {
   /** Short name, e.g. `main` or `origin/main`. */
   name: string
@@ -593,6 +638,12 @@ export interface GitDesktopApi {
   log(repoId: string, limit: number): Promise<Commit[]>
   showCommit(repoId: string, sha: string): Promise<string>
   branches(repoId: string): Promise<Branch[]>
+  /** Branch, remote branch and tag names. */
+  refNames(repoId: string): Promise<RefNames>
+  /** Compare two branches, tags or commits. */
+  compare(repoId: string, base: string, head: string, mode: CompareMode): Promise<CompareResult>
+  /** The diff of a comparison: all files, or one (oldPath for a rename). */
+  compareDiff(repoId: string, base: string, head: string, mode: CompareMode, path: string | null, oldPath?: string | null): Promise<string>
   checkout(repoId: string, name: string, remote: boolean): Promise<void>
   /** Create a branch at startPoint (default HEAD); checks it out unless checkout is false. */
   createBranch(repoId: string, name: string, startPoint?: string | null, checkout?: boolean): Promise<void>
@@ -714,6 +765,9 @@ export const API_METHODS = [
   'log',
   'showCommit',
   'branches',
+  'refNames',
+  'compare',
+  'compareDiff',
   'checkout',
   'createBranch',
   'checkoutCommit',

@@ -5,6 +5,8 @@ import type {
   Commit,
   CommitSearchField,
   CommitSearchResult,
+  CompareMode,
+  CompareResult,
   DeletedBranch,
   DeletedTag,
   DeviceCodeInfo,
@@ -33,7 +35,7 @@ import type { LineAction } from '../../shared/patch'
 import { repoNameFromUrl } from '../../shared/repoName'
 import { applyTheme } from './theme'
 
-export type View = 'changes' | 'history' | 'stashes' | 'files' | 'pulls'
+export type View = 'changes' | 'history' | 'stashes' | 'files' | 'pulls' | 'compare'
 export type FileMode = 'history' | 'blame'
 export type Dialog = null | 'clone' | 'branch' | 'identity' | 'stash' | 'reset' | 'renameBranch' | 'deleteBranch' | 'rebase' | 'forcePush' | 'settings' | 'createRef' | 'interactiveRebase' | 'createPull'
 
@@ -43,6 +45,8 @@ export type Selection =
   | { kind: 'file'; path: string; staged: boolean; untracked: boolean }
   | { kind: 'commit'; sha: string }
   | { kind: 'stash'; index: number; sha: string }
+/** What the Compare view's diff pane shows. */
+export type CompareSelection = { kind: 'all' } | { kind: 'file'; path: string; oldPath?: string } | { kind: 'commit'; sha: string }
 
 interface State {
   repos: RepoInfo[]
@@ -79,6 +83,19 @@ interface State {
     detail: PullRequestDetail | null
     detailLoading: boolean
     detailError: string | null
+  }
+  /** The Compare view: what was compared last, and what is shown of it. */
+  compare: {
+    base: string
+    head: string
+    mode: CompareMode
+    result: CompareResult | null
+    loading: boolean
+    error: string | null
+    tab: 'commits' | 'files'
+    selected: CompareSelection | null
+    diff: string
+    diffLoading: boolean
   }
   /** History search; text '' = not searching. */
   search: {
@@ -139,6 +156,12 @@ interface State {
   runSearch(): Promise<void>
   openCreateRef(kind: 'branch' | 'tag', commit: Commit): void
   openInteractiveRebase(from: Commit): void
+  /** Open the Compare view on base and head (with no refs: keep what it showed, or pick sensible defaults). */
+  openCompare(base?: string, head?: string, mode?: CompareMode): void
+  /** Compare base with head (quiet: keep showing the old result while it loads, e.g. after a refresh). */
+  runCompare(base: string, head: string, mode: CompareMode, quiet?: boolean): Promise<void>
+  selectCompare(selected: CompareSelection | null): Promise<void>
+  setCompareTab(tab: 'commits' | 'files'): void
   loadPulls(filter?: 'open' | 'closed'): Promise<void>
   selectPull(number: number | null): Promise<void>
   checkoutPull(pr: PullRequest): Promise<void>
@@ -192,6 +215,18 @@ const NO_PULLS: State['pulls'] = {
   detail: null,
   detailLoading: false,
   detailError: null
+}
+const NO_COMPARE: State['compare'] = {
+  base: '',
+  head: '',
+  mode: 'since-split',
+  result: null,
+  loading: false,
+  error: null,
+  tab: 'commits',
+  selected: null,
+  diff: '',
+  diffLoading: false
 }
 const NO_SEARCH: State['search'] = { text: '', field: 'all', result: null, loading: false, error: null }
 let searchTimer: ReturnType<typeof setTimeout> | null = null
@@ -392,7 +427,7 @@ export const useStore = create<State>((set, get) => {
         set({ watch })
         if (!watch.watching) console.warn('Not watching the repository for changes:', watch.error)
       })
-      set({ repoId: id, watch: null, file: null, status: null, branches: [], commits: [], stashes: [], selection: null, diff: '', error: null, identity: null, search: { ...NO_SEARCH, field: get().search.field }, pulls: NO_PULLS })
+      set({ repoId: id, watch: null, file: null, status: null, branches: [], commits: [], stashes: [], selection: null, diff: '', error: null, identity: null, search: { ...NO_SEARCH, field: get().search.field }, pulls: NO_PULLS, compare: { ...NO_COMPARE, mode: get().compare.mode } })
       await Promise.all([get().refresh(), get().loadIdentity()])
     },
 
@@ -410,6 +445,9 @@ export const useStore = create<State>((set, get) => {
         set({ status, branches, commits, stashes, selection: keepSelection(get().selection, status, stashes) })
         // Search results show branch and tag names too: keep them current.
         if (get().search.text.trim()) void get().runSearch()
+        // Branches may have moved: compare again what the Compare view shows.
+        const c = get().compare
+        if (get().view === 'compare' && c.result && !c.loading) void get().runCompare(c.base, c.head, c.mode, true)
         await loadDiff()
       } catch (e) {
         set({ error: errorMessage(e) })
@@ -638,6 +676,94 @@ export const useStore = create<State>((set, get) => {
     refTarget: null,
     interactiveFrom: null,
     pulls: NO_PULLS,
+    compare: NO_COMPARE,
+
+    openCompare(base, head, mode) {
+      set({ view: 'compare', selection: null, diff: '' })
+      const c = get().compare
+      if (base !== undefined && head !== undefined) {
+        void get().runCompare(base, head, mode ?? c.mode)
+        return
+      }
+      if (c.base || c.head) return
+      // First visit: the current branch against the usual main line.
+      const { branches, status } = get()
+      const current = status?.branch.head ?? null
+      const names = new Set(branches.map((b) => b.name))
+      const upstream = status?.branch.upstream ?? null
+      const remote = upstream?.split('/')[0] ?? 'origin'
+      const mainLine = ['main', 'master', 'develop', `${remote}/main`, `${remote}/master`].find((n) => names.has(n) && n !== current)
+      const defaultBase = mainLine ?? (upstream && upstream !== current ? upstream : '')
+      const defaultHead = current ?? (status?.branch.oid ? 'HEAD' : '')
+      set({ compare: { ...c, base: defaultBase, head: defaultHead } })
+      if (defaultBase && defaultHead) void get().runCompare(defaultBase, defaultHead, c.mode)
+    },
+
+    async runCompare(base, head, mode, quiet = false) {
+      const { repoId } = get()
+      if (!repoId) return
+      base = base.trim()
+      head = head.trim()
+      const prev = get().compare
+      const same = prev.base === base && prev.head === head && prev.mode === mode
+      set({
+        compare: {
+          ...prev,
+          base,
+          head,
+          mode,
+          loading: true,
+          error: null,
+          // A new mode keeps what is selected (shown again once compared); new sides start over.
+          ...(quiet && same ? {} : { result: null, diff: '', ...(prev.base === base && prev.head === head ? {} : { selected: null }) })
+        }
+      })
+      if (!base || !head) {
+        set((s) => ({ compare: { ...s.compare, loading: false } }))
+        return
+      }
+      const stale = () => {
+        const c = get().compare
+        return get().repoId !== repoId || c.base !== base || c.head !== head || c.mode !== mode
+      }
+      try {
+        const result = await api.compare(repoId, base, head, mode)
+        if (stale()) return
+        const sel = get().compare.selected
+        // Keep what is shown if it is still part of the comparison.
+        const keep =
+          sel === null ||
+          sel.kind === 'all' ||
+          (sel.kind === 'file' && result.files.some((f) => f.path === sel.path)) ||
+          (sel.kind === 'commit' && [...result.ahead, ...result.behind].some((c) => c.sha === sel.sha))
+        const tab = get().compare.result ? get().compare.tab : result.aheadCount + result.behindCount === 0 && result.files.length ? 'files' : get().compare.tab
+        set((s) => ({ compare: { ...s.compare, result, loading: false, tab, ...(keep ? {} : { selected: null, diff: '' }) } }))
+        const now = get().compare.selected
+        if (now) void get().selectCompare(now)
+      } catch (e) {
+        if (!stale()) set((s) => ({ compare: { ...s.compare, result: null, selected: null, diff: '', loading: false, error: errorMessage(e) } }))
+      }
+    },
+
+    async selectCompare(selected) {
+      const { repoId, compare: c } = get()
+      set((s) => ({ compare: { ...s.compare, selected, diffLoading: selected !== null, ...(selected === null ? { diff: '' } : {}) } }))
+      if (!repoId || !selected || !c.result) return
+      try {
+        const { base, head, mode } = c
+        const diff =
+          selected.kind === 'commit'
+            ? await api.showCommit(repoId, selected.sha)
+            : await api.compareDiff(repoId, base, head, mode, selected.kind === 'file' ? selected.path : null, selected.kind === 'file' ? (selected.oldPath ?? null) : null)
+        if (get().repoId === repoId && get().compare.selected === selected) set((s) => ({ compare: { ...s.compare, diff, diffLoading: false } }))
+      } catch (e) {
+        if (get().compare.selected === selected) set((s) => ({ compare: { ...s.compare, diff: '', diffLoading: false, error: errorMessage(e) } }))
+      }
+    },
+
+    setCompareTab(tab) {
+      set((s) => ({ compare: { ...s.compare, tab } }))
+    },
 
     async loadPulls(filter) {
       const { repoId, account } = get()

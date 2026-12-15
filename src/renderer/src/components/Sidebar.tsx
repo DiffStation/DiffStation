@@ -15,7 +15,7 @@ export function Sidebar() {
   const branches = useStore((s) => s.branches)
   const busy = useStore((s) => s.busy)
   const status = useStore((s) => s.status)
-  const { run, mergeBranch, openBranchDialog } = useStore.getState()
+  const { run, mergeBranch, openBranchDialog, openCompare } = useStore.getState()
   const [menu, setMenu] = useState<MenuState | null>(null)
 
   const { local, remotes } = useMemo(() => {
@@ -144,6 +144,12 @@ export function Sidebar() {
                   : (mergeBlocked ?? undefined),
               disabled: menu.branch.current || !status?.branch.head || !!mergeBlocked || !!busy,
               onSelect: () => openBranchDialog('rebase', menu.branch)
+            },
+            {
+              label: `Compare with ${current}`,
+              hint: menu.branch.current ? 'This is the current branch' : undefined,
+              disabled: menu.branch.current || !status?.branch.oid,
+              onSelect: () => openCompare(status?.branch.head ?? 'HEAD', menu.branch.name)
             },
             ...(menu.branch.remote
               ? [

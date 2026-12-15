@@ -18,7 +18,7 @@ import { git, GitError } from './exec'
 import { CLONE_PHASES, FETCH_PHASES, ProgressParser, PULL_PHASES, PUSH_PHASES, type PhaseSpec } from './progress'
 import { BRANCH_FORMAT, LOG_FORMAT, parseBranches, parseLog, parseStatus } from './parse'
 
-const MAX_DIFF_CHARS = 2_000_000
+export const MAX_DIFF_CHARS = 2_000_000
 
 export type OnProgress = (progress: ProgressPhase) => void
 

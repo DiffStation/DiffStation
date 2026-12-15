@@ -111,7 +111,8 @@ export function HistoryView() {
     mergeBranch,
     openBranchDialog,
     deleteTag,
-    pushTag
+    pushTag,
+    openCompare
   } = useStore.getState()
   const layout = useMemo(() => computeGraph(commits), [commits])
   const [menu, setMenu] = useState<{ commit: Commit; x: number; y: number; from: HTMLElement } | null>(null)
@@ -295,6 +296,29 @@ export function HistoryView() {
         }
       )
     })
+
+    // Compare
+    const short = (sha: string) => sha.slice(0, 12)
+    items.push({
+      label: `Compare with ${branch}`,
+      separator: true,
+      hint: isHead ? `This is the tip of ${branch}` : undefined,
+      disabled: isHead || !head,
+      onSelect: () => openCompare(short(c.sha), current ?? 'HEAD')
+    })
+    const other = selection?.kind === 'commit' && selection.sha !== c.sha ? (commits.find((x) => x.sha === selection.sha) ?? results.find((x) => x.sha === selection.sha)) : undefined
+    if (other) {
+      // The older one is the base, so the newer one's changes read as additions. The graph lists
+      // newer commits first (a parent always comes after its children); times can tie or lie.
+      const io = commits.findIndex((x) => x.sha === other.sha)
+      const ic = commits.findIndex((x) => x.sha === c.sha)
+      const otherOlder = io >= 0 && ic >= 0 ? io > ic : other.timestamp <= c.timestamp
+      const [older, newer] = otherOlder ? [other, c] : [c, other]
+      items.push({
+        label: `Compare with selected commit (${other.sha.slice(0, 7)})`,
+        onSelect: () => openCompare(short(older.sha), short(newer.sha))
+      })
+    }
 
     items.push({ label: 'Copy commit ID', separator: true, onSelect: () => copySha(c) })
     if (searching) items.push({ label: 'Show in graph', onSelect: () => showInGraph(c) })

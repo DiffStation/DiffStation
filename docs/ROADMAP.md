@@ -17,7 +17,7 @@ Goal: everyday simplicity together with the power features of advanced Git clien
 - [x] Merge a branch into the current one (sidebar menu: right-click or ⋯)
 - [x] Branch rename / delete (local and on the remote; warns about unique commits; Undo for local deletes)
 - [x] Rebase the current branch onto a branch (preview, autostash, skip / continue / abort, Undo)
-- [ ] Branch compare
+- [x] Branch compare
 - [x] Settings (Ctrl+,): Git name/email (global and per repository), default clone folder, theme (system / dark / light), GitHub account
 - [x] **GitHub sign-in** (OAuth device flow, token stored with Electron `safeStorage`); HTTPS fetch/pull/push/clone to github.com use it automatically
 - [x] Clone dialog: pick from your GitHub repositories (filter, private/fork/archived tags) or paste a URL
@@ -42,7 +42,7 @@ Goal: everyday simplicity together with the power features of advanced Git clien
 - [x] **3-way merge editor**: per-conflict accept current / incoming / both / edit; side pick for binary + modify/delete; abort / continue merge, rebase, cherry-pick, revert
 - [ ] Merge editor on Monaco (syntax highlighting, in-place editing of the whole result)
 - [x] **Interactive rebase** editor (reorder by drag or Alt+↑/↓, reword, squash with a combined message, fixup, drop; P/R/S/F/D keys; pushed-commit warning; Undo)
-- [ ] Compare any two commits or branches
+- [x] Compare any two commits or branches
 
 ## Phase 4: GitHub and other hosts
 - [x] Pull requests: list (open / closed), details with CI checks, check out (own branches and forks), create (push first if needed, draft)
