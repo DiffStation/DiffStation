@@ -350,7 +350,7 @@ function BlamePane({ path, rev }: { path: string; rev: string | null }) {
                 <span
                   className="bl-age"
                   aria-hidden
-                  style={{ background: c.uncommitted ? '#d29922' : `hsl(212 80% ${22 + t * 40}%)` }}
+                  style={{ background: c.uncommitted ? 'var(--warn-text)' : `hsl(212 80% ${22 + t * 40}%)` }}
                 />
                 <span role="cell" className="bl-gutter">
                   {first && (

@@ -1,8 +1,9 @@
-import { app, BrowserWindow, shell } from 'electron'
+import { app, BrowserWindow, nativeTheme, shell } from 'electron'
 import { join } from 'node:path'
 import { loadAccount } from './github/auth'
-import { registerIpc, stopWatching } from './ipc'
-import { setDataDir } from './repos'
+import { applyNativeTheme, registerIpc, stopWatching } from './ipc'
+import { setDataDir } from './dataDir'
+import { getSettings } from './settings'
 
 // In the packaged app, dugite's Git binary lives outside app.asar (see electron-builder.yml).
 if (app.isPackaged) {
@@ -23,7 +24,8 @@ function createWindow(): void {
     minHeight: 600,
     show: false,
     title: 'GitDesk',
-    backgroundColor: '#16181d',
+    // Matches --bg in styles.css, so the window doesn't flash the wrong colour while loading.
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#16181d' : '#ffffff',
     autoHideMenuBar: true,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
@@ -53,6 +55,7 @@ app.on('will-quit', () => void stopWatching())
 
 app.whenReady().then(async () => {
   setDataDir(app.getPath('userData'))
+  applyNativeTheme((await getSettings()).theme)
   await loadAccount()
   registerIpc()
   createWindow()

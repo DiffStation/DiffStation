@@ -38,7 +38,8 @@ function GraphCell({ row, width }: { row: GraphRow; width: number }) {
         cx={x(row.col)}
         cy={mid}
         r={row.parents.length > 1 ? 4 : 5}
-        fill={row.parents.length > 1 ? '#16181d' : laneColor(row.col)}
+        // A merge is a hollow ring in the page's background colour (follows the theme).
+        style={{ fill: row.parents.length > 1 ? 'var(--bg)' : laneColor(row.col) }}
         stroke={laneColor(row.col)}
         strokeWidth={2}
       />

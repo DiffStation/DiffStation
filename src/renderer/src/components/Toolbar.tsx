@@ -149,6 +149,14 @@ export function Toolbar() {
           </span>
         )}
         <AccountButton />
+        <button
+          className="ghost settings-button"
+          onClick={() => setDialog('settings')}
+          aria-label="Settings"
+          title="Settings (Ctrl+,)"
+        >
+          ⚙
+        </button>
       </div>
 
       {pushMenu && (

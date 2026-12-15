@@ -9,6 +9,7 @@ import { HistoryView } from './components/HistoryView'
 import { IdentityDialog } from './components/IdentityDialog'
 import { ResetDialog } from './components/ResetDialog'
 import { Sidebar } from './components/Sidebar'
+import { SettingsDialog } from './components/SettingsDialog'
 import { SignInDialog } from './components/SignInDialog'
 import { StashDialog } from './components/StashDialog'
 import { StashView } from './components/StashView'
@@ -34,8 +35,19 @@ export function App() {
     // Pick up changes made outside the app (editor, terminal) when the window regains focus.
     const onFocus = () => void refresh()
     window.addEventListener('focus', onFocus)
-    return () => window.removeEventListener('focus', onFocus)
-  }, [init, refresh])
+    // Ctrl+, (Cmd+, on macOS) opens Settings, as in most desktop apps.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === ',' && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && !useStore.getState().dialog) {
+        e.preventDefault()
+        setDialog('settings')
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('focus', onFocus)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [init, refresh, setDialog])
 
   return (
     <div className="app">
@@ -90,6 +102,7 @@ export function App() {
       {dialog === 'deleteBranch' && <DeleteBranchDialog />}
       {dialog === 'rebase' && <RebaseDialog />}
       {dialog === 'forcePush' && <ForcePushDialog />}
+      {dialog === 'settings' && <SettingsDialog />}
       {dialog === 'branch' && (
         <TextDialog
           title="Create a branch"

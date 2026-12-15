@@ -58,6 +58,8 @@ export interface IdentityInfo {
   effective: GitIdentity
   /** The user's global setting (~/.gitconfig). */
   global: GitIdentity
+  /** Set only in this repository's .git/config (overrides global); null when no repository was given. */
+  repo: GitIdentity | null
 }
 
 export type IdentityScope = 'global' | 'repo'
@@ -364,6 +366,16 @@ export interface RepoChange {
   git: boolean
 }
 
+/** system = follow the operating system's light/dark setting. */
+export type ThemeSetting = 'system' | 'dark' | 'light'
+
+/** App preferences, stored in settings.json in the app's data folder. */
+export interface AppSettings {
+  theme: ThemeSetting
+  /** Folder new clones go into (a subfolder per repository); null = ask every time. */
+  defaultCloneFolder: string | null
+}
+
 export interface WatchStatus {
   watching: boolean
   /** Why watching failed (the app then refreshes when its window gets focus). */
@@ -375,8 +387,13 @@ export interface GitDesktopApi {
   listRepos(): Promise<RepoInfo[]>
   addRepo(): Promise<RepoInfo | null>
   initRepo(): Promise<RepoInfo | null>
-  /** Asks for a parent folder, then clones. Resolves null if the user cancels the picker or the clone. */
-  cloneRepo(url: string): Promise<RepoInfo | null>
+  /**
+   * Clone into parent/<name from URL>. With no parent, asks for one first.
+   * Resolves null if the user cancels the picker or the clone.
+   */
+  cloneRepo(url: string, parent?: string | null): Promise<RepoInfo | null>
+  /** Ask the user for a folder (a native picker); null if cancelled. */
+  chooseFolder(title: string, defaultPath: string | null): Promise<string | null>
   /** Stop the running clone and remove its partial folder. */
   cancelClone(): Promise<void>
   removeRepo(repoId: string): Promise<void>
@@ -399,6 +416,13 @@ export interface GitDesktopApi {
   gitIdentity(repoId: string | null): Promise<IdentityInfo>
   /** Save the identity for all repositories (global) or only for repoId. */
   setGitIdentity(name: string, email: string, scope: IdentityScope, repoId: string | null): Promise<void>
+  /** Remove a repository's own name / email, so it uses the global identity again. */
+  clearRepoIdentity(repoId: string): Promise<void>
+
+  // App settings
+  getSettings(): Promise<AppSettings>
+  /** Change some settings; returns all of them. Rejects invalid values (e.g. a folder that doesn't exist). */
+  updateSettings(changes: Partial<AppSettings>): Promise<AppSettings>
 
   // Conflicts
   conflictInfo(repoId: string, path: string): Promise<ConflictInfo>
@@ -486,6 +510,7 @@ export const API_METHODS = [
   'addRepo',
   'initRepo',
   'cloneRepo',
+  'chooseFolder',
   'cancelClone',
   'removeRepo',
   'openInFileManager',
@@ -498,6 +523,9 @@ export const API_METHODS = [
   'applyLines',
   'gitIdentity',
   'setGitIdentity',
+  'clearRepoIdentity',
+  'getSettings',
+  'updateSettings',
   'conflictInfo',
   'resolveConflict',
   'resolveConflictWithSide',

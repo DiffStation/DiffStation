@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { GitHubRepo } from '../../../shared/api'
+import { repoNameFromUrl } from '../../../shared/repoName'
 import { relativeTime } from '../format'
 import { useStore } from '../store'
 
@@ -11,13 +12,15 @@ export function CloneDialog({ onClose }: { onClose(): void }) {
   const repos = useStore((s) => s.githubRepos)
   const loading = useStore((s) => s.githubReposLoading)
   const loadError = useStore((s) => s.githubReposError)
-  const { loadGitHubRepos, startSignIn, cloneRepo } = useStore.getState()
+  const defaultFolder = useStore((s) => s.settings?.defaultCloneFolder ?? '')
+  const { loadGitHubRepos, startSignIn, cloneRepo, setDialog } = useStore.getState()
 
   const ref = useRef<HTMLDialogElement>(null)
   const [tab, setTab] = useState<Tab>('github')
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState<GitHubRepo | null>(null)
   const [url, setUrl] = useState('')
+  const [parent, setParent] = useState(defaultFolder)
 
   useEffect(() => {
     ref.current?.showModal()
@@ -41,7 +44,23 @@ export function CloneDialog({ onClose }: { onClose(): void }) {
   const clone = (target = cloneUrl) => {
     if (!target) return
     onClose()
-    void cloneRepo(target)
+    void cloneRepo(target, parent.trim() || null)
+  }
+
+  /** Where the clone will go, for display: parent/<name>, with the folder's own separator. */
+  const destination = (() => {
+    const folder = parent.trim().replace(/[\\/]+$/, '')
+    if (!folder || !cloneUrl) return null
+    try {
+      return `${folder}${folder.includes('\\') && !folder.includes('/') ? '\\' : '/'}${repoNameFromUrl(cloneUrl)}`
+    } catch {
+      return null
+    }
+  })()
+
+  const chooseParent = async () => {
+    const picked = await window.api.chooseFolder('Clone into folder…', parent.trim() || null)
+    if (picked) setParent(picked)
   }
 
   return (
@@ -155,8 +174,45 @@ export function CloneDialog({ onClose }: { onClose(): void }) {
           </label>
         )}
 
+        <div className="clone-destination">
+          <label htmlFor="clone-parent">Clone into</label>
+          <div className="clone-destination-row">
+            <input
+              id="clone-parent"
+              className="mono"
+              value={parent}
+              onChange={(e) => setParent(e.target.value)}
+              placeholder="Choose when you click Clone"
+              spellCheck={false}
+            />
+            <button type="button" onClick={() => void chooseParent()}>
+              Choose…
+            </button>
+          </div>
+          <span className="muted hint">
+            {destination ? (
+              <>Creates {destination}</>
+            ) : parent.trim() ? (
+              'A folder named after the repository is created inside it.'
+            ) : (
+              <>
+                You'll pick a folder next.{' '}
+                <button
+                  type="button"
+                  className="link"
+                  onClick={() => {
+                    onClose()
+                    setDialog('settings')
+                  }}
+                >
+                  Set a default folder
+                </button>
+              </>
+            )}
+          </span>
+        </div>
+
         <div className="dialog-actions">
-          <span className="muted hint">You'll choose the destination folder next.</span>
           <button type="button" onClick={onClose}>
             Cancel
           </button>

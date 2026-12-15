@@ -14,6 +14,7 @@ import { join, resolve } from 'node:path'
 import { createServer as createViteServer } from 'vite'
 import { API_METHODS, type GitDesktopApi, type OperationProgress } from '../shared/api'
 import { createCore } from '../main/core'
+import { setDataDir } from '../main/dataDir'
 import * as repos from '../main/repos'
 
 const PORT = Number(process.env.PORT) || 5199
@@ -21,7 +22,7 @@ const ROOT = resolve(__dirname, '../..')
 const ALLOWED_HOSTS = new Set([`127.0.0.1:${PORT}`, `localhost:${PORT}`])
 const ALLOWED_ORIGINS = new Set([...ALLOWED_HOSTS].map((h) => `http://${h}`))
 
-repos.setDataDir(join(homedir(), '.config', 'gitdesk-web-preview'))
+setDataDir(join(homedir(), '.config', 'gitdesk-web-preview'))
 
 const eventClients = new Set<ServerResponse>()
 
@@ -67,6 +68,8 @@ const handlers: Record<keyof GitDesktopApi, (...args: never[]) => Promise<unknow
   addRepo: (dir: string) => core.addRepoAt(folder(dir)),
   initRepo: (dir: string) => core.initRepoAt(folder(dir)),
   cloneRepo: (url: string, parent: string) => core.cloneInto(url, folder(parent)),
+  // The page asks for folder paths itself (webApi.ts), so this is never called.
+  chooseFolder: async () => null,
   async openInFileManager(repoId: string) {
     const repo = await repos.getRepo(repoId)
     const opener = process.platform === 'win32' ? 'explorer' : process.platform === 'darwin' ? 'open' : 'xdg-open'

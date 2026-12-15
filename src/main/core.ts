@@ -14,6 +14,7 @@ import type {
   RepoChange,
   RepoInfo
 } from '../shared/api'
+import { repoNameFromUrl } from '../shared/repoName'
 import * as cmd from './git/commands'
 import * as conflicts from './git/conflicts'
 import { enqueue } from './git/exec'
@@ -25,6 +26,7 @@ import * as rebaseCmd from './git/rebase'
 import * as resetCmd from './git/reset'
 import * as stash from './git/stash'
 import * as repos from './repos'
+import * as settings from './settings'
 import { RepoWatcher } from './watcher'
 
 export interface Host {
@@ -42,6 +44,7 @@ export type CoreHandlers = Omit<
   | 'addRepo'
   | 'initRepo'
   | 'cloneRepo'
+  | 'chooseFolder'
   | 'openInFileManager'
   | 'githubAccount'
   | 'githubSignInStart'
@@ -57,12 +60,6 @@ function inRepo<A extends unknown[], R>(fn: (repoPath: string, ...args: A) => Pr
     const repo = await repos.getRepo(repoId)
     return enqueue(repo.path, () => fn(repo.path, ...args))
   }
-}
-
-export function repoNameFromUrl(url: string): string {
-  const name = url.trim().replace(/[/\\]+$/, '').replace(/\.git$/, '').split(/[/:\\]/).pop()
-  if (!name || name === '.' || name === '..') throw new Error('Cannot work out a folder name from that URL')
-  return name
 }
 
 interface CloneJob {
@@ -134,8 +131,9 @@ export function createCore(host: Host) {
   }
 
   /** Clone into parent/<name from URL>. Resolves null if cancelled. */
-  async function cloneInto(url: string, parent: string): Promise<RepoInfo | null> {
+  async function cloneInto(url: string, parentFolder: string): Promise<RepoInfo | null> {
     if (typeof url !== 'string' || !url.trim()) throw new Error('Enter a repository URL')
+    const parent = await settings.existingFolder(parentFolder)
     const target = join(parent, repoNameFromUrl(url))
     if (existsSync(target)) throw new Error(`A folder named "${target}" already exists`)
     if (activeClone) throw new Error('Another clone is still running')
@@ -191,6 +189,14 @@ export function createCore(host: Host) {
       const repo = await repos.getRepo(repoId)
       return enqueue(repo.path, () => identity.setIdentity(repo.path, 'repo', name, email))
     },
+
+    async clearRepoIdentity(repoId) {
+      const repo = await repos.getRepo(repoId)
+      return enqueue(repo.path, () => identity.clearRepoIdentity(repo.path))
+    },
+
+    getSettings: () => settings.getSettings(),
+    updateSettings: (changes) => settings.updateSettings(changes),
 
     status: inRepo(cmd.status),
     diff: inRepo(cmd.diff),

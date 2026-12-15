@@ -18,7 +18,7 @@ Goal: everyday simplicity together with the power features of advanced Git clien
 - [x] Branch rename / delete (local and on the remote; warns about unique commits; Undo for local deletes)
 - [x] Rebase the current branch onto a branch (preview, autostash, skip / continue / abort, Undo)
 - [ ] Branch compare
-- [ ] Settings: name/email, default clone folder, theme
+- [x] Settings (Ctrl+,): Git name/email (global and per repository), default clone folder, theme (system / dark / light), GitHub account
 - [x] **GitHub sign-in** (OAuth device flow, token stored with Electron `safeStorage`); HTTPS fetch/pull/push/clone to github.com use it automatically
 - [x] Clone dialog: pick from your GitHub repositories (filter, private/fork/archived tags) or paste a URL
 - [x] Git name / email setup: prompted when missing or when Git refuses; global or per-repo; GitHub email / no-reply suggestions
@@ -52,7 +52,8 @@ Goal: everyday simplicity together with the power features of advanced Git clien
 
 ## Phase 5: Polish & distribution
 - [ ] Command palette (Ctrl+Shift+P) and keyboard shortcuts
-- [ ] Light theme, high-contrast theme, i18n
+- [x] Light theme (and following the system setting)
+- [ ] High-contrast theme, i18n
 - [ ] Auto-update (electron-updater + GitHub Releases)
 - [ ] Code signing (SignPath.io for OSS) to avoid SmartScreen warnings
 - [ ] Windows extras: Explorer context menu, jump lists, `core.longpaths`

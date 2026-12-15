@@ -1,15 +1,17 @@
 // Desktop (Electron) API: the shared core plus native folder pickers, the file manager,
 // the system trash and GitHub sign-in.
-import { BrowserWindow, dialog, ipcMain, shell, type OpenDialogOptions } from 'electron'
+import { BrowserWindow, dialog, ipcMain, nativeTheme, shell, type OpenDialogOptions } from 'electron'
 import { API_METHODS, PROGRESS_CHANNEL, REPO_CHANGED_CHANNEL, type GitDesktopApi } from '../shared/api'
 import { createCore } from './core'
 import * as github from './github/auth'
 import { listGitHubRepos } from './github/repos'
 import * as repos from './repos'
+import * as settings from './settings'
 
-async function pickFolder(title: string, buttonLabel: string): Promise<string | null> {
+async function pickFolder(title: string, buttonLabel: string, defaultPath?: string | null): Promise<string | null> {
   const win = BrowserWindow.getFocusedWindow()
   const opts: OpenDialogOptions = { title, buttonLabel, properties: ['openDirectory', 'createDirectory'] }
+  if (defaultPath) opts.defaultPath = defaultPath
   const result = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
   return result.canceled || result.filePaths.length === 0 ? null : result.filePaths[0]
 }
@@ -23,6 +25,11 @@ const core = createCore({
   },
   trash: (path) => shell.trashItem(path)
 })
+
+/** Native parts (menus, scrollbars, file dialogs, prefers-color-scheme) follow the app's theme. */
+export function applyNativeTheme(theme: 'system' | 'dark' | 'light'): void {
+  nativeTheme.themeSource = theme
+}
 
 /** Stop watching (app quit). */
 export const stopWatching = () => core.stopWatching()
@@ -40,10 +47,25 @@ const handlers: GitDesktopApi = {
     return dir ? core.initRepoAt(dir) : null
   },
 
-  async cloneRepo(url) {
+  async cloneRepo(url, parent) {
     if (typeof url !== 'string' || !url.trim()) throw new Error('Enter a repository URL')
-    const parent = await pickFolder('Clone into folder…', 'Clone here')
-    return parent ? core.cloneInto(url, parent) : null
+    const folder =
+      parent ?? (await pickFolder('Clone into folder…', 'Clone here', (await settings.getSettings()).defaultCloneFolder))
+    return folder ? core.cloneInto(url, folder) : null
+  },
+
+  async chooseFolder(title, defaultPath) {
+    return pickFolder(
+      typeof title === 'string' ? title : 'Choose a folder',
+      'Choose',
+      typeof defaultPath === 'string' ? defaultPath : null
+    )
+  },
+
+  async updateSettings(changes) {
+    const next = await core.handlers.updateSettings(changes)
+    applyNativeTheme(next.theme)
+    return next
   },
 
   async openInFileManager(repoId) {

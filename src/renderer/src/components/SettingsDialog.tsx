@@ -1,0 +1,473 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import type { GitHubAccount, GitIdentity, IdentityInfo, ThemeSetting } from '../../../shared/api'
+import { errorMessage, useStore } from '../store'
+
+type Section = 'git' | 'cloning' | 'appearance' | 'accounts'
+
+const SECTIONS: { id: Section; label: string }[] = [
+  { id: 'git', label: 'Git' },
+  { id: 'cloning', label: 'Cloning' },
+  { id: 'appearance', label: 'Appearance' },
+  { id: 'accounts', label: 'Accounts' }
+]
+
+/** App settings: Git identity, default clone folder, theme and GitHub account. */
+export function SettingsDialog() {
+  const { setDialog } = useStore.getState()
+  const ref = useRef<HTMLDialogElement>(null)
+  const [section, setSection] = useState<Section>('git')
+
+  useEffect(() => {
+    ref.current?.showModal()
+  }, [])
+
+  const close = () => setDialog(null)
+
+  return (
+    <dialog ref={ref} className="dialog settings-dialog" onCancel={close} aria-labelledby="settings-title">
+      <div className="settings-layout">
+        <nav className="settings-nav" aria-label="Settings sections">
+          <h2 id="settings-title">Settings</h2>
+          {SECTIONS.map((s) => (
+            <button
+              key={s.id}
+              type="button"
+              className={section === s.id ? 'active' : ''}
+              aria-current={section === s.id ? 'page' : undefined}
+              onClick={() => setSection(s.id)}
+            >
+              {s.label}
+            </button>
+          ))}
+        </nav>
+        <div className="settings-body">
+          {section === 'git' && <GitSection />}
+          {section === 'cloning' && <CloningSection />}
+          {section === 'appearance' && <AppearanceSection />}
+          {section === 'accounts' && <AccountsSection />}
+        </div>
+      </div>
+      <div className="dialog-actions">
+        <button type="button" onClick={close} autoFocus>
+          Done
+        </button>
+      </div>
+    </dialog>
+  )
+}
+
+/** "Saved" / an error, shown under a form. */
+function Feedback({ saved, problem }: { saved: boolean; problem: string | null }) {
+  if (problem)
+    return (
+      <p className="warn" role="alert">
+        {problem}
+      </p>
+    )
+  return saved ? (
+    <p className="settings-saved" role="status">
+      Saved
+    </p>
+  ) : null
+}
+
+const noreplyFor = (account: GitHubAccount | null) =>
+  account ? `${account.id}+${account.login}@users.noreply.github.com` : null
+
+/** Name and email fields, with GitHub email suggestions; saves through `onSave`. */
+function IdentityForm({
+  initial,
+  saveLabel,
+  onSave,
+  onCancel,
+  idPrefix
+}: {
+  initial: GitIdentity
+  saveLabel: string
+  onSave(name: string, email: string): Promise<void>
+  onCancel?: () => void
+  idPrefix: string
+}) {
+  const account = useStore((s) => s.account)
+  const noreply = noreplyFor(account)
+  const [name, setName] = useState(initial.name ?? '')
+  const [email, setEmail] = useState(initial.email ?? '')
+  const [saving, setSaving] = useState(false)
+  const [saved, setSaved] = useState(false)
+  const [problem, setProblem] = useState<string | null>(null)
+  const changed = name.trim() !== (initial.name ?? '') || email.trim() !== (initial.email ?? '')
+
+  const save = async () => {
+    setSaving(true)
+    setProblem(null)
+    setSaved(false)
+    try {
+      await onSave(name, email)
+      setSaved(true)
+    } catch (e) {
+      setProblem(errorMessage(e))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <form
+      className="settings-form"
+      onSubmit={(e) => {
+        e.preventDefault()
+        void save()
+      }}
+    >
+      <div className="settings-fields">
+        <label htmlFor={`${idPrefix}-name`}>Name</label>
+        <input
+          id={`${idPrefix}-name`}
+          value={name}
+          onChange={(e) => {
+            setName(e.target.value)
+            setSaved(false)
+          }}
+          placeholder="Ada Lovelace"
+        />
+        <label htmlFor={`${idPrefix}-email`}>Email</label>
+        <input
+          id={`${idPrefix}-email`}
+          type="email"
+          value={email}
+          onChange={(e) => {
+            setEmail(e.target.value)
+            setSaved(false)
+          }}
+          placeholder="ada@example.com"
+        />
+      </div>
+      {account && (
+        <div className="identity-suggestions">
+          {account.email && account.email !== email && (
+            <button type="button" className="small ghost" onClick={() => setEmail(account.email!)}>
+              Use {account.email}
+            </button>
+          )}
+          {noreply && noreply !== email && (
+            <button type="button" className="small ghost" onClick={() => setEmail(noreply)}>
+              Use GitHub no-reply address
+            </button>
+          )}
+        </div>
+      )}
+      <div className="settings-row">
+        <button type="submit" className="primary" disabled={saving || !changed || !name.trim() || !email.trim()}>
+          {saveLabel}
+        </button>
+        {onCancel && (
+          <button type="button" onClick={onCancel}>
+            Cancel
+          </button>
+        )}
+        <Feedback saved={saved && !changed} problem={problem} />
+      </div>
+    </form>
+  )
+}
+
+const formatIdentity = (id: GitIdentity) =>
+  [id.name ?? '(no name)', id.email ? `<${id.email}>` : '(no email)'].join(' ')
+
+function GitSection() {
+  const repoId = useStore((s) => s.repoId)
+  const repo = useStore((s) => s.repos.find((r) => r.id === s.repoId))
+  const account = useStore((s) => s.account)
+  const { loadIdentity } = useStore.getState()
+  const [info, setInfo] = useState<IdentityInfo | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [editingRepo, setEditingRepo] = useState(false)
+  const [clearing, setClearing] = useState(false)
+  // Remount the forms after a save, so they start from the saved values.
+  const [version, setVersion] = useState(0)
+
+  const reload = async () => {
+    try {
+      setInfo(await window.api.gitIdentity(repoId))
+      setLoadError(null)
+    } catch (e) {
+      setLoadError(errorMessage(e))
+    }
+  }
+
+  useEffect(() => {
+    void reload()
+  }, [repoId])
+
+  const afterSave = async () => {
+    await reload()
+    await loadIdentity() // the commit form and the missing-identity prompt use this
+  }
+
+  if (loadError)
+    return (
+      <p className="warn" role="alert">
+        {loadError}
+      </p>
+    )
+  if (!info) return <p className="muted">Loading…</p>
+
+  const noreply = noreplyFor(account)
+  const repoHasOwn = !!info.repo && (info.repo.name !== null || info.repo.email !== null)
+  // Set by another config file (e.g. an includeIf), not by this repository or ~/.gitconfig.
+  const fromElsewhere =
+    !repoHasOwn && (info.effective.name !== info.global.name || info.effective.email !== info.global.email)
+
+  return (
+    <>
+      <SectionHead title="Git identity">
+        Git records this name and email address in every commit you make. Anyone who can see a repository can see
+        them{noreply ? ', so you may prefer your GitHub no-reply address' : ''}.
+      </SectionHead>
+
+      <h3 className="settings-sub">All repositories on this computer</h3>
+      <IdentityForm
+        key={`global-${version}`}
+        idPrefix="global"
+        initial={info.global}
+        saveLabel="Save"
+        onSave={async (name, email) => {
+          await window.api.setGitIdentity(name, email, 'global', null)
+          await afterSave()
+        }}
+      />
+
+      {repo && repoId && (
+        <>
+          <h3 className="settings-sub">This repository: {repo.name}</h3>
+          {editingRepo ? (
+            <IdentityForm
+              key={`repo-${version}`}
+              idPrefix="repo"
+              initial={repoHasOwn ? info.repo! : info.effective}
+              saveLabel={`Save for ${repo.name}`}
+              onCancel={() => setEditingRepo(false)}
+              onSave={async (name, email) => {
+                await window.api.setGitIdentity(name, email, 'repo', repoId)
+                await afterSave()
+                setEditingRepo(false)
+                setVersion((v) => v + 1)
+              }}
+            />
+          ) : (
+            <div className="settings-row">
+              <p className="settings-value">
+                {repoHasOwn ? (
+                  <>
+                    Uses its own identity: <strong>{formatIdentity(info.repo!)}</strong>
+                  </>
+                ) : fromElsewhere ? (
+                  <>
+                    Git uses <strong>{formatIdentity(info.effective)}</strong> here, set by another Git config file.
+                  </>
+                ) : (
+                  'Uses the identity above.'
+                )}
+              </p>
+              <button type="button" onClick={() => setEditingRepo(true)}>
+                {repoHasOwn ? 'Change…' : 'Use a different identity here…'}
+              </button>
+              {repoHasOwn && (
+                <button
+                  type="button"
+                  disabled={clearing}
+                  onClick={async () => {
+                    setClearing(true)
+                    try {
+                      await window.api.clearRepoIdentity(repoId)
+                      await afterSave()
+                    } catch (e) {
+                      setLoadError(errorMessage(e))
+                    } finally {
+                      setClearing(false)
+                    }
+                  }}
+                >
+                  Use the global identity
+                </button>
+              )}
+            </div>
+          )}
+        </>
+      )}
+    </>
+  )
+}
+
+function SectionHead({ title, children }: { title: string; children?: ReactNode }) {
+  return (
+    <>
+      <h2 className="settings-title">{title}</h2>
+      {children && <p className="muted settings-intro">{children}</p>}
+    </>
+  )
+}
+
+function CloningSection() {
+  const settings = useStore((s) => s.settings)
+  const { updateSettings } = useStore.getState()
+  const saved = settings?.defaultCloneFolder ?? ''
+  const [folder, setFolder] = useState(saved)
+  const [problem, setProblem] = useState<string | null>(null)
+  const [justSaved, setJustSaved] = useState(false)
+
+  const save = async (value: string | null) => {
+    setProblem(null)
+    setJustSaved(false)
+    try {
+      await updateSettings({ defaultCloneFolder: value })
+      setFolder(useStore.getState().settings?.defaultCloneFolder ?? '')
+      setJustSaved(true)
+    } catch (e) {
+      setProblem(errorMessage(e))
+    }
+  }
+
+  const choose = async () => {
+    const picked = await window.api.chooseFolder('Default folder for clones', folder || null)
+    if (picked) await save(picked)
+  }
+
+  return (
+    <>
+      <SectionHead title="Cloning">
+        New clones go into a subfolder of this folder, named after the repository. You can still pick another folder
+        for each clone.
+      </SectionHead>
+      <form
+        className="settings-form"
+        onSubmit={(e) => {
+          e.preventDefault()
+          void save(folder.trim() || null)
+        }}
+      >
+        <label htmlFor="clone-folder" className="settings-label">
+          Default clone folder
+        </label>
+        <div className="settings-row">
+          <input
+            id="clone-folder"
+            className="grow mono"
+            value={folder}
+            onChange={(e) => {
+              setFolder(e.target.value)
+              setJustSaved(false)
+            }}
+            placeholder="Not set: ask every time"
+            spellCheck={false}
+          />
+          <button type="button" onClick={() => void choose()}>
+            Choose…
+          </button>
+        </div>
+        <div className="settings-row">
+          <button type="submit" className="primary" disabled={folder.trim() === saved}>
+            Save
+          </button>
+          {saved && (
+            <button type="button" onClick={() => void save(null)}>
+              Ask every time
+            </button>
+          )}
+          <Feedback saved={justSaved && folder.trim() === saved} problem={problem} />
+        </div>
+      </form>
+    </>
+  )
+}
+
+const THEMES: { id: ThemeSetting; label: string; hint: string }[] = [
+  { id: 'system', label: 'System', hint: 'Follow your computer’s light or dark setting' },
+  { id: 'dark', label: 'Dark', hint: 'Light text on a dark background' },
+  { id: 'light', label: 'Light', hint: 'Dark text on a light background' }
+]
+
+function AppearanceSection() {
+  const theme = useStore((s) => s.settings?.theme ?? 'system')
+  const { updateSettings } = useStore.getState()
+  const [problem, setProblem] = useState<string | null>(null)
+
+  return (
+    <>
+      <SectionHead title="Appearance" />
+      <fieldset className="theme-choices">
+        <legend className="settings-label">Theme</legend>
+        {THEMES.map((t) => (
+          <label key={t.id} className={`theme-choice ${theme === t.id ? 'active' : ''}`}>
+            <input
+              type="radio"
+              name="theme"
+              checked={theme === t.id}
+              onChange={async () => {
+                setProblem(null)
+                try {
+                  await updateSettings({ theme: t.id })
+                } catch (e) {
+                  setProblem(errorMessage(e))
+                }
+              }}
+            />
+            <span className={`theme-swatch ${t.id}`} aria-hidden="true">
+              <span />
+              <span />
+            </span>
+            <span className="theme-text">
+              <span className="theme-name">{t.label}</span>
+              <span className="muted">{t.hint}</span>
+            </span>
+          </label>
+        ))}
+      </fieldset>
+      <Feedback saved={false} problem={problem} />
+    </>
+  )
+}
+
+function AccountsSection() {
+  const account = useStore((s) => s.account)
+  const signIn = useStore((s) => s.signIn)
+  const { startSignIn, signOut } = useStore.getState()
+
+  return (
+    <>
+      <SectionHead title="GitHub">
+        Signing in lets GitDesk list your repositories when cloning, and fetch, pull and push over HTTPS without
+        asking for a password.
+      </SectionHead>
+      {account ? (
+        <div className="settings-account">
+          <img src={account.avatarUrl} alt="" width={40} height={40} />
+          <div className="grow">
+            <div>{account.name ?? account.login}</div>
+            <div className="muted">@{account.login}</div>
+            {!account.remembered && (
+              <div className="warn small-print">
+                No secure storage is available, so you will need to sign in again next time.
+              </div>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              if (confirm(`Sign out of GitHub (${account.login})?`)) void signOut()
+            }}
+          >
+            Sign out
+          </button>
+        </div>
+      ) : (
+        <div className="settings-row">
+          <p className="settings-value">Not signed in.</p>
+          <button type="button" className="primary" disabled={signIn !== null} onClick={() => void startSignIn()}>
+            Sign in to GitHub
+          </button>
+        </div>
+      )}
+    </>
+  )
+}

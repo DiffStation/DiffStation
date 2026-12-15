@@ -45,9 +45,13 @@ if (!('api' in window)) {
       const dir = askFolder('Create a new repository in this folder:')
       return dir ? ((await call('initRepo', [dir])) as Awaited<ReturnType<WindowApi['initRepo']>>) : null
     },
-    async cloneRepo(url) {
-      const parent = askFolder('Clone into which folder? (a subfolder named after the repository is created)')
-      return parent ? ((await call('cloneRepo', [url, parent])) as Awaited<ReturnType<WindowApi['cloneRepo']>>) : null
+    async cloneRepo(url, parent) {
+      const folder =
+        parent ?? askFolder('Clone into which folder? (a subfolder named after the repository is created)')
+      return folder ? ((await call('cloneRepo', [url, folder])) as Awaited<ReturnType<WindowApi['cloneRepo']>>) : null
+    },
+    async chooseFolder(title, defaultPath) {
+      return askFolder(`${title}\n(Type the full path of an existing folder.)`, defaultPath ?? '~')
     },
     onProgress(listener) {
       listeners.add(listener)

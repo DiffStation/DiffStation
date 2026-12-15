@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import type {
+  AppSettings,
   Branch,
   Commit,
   DeletedBranch,
@@ -21,10 +22,12 @@ import type {
   StashSaveOptions
 } from '../../shared/api'
 import type { LineAction } from '../../shared/patch'
+import { repoNameFromUrl } from '../../shared/repoName'
+import { applyTheme } from './theme'
 
 export type View = 'changes' | 'history' | 'stashes' | 'files'
 export type FileMode = 'history' | 'blame'
-export type Dialog = null | 'clone' | 'branch' | 'identity' | 'stash' | 'reset' | 'renameBranch' | 'deleteBranch' | 'rebase' | 'forcePush'
+export type Dialog = null | 'clone' | 'branch' | 'identity' | 'stash' | 'reset' | 'renameBranch' | 'deleteBranch' | 'rebase' | 'forcePush' | 'settings'
 
 /** Git's errors when it doesn't know who you are (no user.name / user.email). */
 const MISSING_IDENTITY = /Please tell me who you are|unable to auto-detect email|empty ident name|Author identity unknown/i
@@ -67,8 +70,12 @@ interface State {
   githubRepos: GitHubRepo[] | null
   githubReposLoading: boolean
   githubReposError: string | null
+  /** App preferences; null until loaded. */
+  settings: AppSettings | null
 
   init(): Promise<void>
+  /** Save some settings. Throws on invalid values, so the settings screen can show the problem. */
+  updateSettings(changes: Partial<AppSettings>): Promise<void>
   startSignIn(): Promise<void>
   cancelSignIn(): void
   signOut(): Promise<void>
@@ -116,7 +123,8 @@ interface State {
   addRepo(kind: 'add' | 'init'): Promise<void>
   /** Set while a clone runs (after the destination folder is chosen). */
   clone: { name: string; progress: ProgressPhase; cancelling: boolean } | null
-  cloneRepo(url: string): Promise<void>
+  /** Clone into parent/<name>; with no parent, the user picks a folder first. */
+  cloneRepo(url: string, parent?: string | null): Promise<void>
   cancelClone(): void
   removeCurrentRepo(): Promise<void>
 }
@@ -244,6 +252,13 @@ export const useStore = create<State>((set, get) => {
     githubRepos: null,
     githubReposLoading: false,
     githubReposError: null,
+    settings: null,
+
+    async updateSettings(changes) {
+      const settings = await api.updateSettings(changes)
+      applyTheme(settings.theme)
+      set({ settings })
+    },
 
     async loadGitHubRepos() {
       if (get().githubReposLoading) return
@@ -294,7 +309,9 @@ export const useStore = create<State>((set, get) => {
           queueRefresh(change.git ? 'full' : 'status')
         })
       }
-      set({ account: await api.githubAccount() })
+      const [account, settings] = await Promise.all([api.githubAccount(), api.getSettings()])
+      applyTheme(settings.theme)
+      set({ account, settings })
       const repos = await api.listRepos()
       const last = localStorage.getItem(LAST_REPO_KEY)
       const id = repos.find((r) => r.id === last)?.id ?? repos[0]?.id
@@ -627,9 +644,14 @@ export const useStore = create<State>((set, get) => {
 
     clone: null,
 
-    async cloneRepo(url) {
+    async cloneRepo(url, parent) {
       if (get().busy) return
-      const name = url.trim().replace(/[/\\]+$/, '').replace(/\.git$/, '').split(/[/:\\]/).pop() || url
+      let name = url
+      try {
+        name = repoNameFromUrl(url)
+      } catch {
+        // The main process reports the problem.
+      }
       set({ busy: 'Cloning', error: null })
       // Progress events start once the user has picked the destination folder.
       const off = api.onProgress((progress) => {
@@ -637,7 +659,7 @@ export const useStore = create<State>((set, get) => {
         set((s) => ({ clone: { name, progress, cancelling: s.clone?.cancelling ?? false } }))
       })
       try {
-        const repo = await api.cloneRepo(url)
+        const repo = await api.cloneRepo(url, parent ?? null)
         off()
         set({ busy: null, clone: null })
         await openRepo(repo)
