@@ -1,0 +1,50 @@
+name: release
+
+# Push a tag like v0.2.0 (matching "version" in package.json) to build the Windows installer
+# and the Linux AppImage and upload them, with the update feed files (latest.yml,
+# latest-linux.yml), to a draft GitHub release. Publish the draft to ship it: installed copies
+# then find the update. See docs/RELEASING.md.
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    strategy:
+      fail-fast: true
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Check that the tag matches package.json
+        shell: bash
+        run: |
+          version="v$(node -p "require('./package.json').version")"
+          if [ "$version" != "$GITHUB_REF_NAME" ]; then
+            echo "Tag $GITHUB_REF_NAME doesn't match package.json ($version)" >&2
+            exit 1
+          fi
+      - run: npm run typecheck
+      - run: npm run build
+
+      # Code signing (Windows) is not set up yet: see docs/RELEASING.md.
+      - name: Package and upload (Windows)
+        if: runner.os == 'Windows'
+        run: npx electron-builder --win --publish always
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Package and upload (Linux)
+        if: runner.os == 'Linux'
+        run: npx electron-builder --linux --publish always
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

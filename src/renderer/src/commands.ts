@@ -278,6 +278,31 @@ export function buildCommands(s: State): Command[] {
 
   // App
   add({ id: 'settings', group: 'App', title: 'Settings', keys: 'Mod+,', keywords: 'preferences options name email', run: () => s.setDialog('settings') })
+  const u = s.update
+  if (u?.state === 'ready') {
+    add({
+      id: 'install-update',
+      group: 'App',
+      title: `Restart to update to GitDesk ${u.version}`,
+      keywords: 'upgrade new version install',
+      disabled: busy,
+      run: () => void s.installUpdate()
+    })
+  } else {
+    add({
+      id: 'check-updates',
+      group: 'App',
+      title: 'Check for updates',
+      keywords: 'upgrade new version release',
+      disabled:
+        u?.state === 'unsupported'
+          ? (u.reason ?? 'Not available')
+          : u?.state === 'checking' || u?.state === 'downloading'
+            ? 'Already checking'
+            : undefined,
+      run: () => void s.checkForUpdates(true)
+    })
+  }
   add({ id: 'shortcuts', group: 'App', title: 'Keyboard shortcuts', keys: 'Mod+/', keywords: 'keys help', run: () => s.setDialog('shortcuts') })
   for (const [theme, title] of [
     ['dark', 'Dark'],

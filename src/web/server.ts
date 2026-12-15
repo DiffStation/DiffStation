@@ -16,7 +16,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createServer as createViteServer } from 'vite'
-import { API_METHODS, type GitDesktopApi, type GitHubAccount, type OperationProgress } from '../shared/api'
+import { API_METHODS, type GitDesktopApi, type GitHubAccount, type OperationProgress, type UpdateStatus } from '../shared/api'
 import { createCore } from '../main/core'
 import { setDataDir } from '../main/dataDir'
 import { createGitHubClient, fetchAccount, GITHUB_API, type GitHubClient } from '../main/github/client'
@@ -32,6 +32,15 @@ const ALLOWED_ORIGINS = new Set([...ALLOWED_HOSTS].map((h) => `http://${h}`))
 setDataDir(process.env.GITDESK_PREVIEW_DATA_DIR?.trim() || join(homedir(), '.config', 'gitdesk-web-preview'))
 
 const eventClients = new Set<ServerResponse>()
+
+const previewUpdateStatus: UpdateStatus = {
+  state: 'unsupported',
+  currentVersion: process.env.npm_package_version ?? '',
+  version: null,
+  percent: null,
+  reason: 'The browser preview doesn’t update itself: pull the source instead.',
+  lastChecked: null
+}
 
 // GitHub with a token from the environment (there is no sign-in in the preview).
 const githubToken = process.env.GITDESK_GITHUB_TOKEN?.trim() || null
@@ -111,6 +120,9 @@ const handlers: Record<keyof GitDesktopApi, (...args: never[]) => Promise<unknow
   githubSignInWait: desktopOnly('GitHub sign-in'),
   githubSignInCancel: async () => undefined,
   githubSignOut: async () => undefined,
+  updateStatus: async () => previewUpdateStatus,
+  checkForUpdates: async () => previewUpdateStatus,
+  installUpdate: desktopOnly('Installing updates'),
   async githubRepos() {
     const client = githubClient()
     if (!client) throw new Error('Listing your GitHub repositories needs GITDESK_GITHUB_TOKEN in the browser preview.')

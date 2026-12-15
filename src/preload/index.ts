@@ -3,8 +3,10 @@ import {
   API_METHODS,
   PROGRESS_CHANNEL,
   REPO_CHANGED_CHANNEL,
+  UPDATE_CHANNEL,
   type OperationProgress,
   type RepoChange,
+  type UpdateStatus,
   type WindowApi
 } from '../shared/api'
 
@@ -14,7 +16,7 @@ const methods = Object.fromEntries(
 )
 
 const api: WindowApi = {
-  ...(methods as unknown as Omit<WindowApi, 'onProgress' | 'onRepoChanged'>),
+  ...(methods as unknown as Omit<WindowApi, 'onProgress' | 'onRepoChanged' | 'onUpdateStatus'>),
 
   onProgress(listener) {
     const handler = (_event: IpcRendererEvent, progress: OperationProgress) => listener(progress)
@@ -29,6 +31,14 @@ const api: WindowApi = {
     ipcRenderer.on(REPO_CHANGED_CHANNEL, handler)
     return () => {
       ipcRenderer.removeListener(REPO_CHANGED_CHANNEL, handler)
+    }
+  },
+
+  onUpdateStatus(listener) {
+    const handler = (_event: IpcRendererEvent, status: UpdateStatus) => listener(status)
+    ipcRenderer.on(UPDATE_CHANNEL, handler)
+    return () => {
+      ipcRenderer.removeListener(UPDATE_CHANNEL, handler)
     }
   }
 }

@@ -1,7 +1,8 @@
 import { app, BrowserWindow, nativeTheme, shell } from 'electron'
 import { join } from 'node:path'
 import { loadAccount } from './github/auth'
-import { applyNativeTheme, registerIpc, stopWatching } from './ipc'
+import { applyNativeTheme, registerIpc, sendUpdateStatus, stopWatching } from './ipc'
+import { initUpdater } from './updater'
 import { setDataDir } from './dataDir'
 import { getSettings } from './settings'
 
@@ -55,10 +56,12 @@ app.on('will-quit', () => void stopWatching())
 
 app.whenReady().then(async () => {
   setDataDir(app.getPath('userData'))
-  applyNativeTheme((await getSettings()).theme)
+  const appSettings = await getSettings()
+  applyNativeTheme(appSettings.theme)
   await loadAccount()
   registerIpc()
   createWindow()
+  initUpdater(sendUpdateStatus, appSettings.autoUpdate)
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
   })

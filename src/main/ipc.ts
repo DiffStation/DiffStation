@@ -1,12 +1,13 @@
 // Desktop (Electron) API: the shared core plus native folder pickers, the file manager,
 // the system trash and GitHub sign-in.
 import { BrowserWindow, dialog, ipcMain, nativeTheme, shell, type OpenDialogOptions } from 'electron'
-import { API_METHODS, PROGRESS_CHANNEL, REPO_CHANGED_CHANNEL, type GitDesktopApi } from '../shared/api'
+import { API_METHODS, PROGRESS_CHANNEL, REPO_CHANGED_CHANNEL, UPDATE_CHANNEL, type GitDesktopApi, type UpdateStatus } from '../shared/api'
 import { createCore } from './core'
 import * as github from './github/auth'
 import { listGitHubRepos } from './github/repos'
 import * as repos from './repos'
 import * as settings from './settings'
+import * as updater from './updater'
 
 async function pickFolder(title: string, buttonLabel: string, defaultPath?: string | null): Promise<string | null> {
   const win = BrowserWindow.getFocusedWindow()
@@ -66,6 +67,7 @@ const handlers: GitDesktopApi = {
   async updateSettings(changes) {
     const next = await core.handlers.updateSettings(changes)
     applyNativeTheme(next.theme)
+    updater.setAutoUpdate(next.autoUpdate)
     return next
   },
 
@@ -84,7 +86,16 @@ const handlers: GitDesktopApi = {
     const client = github.githubClient()
     if (!client) throw new Error('Sign in to GitHub first')
     return listGitHubRepos(client)
-  }
+  },
+
+  updateStatus: updater.updateStatus,
+  checkForUpdates: updater.checkForUpdates,
+  installUpdate: updater.installUpdate
+}
+
+/** Send update status changes to every window. */
+export function sendUpdateStatus(status: UpdateStatus): void {
+  for (const win of BrowserWindow.getAllWindows()) win.webContents.send(UPDATE_CHANNEL, status)
 }
 
 export function registerIpc(): void {

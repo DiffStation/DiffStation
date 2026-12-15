@@ -18,7 +18,8 @@
   },
   "dependencies": {
     "@parcel/watcher": "^2.6.0",
-    "dugite": "^2.7.1"
+    "dugite": "^2.7.1",
+    "electron-updater": "^6.8.11"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",

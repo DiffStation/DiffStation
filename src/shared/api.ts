@@ -681,6 +681,27 @@ export interface AppSettings {
   theme: ThemeSetting
   /** Folder new clones go into (a subfolder per repository); null = ask every time. */
   defaultCloneFolder: string | null
+  /** Check GitHub Releases for a new version at start and every few hours, and download it. */
+  autoUpdate: boolean
+}
+
+/**
+ * unsupported: this copy can't update itself (see `reason`) · idle: not checked yet ·
+ * checking · up-to-date · downloading `version` · ready: `version` installs on restart · error
+ */
+export type UpdateState = 'unsupported' | 'idle' | 'checking' | 'up-to-date' | 'downloading' | 'ready' | 'error'
+
+export interface UpdateStatus {
+  state: UpdateState
+  currentVersion: string
+  /** The newer version found (downloading or ready). */
+  version: string | null
+  /** Download progress, 0–100. */
+  percent: number | null
+  /** Why this copy can't update itself, or what went wrong. */
+  reason: string | null
+  /** When the last check finished (ms since epoch). */
+  lastChecked: number | null
 }
 
 export interface WatchStatus {
@@ -849,6 +870,13 @@ export interface GitDesktopApi {
   /** The signed-in user and the organizations they belong to. */
   githubOwners(): Promise<GitHubOwner[]>
 
+  // App updates (GitHub Releases)
+  updateStatus(): Promise<UpdateStatus>
+  /** Check now (and download a newer version); resolves to the status once the check is done. */
+  checkForUpdates(): Promise<UpdateStatus>
+  /** Quit, install the downloaded version and start it. */
+  installUpdate(): Promise<void>
+
   // Remotes, publishing and forks
   remotes(repoId: string): Promise<RemoteInfo[]>
   /** Create a GitHub repository, add it as a remote and push the current branch to it. */
@@ -949,6 +977,9 @@ export const API_METHODS = [
   'githubSignOut',
   'githubRepos',
   'githubOwners',
+  'updateStatus',
+  'checkForUpdates',
+  'installUpdate',
   'remotes',
   'publishRepository',
   'forkInfo',
@@ -968,12 +999,15 @@ void allMethodsListed
 // Events pushed from the main process (not request/response).
 export const PROGRESS_CHANNEL = 'event:progress'
 export const REPO_CHANGED_CHANNEL = 'event:repo-changed'
+export const UPDATE_CHANNEL = 'event:update'
 
 export interface GitDesktopEvents {
   /** Subscribe to clone/fetch/pull/push progress; returns an unsubscribe function. */
   onProgress(listener: (progress: OperationProgress) => void): () => void
   /** Subscribe to outside changes in the watched repository; returns an unsubscribe function. */
   onRepoChanged(listener: (change: RepoChange) => void): () => void
+  /** Subscribe to app update status changes; returns an unsubscribe function. */
+  onUpdateStatus(listener: (status: UpdateStatus) => void): () => void
 }
 
 /** What the preload script exposes as `window.api`. */

@@ -54,7 +54,7 @@ Goal: everyday simplicity together with the power features of advanced Git clien
 - [x] Command palette (Ctrl+Shift+P, Ctrl+K or F1: fuzzy search over views, Git actions, branches, repositories, theme; recently used first) and keyboard shortcuts (Ctrl+1…6 views, Ctrl+Shift+N new branch, F5 refresh, Ctrl+/ shortcut list)
 - [x] Light theme (and following the system setting)
 - [ ] High-contrast theme, i18n
-- [ ] Auto-update (electron-updater + GitHub Releases)
+- [x] Auto-update (electron-updater + GitHub Releases): Windows installer and Linux AppImage; background download, "Restart to update"; release workflow on version tags (see docs/RELEASING.md)
 - [ ] Code signing (SignPath.io for OSS) to avoid SmartScreen warnings
 - [ ] Windows extras: Explorer context menu, jump lists, `core.longpaths`
 - [ ] Workspaces (groups of repos), worktrees, submodules, LFS

@@ -8,7 +8,7 @@ import { dataPath, writeDataFile } from './dataDir'
 
 const FILE = 'settings.json'
 const THEMES: readonly ThemeSetting[] = ['system', 'dark', 'light']
-const DEFAULTS: AppSettings = { theme: 'system', defaultCloneFolder: null }
+const DEFAULTS: AppSettings = { theme: 'system', defaultCloneFolder: null, autoUpdate: true }
 
 let cache: AppSettings | null = null
 
@@ -18,7 +18,8 @@ function sanitize(data: unknown): AppSettings {
   return {
     theme: THEMES.includes(d.theme as ThemeSetting) ? (d.theme as ThemeSetting) : DEFAULTS.theme,
     defaultCloneFolder:
-      typeof d.defaultCloneFolder === 'string' && isAbsolute(d.defaultCloneFolder) ? d.defaultCloneFolder : null
+      typeof d.defaultCloneFolder === 'string' && isAbsolute(d.defaultCloneFolder) ? d.defaultCloneFolder : null,
+    autoUpdate: typeof d.autoUpdate === 'boolean' ? d.autoUpdate : DEFAULTS.autoUpdate
   }
 }
 
@@ -56,6 +57,10 @@ export async function updateSettings(changes: Partial<AppSettings>): Promise<App
   if ('defaultCloneFolder' in changes) {
     const folder = changes.defaultCloneFolder
     next.defaultCloneFolder = folder === null || folder === '' ? null : await existingFolder(folder)
+  }
+  if ('autoUpdate' in changes) {
+    if (typeof changes.autoUpdate !== 'boolean') throw new Error('Invalid update setting')
+    next.autoUpdate = changes.autoUpdate
   }
   await writeDataFile(FILE, { version: 1, ...next })
   cache = next

@@ -36,7 +36,8 @@ import type {
   StashEntry,
   StashSaveOptions,
   UndoOutcome,
-  UndoStep
+  UndoStep,
+  UpdateStatus
 } from '../../shared/api'
 import type { LineAction } from '../../shared/patch'
 import { repoNameFromUrl } from '../../shared/repoName'
@@ -199,6 +200,14 @@ interface State {
   githubReposError: string | null
   /** App preferences; null until loaded. */
   settings: AppSettings | null
+  /** App update status (null until the main process answers). */
+  update: UpdateStatus | null
+  /** The "ready to install" banner was dismissed (until the next version is ready). */
+  updateDismissed: string | null
+  /** Check for a new version now; with `report`, the outcome also shows as a notice or error. */
+  checkForUpdates(report?: boolean): Promise<void>
+  /** Quit, install the downloaded version and start it. */
+  installUpdate(): Promise<void>
 
   init(): Promise<void>
   /** Save some settings. Throws on invalid values, so the settings screen can show the problem. */
@@ -513,6 +522,28 @@ The repository changed since, so nothing was changed. The undo history was clear
     githubReposLoading: false,
     githubReposError: null,
     settings: null,
+    update: null,
+    updateDismissed: null,
+    async checkForUpdates(report = false) {
+      if (report) set({ error: null, notice: null, noticeAction: null })
+      try {
+        const u = await api.checkForUpdates()
+        set({ update: u, updateDismissed: null })
+        if (!report) return
+        if (u.state === 'up-to-date') set({ notice: `GitDesk ${u.currentVersion} is the newest version.` })
+        else if (u.state === 'error' || u.state === 'unsupported') set({ error: `Couldn’t update GitDesk: ${u.reason}` })
+      } catch (e) {
+        set({ error: errorMessage(e) })
+      }
+    },
+    async installUpdate() {
+      if (get().busy) return set({ error: 'Wait for the current action to finish, then restart to update.' })
+      try {
+        await api.installUpdate()
+      } catch (e) {
+        set({ error: errorMessage(e) })
+      }
+    },
 
     async updateSettings(changes) {
       const settings = await api.updateSettings(changes)
@@ -570,6 +601,8 @@ The repository changed since, so nothing was changed. The undo history was clear
           queueRefresh(change.git ? 'full' : 'status')
         })
       }
+      api.onUpdateStatus((update) => set({ update }))
+      void api.updateStatus().then((update) => set({ update }))
       const [account, settings] = await Promise.all([api.githubAccount(), api.getSettings()])
       applyTheme(settings.theme)
       set({ account, settings })

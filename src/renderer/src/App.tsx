@@ -21,6 +21,7 @@ import { ResetDialog } from './components/ResetDialog'
 import { Sidebar } from './components/Sidebar'
 import { SettingsDialog } from './components/SettingsDialog'
 import { SignInDialog } from './components/SignInDialog'
+import { UpdateBanner } from './components/UpdateBanner'
 import { ForkDialog, PublishDialog } from './components/GitHubDialogs'
 import { StashDialog } from './components/StashDialog'
 import { StashView } from './components/StashView'
@@ -126,6 +127,7 @@ export function App() {
           </button>
         </div>
       )}
+      <UpdateBanner />
       {notice && (
         <div className="notice-banner" role="status">
           <span>{notice}</span>

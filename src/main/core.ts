@@ -64,6 +64,9 @@ export type CoreHandlers = Omit<
   | 'githubSignInCancel'
   | 'githubSignOut'
   | 'githubRepos'
+  | 'updateStatus'
+  | 'checkForUpdates'
+  | 'installUpdate'
 >
 
 /** Resolve a repo id to its path and run the command in that repo's queue. */

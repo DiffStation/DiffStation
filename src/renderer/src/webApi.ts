@@ -64,6 +64,10 @@ if (!('api' in window)) {
       return () => {
         changeListeners.delete(listener)
       }
+    },
+    // The preview never updates itself (its status says why).
+    onUpdateStatus() {
+      return () => undefined
     }
   }
   ;(window as unknown as { api: WindowApi }).api = api

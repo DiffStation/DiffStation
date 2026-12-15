@@ -1006,6 +1006,17 @@ button.danger:hover:not(:disabled) {
   gap: 8px;
 }
 
+/* Updates */
+.update-banner {
+  background: var(--accent-bg, var(--bg-2));
+}
+.update-line.error {
+  color: var(--del);
+}
+.settings-check {
+  margin-top: 12px;
+}
+
 /* Publish / fork dialogs */
 .field-error {
   margin: -4px 0 8px;

@@ -1,14 +1,17 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { GitHubAccount, GitIdentity, IdentityInfo, ThemeSetting } from '../../../shared/api'
+import { RELEASES_URL } from '../appInfo'
+import { relativeTime } from '../format'
 import { errorMessage, useStore } from '../store'
 
-type Section = 'git' | 'cloning' | 'appearance' | 'accounts'
+type Section = 'git' | 'cloning' | 'appearance' | 'accounts' | 'updates'
 
 const SECTIONS: { id: Section; label: string }[] = [
   { id: 'git', label: 'Git' },
   { id: 'cloning', label: 'Cloning' },
   { id: 'appearance', label: 'Appearance' },
-  { id: 'accounts', label: 'Accounts' }
+  { id: 'accounts', label: 'Accounts' },
+  { id: 'updates', label: 'Updates' }
 ]
 
 /** App settings: Git identity, default clone folder, theme and GitHub account. */
@@ -45,6 +48,7 @@ export function SettingsDialog() {
           {section === 'cloning' && <CloningSection />}
           {section === 'appearance' && <AppearanceSection />}
           {section === 'accounts' && <AccountsSection />}
+          {section === 'updates' && <UpdatesSection />}
         </div>
       </div>
       <div className="dialog-actions">
@@ -468,6 +472,79 @@ function AccountsSection() {
           </button>
         </div>
       )}
+    </>
+  )
+}
+
+function UpdatesSection() {
+  const update = useStore((s) => s.update)
+  const auto = useStore((s) => s.settings?.autoUpdate ?? true)
+  const busy = useStore((s) => s.busy)
+  const { updateSettings, checkForUpdates, installUpdate } = useStore.getState()
+  const [problem, setProblem] = useState<string | null>(null)
+  const state = update?.state ?? 'idle'
+  const unsupported = state === 'unsupported'
+  const working = state === 'checking' || state === 'downloading'
+  const checked = update?.lastChecked ? ` Last checked ${relativeTime(update.lastChecked)}.` : ''
+
+  const line =
+    state === 'unsupported'
+      ? update?.reason
+      : state === 'checking'
+        ? 'Checking for updates…'
+        : state === 'downloading'
+          ? `Downloading GitDesk ${update?.version}… ${update?.percent ?? 0}%`
+          : state === 'ready'
+            ? `GitDesk ${update?.version} is ready: restart to install it.`
+            : state === 'up-to-date'
+              ? `You have the newest version.${checked}`
+              : state === 'error'
+                ? `The last check failed: ${update?.reason}${checked}`
+                : 'Not checked yet.'
+
+  return (
+    <>
+      <SectionHead title="Updates">
+        GitDesk asks GitHub Releases whether a newer version exists and downloads it in the background. Nothing about
+        you or your repositories is sent.
+      </SectionHead>
+      <p className="settings-value">
+        Version <strong>{update?.currentVersion || '…'}</strong>
+      </p>
+      <p className={`settings-value update-line ${state}`} aria-live="polite">
+        {line}
+      </p>
+      <div className="settings-row">
+        {state === 'ready' ? (
+          <button type="button" className="primary" disabled={!!busy} onClick={() => void installUpdate()}>
+            Restart to update
+          </button>
+        ) : (
+          <button type="button" disabled={unsupported || working} onClick={() => void checkForUpdates()}>
+            {working ? 'Checking…' : 'Check for updates'}
+          </button>
+        )}
+        <a href={RELEASES_URL} target="_blank" rel="noreferrer">
+          Releases page
+        </a>
+      </div>
+      <label className="check settings-check">
+        <input
+          type="checkbox"
+          checked={auto && !unsupported}
+          disabled={unsupported}
+          onChange={async (e) => {
+            setProblem(null)
+            try {
+              await updateSettings({ autoUpdate: e.target.checked })
+            } catch (err) {
+              setProblem(errorMessage(err))
+            }
+          }}
+        />
+        Check for updates automatically (at start and every 4 hours)
+      </label>
+      <Feedback saved={false} problem={problem} />
     </>
   )
 }
