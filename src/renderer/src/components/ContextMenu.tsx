@@ -4,6 +4,8 @@ export interface MenuItem {
   label: string
   hint?: string
   disabled?: boolean
+  /** Draw a divider above this item (starts a new group). */
+  separator?: boolean
   onSelect(): void
 }
 
@@ -65,7 +67,8 @@ export function ContextMenu(props: { x: number; y: number; label: string; items:
       style={{ left: pos.left, top: pos.top }}
       onKeyDown={onKeyDown}
     >
-      {items.map((item) => (
+      {items.map((item, i) => [
+        item.separator && i > 0 ? <div key={`sep-${i}`} role="separator" className="menu-sep" /> : null,
         <button
           key={item.label}
           role="menuitem"
@@ -79,7 +82,7 @@ export function ContextMenu(props: { x: number; y: number; label: string; items:
           <span>{item.label}</span>
           {item.hint && <span className="menu-hint">{item.hint}</span>}
         </button>
-      ))}
+      ])}
     </div>
   )
 }

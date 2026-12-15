@@ -2026,3 +2026,96 @@ button.link {
   font-size: 12px;
   overflow-wrap: anywhere;
 }
+
+/* ---- History search and graph menu ---- */
+.context-menu {
+  max-height: calc(100vh - 8px);
+  overflow-y: auto;
+}
+.menu-sep {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--line);
+}
+.history-left {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  border-right: 1px solid var(--line);
+}
+.history-left .commit-list {
+  flex: 1;
+  min-height: 0;
+  border-right: none;
+}
+.history-search {
+  display: flex;
+  gap: 6px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+}
+.history-search input {
+  flex: 1;
+  min-width: 0;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 5px 8px;
+}
+.history-search select {
+  flex: none;
+  max-width: 170px;
+}
+.search-summary {
+  padding: 4px 12px;
+  font-size: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.search-dot {
+  flex: none;
+  width: 16px;
+  display: flex;
+  justify-content: center;
+}
+.search-dot::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.commit mark,
+.commit-sha mark {
+  background: var(--mark-bg);
+  color: inherit;
+  border-radius: 2px;
+}
+:root {
+  --mark-bg: rgba(227, 179, 65, 0.35);
+}
+:root[data-theme='light'] {
+  --mark-bg: rgba(255, 196, 0, 0.4);
+}
+.create-ref-dialog textarea {
+  width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 6px 8px;
+  resize: vertical;
+}
+.create-ref-commit {
+  margin: 0 0 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.create-ref-dialog form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.create-ref-dialog h2 {
+  margin-bottom: 0;
+}

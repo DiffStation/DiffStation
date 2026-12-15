@@ -24,7 +24,9 @@ import * as files from './git/files'
 import * as pick from './git/pick'
 import * as rebaseCmd from './git/rebase'
 import * as resetCmd from './git/reset'
+import * as searchCmd from './git/search'
 import * as stash from './git/stash'
+import * as tags from './git/tags'
 import * as repos from './repos'
 import * as settings from './settings'
 import { RepoWatcher } from './watcher'
@@ -215,6 +217,15 @@ export function createCore(host: Host) {
     branches: inRepo(cmd.branches),
     checkout: inRepo(cmd.checkout),
     createBranch: inRepo(cmd.createBranch),
+    checkoutCommit: inRepo(cmd.checkoutCommit),
+    // Read-only: runs outside the repository's queue, so a search never waits behind a fetch.
+    async searchCommits(repoId, search) {
+      return searchCmd.searchCommits((await repos.getRepo(repoId)).path, search)
+    },
+    createTag: inRepo(tags.createTag),
+    deleteTag: inRepo(tags.deleteTag),
+    restoreTag: inRepo(tags.restoreTag),
+    pushTag: inRepo(tags.pushTag),
     mergeBranch: inRepo(cmd.mergeBranch),
     renameBranch: inRepo(branchOps.renameBranch),
     branchDeleteInfo: inRepo(branchOps.deleteInfo),

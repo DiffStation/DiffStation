@@ -285,6 +285,28 @@ export interface Commit {
   refs: string[]
 }
 
+/** all = message, author or commit ID. */
+export type CommitSearchField = 'all' | 'message' | 'author' | 'sha' | 'file'
+
+export interface CommitSearch {
+  text: string
+  field: CommitSearchField
+}
+
+export interface CommitSearchResult {
+  /** Newest first. */
+  commits: Commit[]
+  /** More commits matched than were returned. */
+  truncated: boolean
+}
+
+/** A deleted tag, enough to restore it (an annotated tag's object survives until Git cleans up). */
+export interface DeletedTag {
+  name: string
+  /** The tag object (annotated) or commit (lightweight) the tag pointed to. */
+  oid: string
+}
+
 export interface DiffRequest {
   path: string
   staged: boolean
@@ -439,7 +461,19 @@ export interface GitDesktopApi {
   showCommit(repoId: string, sha: string): Promise<string>
   branches(repoId: string): Promise<Branch[]>
   checkout(repoId: string, name: string, remote: boolean): Promise<void>
-  createBranch(repoId: string, name: string): Promise<void>
+  /** Create a branch at startPoint (default HEAD); checks it out unless checkout is false. */
+  createBranch(repoId: string, name: string, startPoint?: string | null, checkout?: boolean): Promise<void>
+  /** Check out a commit without a branch (detached HEAD). */
+  checkoutCommit(repoId: string, sha: string): Promise<void>
+  /** Search all branches' history. */
+  searchCommits(repoId: string, search: CommitSearch): Promise<CommitSearchResult>
+  /** Tag a commit: annotated when a message is given (needs your Git identity), otherwise lightweight. */
+  createTag(repoId: string, name: string, sha: string, message: string | null): Promise<void>
+  deleteTag(repoId: string, name: string): Promise<DeletedTag>
+  /** Undo deleteTag (refuses if a tag with that name exists again). */
+  restoreTag(repoId: string, tag: DeletedTag): Promise<void>
+  /** Push one tag; resolves to the remote it was pushed to. */
+  pushTag(repoId: string, name: string): Promise<string>
   /** Merge a local or remote branch into the current branch. Conflicts are a result, not an error. */
   mergeBranch(repoId: string, name: string): Promise<MergeResult>
   /** Rename a local branch; unsetUpstream stops it tracking the old remote branch name. */
@@ -537,6 +571,12 @@ export const API_METHODS = [
   'branches',
   'checkout',
   'createBranch',
+  'checkoutCommit',
+  'searchCommits',
+  'createTag',
+  'deleteTag',
+  'restoreTag',
+  'pushTag',
   'mergeBranch',
   'renameBranch',
   'branchDeleteInfo',

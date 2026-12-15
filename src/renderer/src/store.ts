@@ -3,7 +3,10 @@ import type {
   AppSettings,
   Branch,
   Commit,
+  CommitSearchField,
+  CommitSearchResult,
   DeletedBranch,
+  DeletedTag,
   DeviceCodeInfo,
   GitHubAccount,
   GitHubRepo,
@@ -27,7 +30,7 @@ import { applyTheme } from './theme'
 
 export type View = 'changes' | 'history' | 'stashes' | 'files'
 export type FileMode = 'history' | 'blame'
-export type Dialog = null | 'clone' | 'branch' | 'identity' | 'stash' | 'reset' | 'renameBranch' | 'deleteBranch' | 'rebase' | 'forcePush' | 'settings'
+export type Dialog = null | 'clone' | 'branch' | 'identity' | 'stash' | 'reset' | 'renameBranch' | 'deleteBranch' | 'rebase' | 'forcePush' | 'settings' | 'createRef'
 
 /** Git's errors when it doesn't know who you are (no user.name / user.email). */
 const MISSING_IDENTITY = /Please tell me who you are|unable to auto-detect email|empty ident name|Author identity unknown/i
@@ -57,6 +60,16 @@ interface State {
   branchTarget: Branch | null
   /** The commit the reset dialog resets to. */
   resetTarget: Commit | null
+  /** What the create-branch / create-tag dialog creates, and on which commit. */
+  refTarget: { kind: 'branch' | 'tag'; commit: Commit } | null
+  /** History search; text '' = not searching. */
+  search: {
+    text: string
+    field: CommitSearchField
+    result: CommitSearchResult | null
+    loading: boolean
+    error: string | null
+  }
   /** Progress of the running fetch/pull/push, if Git reported any. */
   progress: OperationProgress | null
   error: string | null
@@ -102,6 +115,20 @@ interface State {
   /** Cherry-pick or revert a commit onto the current branch (asks nothing: confirm before calling). */
   pickCommit(kind: 'cherry-pick' | 'revert', commit: Commit): Promise<void>
   openReset(commit: Commit): void
+  /** Search History (results replace the graph until the text is cleared). */
+  setSearch(text: string, field: CommitSearchField): void
+  /** Run the current search now (setSearch waits until typing pauses). */
+  runSearch(): Promise<void>
+  openCreateRef(kind: 'branch' | 'tag', commit: Commit): void
+  /** Returns success (the dialog stays open on failure). */
+  createBranchAt(name: string, commit: Commit, checkout: boolean): Promise<boolean>
+  createTag(name: string, commit: Commit, message: string | null): Promise<boolean>
+  deleteTag(name: string): Promise<void>
+  pushTag(name: string): Promise<void>
+  /** Check out a commit as a detached HEAD (asks nothing: confirm before calling). */
+  checkoutCommit(commit: Commit): Promise<void>
+  /** Check out a branch (local, or remote: creates or switches to the local branch tracking it). */
+  checkoutBranch(name: string, remote: boolean): Promise<void>
   openBranchDialog(kind: 'renameBranch' | 'deleteBranch' | 'rebase', branch: Branch): void
   /** Rebase the current branch onto branchTarget (the dialog confirms first). Returns success. */
   rebaseOnto(autostash: boolean, expectedHead: string): Promise<boolean>
@@ -130,6 +157,8 @@ interface State {
 }
 
 const api = window.api
+const NO_SEARCH: State['search'] = { text: '', field: 'all', result: null, loading: false, error: null }
+let searchTimer: ReturnType<typeof setTimeout> | null = null
 let identityPrompted = false
 let changesSubscribed = false
 const LAST_REPO_KEY = 'gitdesk.lastRepo'
@@ -326,7 +355,7 @@ export const useStore = create<State>((set, get) => {
         set({ watch })
         if (!watch.watching) console.warn('Not watching the repository for changes:', watch.error)
       })
-      set({ repoId: id, watch: null, file: null, status: null, branches: [], commits: [], stashes: [], selection: null, diff: '', error: null, identity: null })
+      set({ repoId: id, watch: null, file: null, status: null, branches: [], commits: [], stashes: [], selection: null, diff: '', error: null, identity: null, search: { ...NO_SEARCH, field: get().search.field } })
       await Promise.all([get().refresh(), get().loadIdentity()])
     },
 
@@ -342,6 +371,8 @@ export const useStore = create<State>((set, get) => {
         ])
         if (get().repoId !== repoId) return
         set({ status, branches, commits, stashes, selection: keepSelection(get().selection, status, stashes) })
+        // Search results show branch and tag names too: keep them current.
+        if (get().search.text.trim()) void get().runSearch()
         await loadDiff()
       } catch (e) {
         set({ error: errorMessage(e) })
@@ -562,6 +593,103 @@ export const useStore = create<State>((set, get) => {
 
     openReset(commit) {
       set({ resetTarget: commit, dialog: 'reset' })
+    },
+
+    refTarget: null,
+    search: NO_SEARCH,
+
+    setSearch(text, field) {
+      if (searchTimer) clearTimeout(searchTimer)
+      const active = !!text.trim()
+      set((s) => ({
+        search: { ...s.search, text, field, loading: active, error: null, result: active ? s.search.result : null }
+      }))
+      if (active) searchTimer = setTimeout(() => void get().runSearch(), 250)
+    },
+
+    async runSearch() {
+      if (searchTimer) clearTimeout(searchTimer)
+      searchTimer = null
+      const { repoId, search } = get()
+      const { text, field } = search
+      if (!repoId || !text.trim()) return
+      set((s) => ({ search: { ...s.search, loading: true } }))
+      const stale = () => get().repoId !== repoId || get().search.text !== text || get().search.field !== field
+      try {
+        const result = await api.searchCommits(repoId, { text, field })
+        if (!stale()) set((s) => ({ search: { ...s.search, result, loading: false, error: null } }))
+      } catch (e) {
+        if (!stale()) set((s) => ({ search: { ...s.search, result: null, loading: false, error: errorMessage(e) } }))
+      }
+    },
+
+    openCreateRef(kind, commit) {
+      set({ refTarget: { kind, commit }, dialog: 'createRef' })
+    },
+
+    async createBranchAt(name, commit, checkout) {
+      const ok = await get().run(`Creating ${name}`, (id) => api.createBranch(id, name, commit.sha, checkout))
+      if (ok) {
+        set({
+          notice: checkout
+            ? `Created ${name} at ${commit.sha.slice(0, 7)} and switched to it.`
+            : `Created ${name} at ${commit.sha.slice(0, 7)}.`
+        })
+      }
+      return ok
+    },
+
+    async createTag(name, commit, message) {
+      const ok = await get().run(`Tagging ${commit.sha.slice(0, 7)}`, (id) => api.createTag(id, name, commit.sha, message))
+      if (ok) {
+        set({
+          notice: `Tagged ${commit.sha.slice(0, 7)} as ${name}. Tags stay on this computer until you push them.`,
+          noticeAction: { label: 'Push tag', run: () => void get().pushTag(name) }
+        })
+      }
+      return ok
+    },
+
+    async deleteTag(name) {
+      const out: { deleted?: DeletedTag } = {}
+      const ok = await get().run(`Deleting tag ${name}`, async (id) => {
+        out.deleted = await api.deleteTag(id, name)
+      })
+      const deleted = out.deleted
+      if (!ok || !deleted) return
+      set({
+        notice: `Deleted tag ${name} on this computer. Copies already pushed to a remote are not deleted.`,
+        noticeAction: {
+          label: 'Undo',
+          run: () =>
+            void get()
+              .run(`Restoring tag ${name}`, (id) => api.restoreTag(id, deleted))
+              .then((restored) => restored && set({ notice: `Restored tag ${name}.` }))
+        }
+      })
+    },
+
+    async pushTag(name) {
+      const out: { remote?: string } = {}
+      const ok = await get().run(`Pushing tag ${name}`, async (id) => {
+        out.remote = await api.pushTag(id, name)
+      })
+      if (ok) set({ notice: `Pushed tag ${name} to ${out.remote}.` })
+    },
+
+    async checkoutCommit(commit) {
+      const ok = await get().run('Checking out', (id) => api.checkoutCommit(id, commit.sha))
+      if (ok) {
+        set({
+          notice: `You are on commit ${commit.sha.slice(0, 7)} without a branch (detached HEAD). Commits made here belong to no branch: create one to keep them.`,
+          noticeAction: { label: 'Create branch here…', run: () => get().openCreateRef('branch', commit) }
+        })
+      }
+    },
+
+    async checkoutBranch(name, remote) {
+      const ok = await get().run(`Switching to ${name}`, (id) => api.checkout(id, name, remote))
+      if (ok) set({ notice: `Switched to ${get().status?.branch.head ?? name}.` })
     },
 
     async resetTo(mode, expectedHead) {

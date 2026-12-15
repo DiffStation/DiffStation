@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { CreateRefDialog } from './components/CreateRefDialog'
 import { DeleteBranchDialog, RebaseDialog, RenameBranchDialog } from './components/BranchDialogs'
 import { ForcePushDialog } from './components/ForcePushDialog'
 import { ChangesView } from './components/ChangesView'
@@ -103,6 +104,7 @@ export function App() {
       {dialog === 'rebase' && <RebaseDialog />}
       {dialog === 'forcePush' && <ForcePushDialog />}
       {dialog === 'settings' && <SettingsDialog />}
+      {dialog === 'createRef' && <CreateRefDialog />}
       {dialog === 'branch' && (
         <TextDialog
           title="Create a branch"

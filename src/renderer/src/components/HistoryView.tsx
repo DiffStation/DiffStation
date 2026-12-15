@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react'
-import type { Commit } from '../../../shared/api'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import type { Branch, Commit, CommitSearchField } from '../../../shared/api'
 import { relativeTime } from '../format'
 import { computeGraph, laneColor, type GraphRow } from '../graph'
 import { useStore } from '../store'
@@ -55,18 +55,95 @@ function RefBadge({ name }: { name: string }) {
   return <span className={`ref ${cls}`}>{tag ? `🏷 ${label}` : label}</span>
 }
 
+/** The text with each case-insensitive occurrence of `q` in <mark>. */
+function highlight(text: string, q: string): ReactNode {
+  const needle = q.trim().toLowerCase()
+  if (!needle) return text
+  const out: ReactNode[] = []
+  const lower = text.toLowerCase()
+  let from = 0
+  for (let i = lower.indexOf(needle); i !== -1; i = lower.indexOf(needle, from)) {
+    if (i > from) out.push(text.slice(from, i))
+    out.push(<mark key={i}>{text.slice(i, i + needle.length)}</mark>)
+    from = i + needle.length
+  }
+  out.push(text.slice(from))
+  return out
+}
+
+const FIELDS: { id: CommitSearchField; label: string }[] = [
+  { id: 'all', label: 'Message, author or ID' },
+  { id: 'message', label: 'Message' },
+  { id: 'author', label: 'Author' },
+  { id: 'sha', label: 'Commit ID' },
+  { id: 'file', label: 'File path' }
+]
+
+/** Branch names on a commit, split into local and remote (as Branch objects, when known). */
+function branchesOn(c: Commit, branches: Branch[]): { local: Branch[]; remote: Branch[] } {
+  const names = new Set(c.refs.map((r) => (r.startsWith('HEAD -> ') ? r.slice(8) : r)))
+  const on = branches.filter((b) => names.has(b.name) && !b.name.endsWith('/HEAD'))
+  return { local: on.filter((b) => !b.remote), remote: on.filter((b) => b.remote) }
+}
+
+const tagsOn = (c: Commit) => c.refs.filter((r) => r.startsWith('tag: ')).map((r) => r.slice(5))
+
 export function HistoryView() {
   const commits = useStore((s) => s.commits)
+  const branches = useStore((s) => s.branches)
   const selection = useStore((s) => s.selection)
   const diff = useStore((s) => s.diff)
   const status = useStore((s) => s.status)
   const busy = useStore((s) => s.busy)
-  const { select, pickCommit, setNotice, openReset, openFile } = useStore.getState()
+  const search = useStore((s) => s.search)
+  const {
+    select,
+    pickCommit,
+    setNotice,
+    openReset,
+    openFile,
+    setSearch,
+    runSearch,
+    openCreateRef,
+    checkoutCommit,
+    checkoutBranch,
+    mergeBranch,
+    openBranchDialog,
+    deleteTag,
+    pushTag
+  } = useStore.getState()
   const layout = useMemo(() => computeGraph(commits), [commits])
   const [menu, setMenu] = useState<{ commit: Commit; x: number; y: number; from: HTMLElement } | null>(null)
+  const searchRef = useRef<HTMLInputElement>(null)
+  const listRef = useRef<HTMLUListElement>(null)
+  // A commit to scroll to once the graph is shown again ("Show in graph").
+  const [reveal, setReveal] = useState<string | null>(null)
+
+  const searching = search.text.trim() !== ''
+  const results = search.result?.commits ?? []
+
+  // Ctrl+F (Cmd+F) searches History.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() === 'f' && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && !useStore.getState().dialog) {
+        e.preventDefault()
+        searchRef.current?.focus()
+        searchRef.current?.select()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  useEffect(() => {
+    if (!reveal || searching) return
+    listRef.current?.querySelector(`[data-sha="${reveal}"]`)?.scrollIntoView({ block: 'center' })
+    setReveal(null)
+  }, [reveal, searching])
 
   const head = status?.branch.oid ?? null
-  const branch = status?.branch.head ?? 'detached HEAD'
+  const current = status?.branch.head ?? null
+  const branch = current ?? 'detached HEAD'
   // Commits in the current branch's history (among those loaded).
   const onBranch = useMemo(() => {
     const bySha = new Map(commits.map((c) => [c.sha, c]))
@@ -111,56 +188,219 @@ export function HistoryView() {
       () => setNotice(`Commit ID: ${c.sha}`)
     )
   }
+  const showInGraph = (c: Commit) => {
+    setSearch('', search.field)
+    select({ kind: 'commit', sha: c.sha })
+    if (commits.some((x) => x.sha === c.sha)) setReveal(c.sha)
+    else setNotice(`${c.sha.slice(0, 7)} is older than the ${commits.length} newest commits shown in the graph.`)
+  }
 
-  const menuItems = (c: Commit): MenuItem[] => [
-    { label: `Cherry-pick onto ${branch}`, hint: canCherryPick(c) ? undefined : cherryPickHint(c), disabled: !canCherryPick(c), onSelect: () => cherryPick(c) },
-    { label: 'Revert this commit', hint: canRevert(c) ? undefined : revertHint(c), disabled: !canRevert(c), onSelect: () => revert(c) },
-    { label: `Reset ${branch} to here…`, hint: blocked ?? undefined, disabled: !!busy || !!blocked || !head, onSelect: () => openReset(c) },
-    { label: 'Copy commit ID', onSelect: () => copySha(c) }
-  ]
+  const menuItems = (c: Commit): MenuItem[] => {
+    const { local, remote } = branchesOn(c, branches)
+    const tags = tagsOn(c)
+    const isHead = c.sha === head
+    const cannot = busy ? 'Wait for the current action to finish' : blocked
+    const items: MenuItem[] = []
 
-  const selected = selection?.kind === 'commit' ? commits.find((c) => c.sha === selection.sha) : undefined
+    // Check out
+    for (const b of local.filter((b) => b.name !== current)) {
+      items.push({ label: `Check out ${b.name}`, hint: cannot ?? undefined, disabled: !!cannot, onSelect: () => void checkoutBranch(b.name, false) })
+    }
+    for (const r of remote) {
+      const short = r.name.slice(r.name.indexOf('/') + 1)
+      if (short === current || local.some((b) => b.name === short)) continue
+      const exists = branches.some((b) => !b.remote && b.name === short)
+      items.push({
+        label: `Check out ${r.name}`,
+        hint: cannot ?? (exists ? `Switches to your local ${short}` : `Creates local ${short} tracking ${r.name}`),
+        disabled: !!cannot,
+        onSelect: () => void checkoutBranch(r.name, true)
+      })
+    }
+    if (!isHead) {
+      items.push({
+        label: 'Check out this commit…',
+        hint: cannot ?? 'Without a branch (detached HEAD), to look around or test',
+        disabled: !!cannot,
+        onSelect: () => {
+          if (
+            confirm(
+              `Check out ${describe(c)} without a branch?\n\nYour files will match this commit. New commits made here belong to no branch, so create a branch if you want to keep them. Switch back to ${branch} at any time.`
+            )
+          )
+            void checkoutCommit(c)
+        }
+      })
+    }
+    if (items.length) items[0].separator = true
 
-  if (commits.length === 0) return <div className="diff empty">No commits yet</div>
+    // Create
+    items.push(
+      { label: 'Create branch here…', separator: true, disabled: !!busy, onSelect: () => openCreateRef('branch', c) },
+      { label: 'Create tag here…', disabled: !!busy, onSelect: () => openCreateRef('tag', c) }
+    )
+
+    // Merge / rebase with the branches on this commit
+    if (current) {
+      const others = [...local, ...remote].filter((b) => b.name !== current)
+      others.forEach((b, i) => {
+        items.push(
+          {
+            label: `Merge ${b.name} into ${current}`,
+            separator: i === 0,
+            hint: cannot ?? (onBranch.has(c.sha) ? `${current} already contains it` : undefined),
+            disabled: !!cannot || onBranch.has(c.sha),
+            onSelect: () => {
+              if (confirm(`Merge "${b.name}" into "${current}"?`)) void mergeBranch(b.name)
+            }
+          },
+          {
+            label: `Rebase ${current} onto ${b.name}…`,
+            hint: cannot ?? undefined,
+            disabled: !!cannot,
+            onSelect: () => openBranchDialog('rebase', b)
+          }
+        )
+      })
+    }
+
+    // Commit actions
+    items.push(
+      { label: `Cherry-pick onto ${branch}`, separator: true, hint: canCherryPick(c) ? undefined : cherryPickHint(c), disabled: !canCherryPick(c), onSelect: () => cherryPick(c) },
+      { label: 'Revert this commit', hint: canRevert(c) ? undefined : revertHint(c), disabled: !canRevert(c), onSelect: () => revert(c) },
+      { label: `Reset ${branch} to here…`, hint: blocked ?? undefined, disabled: !!busy || !!blocked || !head, onSelect: () => openReset(c) }
+    )
+
+    // Tags on this commit
+    tags.forEach((t, i) => {
+      items.push(
+        { label: `Push tag ${t}`, separator: i === 0, disabled: !!busy, onSelect: () => void pushTag(t) },
+        {
+          label: `Delete tag ${t}…`,
+          disabled: !!busy,
+          onSelect: () => {
+            if (confirm(`Delete the tag ${t} on this computer?\n\nA copy already pushed to a remote is not deleted.`)) void deleteTag(t)
+          }
+        }
+      )
+    })
+
+    items.push({ label: 'Copy commit ID', separator: true, onSelect: () => copySha(c) })
+    if (searching) items.push({ label: 'Show in graph', onSelect: () => showInGraph(c) })
+    return items
+  }
+
+  const selectedSha = selection?.kind === 'commit' ? selection.sha : null
+  const selected = selectedSha
+    ? (commits.find((c) => c.sha === selectedSha) ?? results.find((c) => c.sha === selectedSha))
+    : undefined
+
+  if (commits.length === 0 && !searching) return <div className="diff empty">No commits yet</div>
+
+  const row = (c: Commit, graph: ReactNode, q: string) => (
+    <li key={c.sha}>
+      <button
+        data-sha={c.sha}
+        className={`commit ${selectedSha === c.sha ? 'selected' : ''}`}
+        style={{ height: ROW_H }}
+        onClick={() => select({ kind: 'commit', sha: c.sha })}
+        onDoubleClick={() => searching && showInGraph(c)}
+        onContextMenu={(e) => {
+          e.preventDefault()
+          const el = e.currentTarget
+          // The keyboard menu key gives no pointer position: open at the row instead.
+          const r = el.getBoundingClientRect()
+          const keyboard = e.clientX === 0 && e.clientY === 0
+          setMenu({ commit: c, x: keyboard ? r.left + 40 : e.clientX, y: keyboard ? r.bottom : e.clientY, from: el })
+        }}
+        aria-haspopup="menu"
+        title={searching ? 'Double-click to show in the graph. Right-click for more.' : 'Right-click to check out, branch, tag, merge and more'}
+      >
+        {graph}
+        <span className="commit-subject">
+          {c.refs.filter((r) => r !== 'HEAD').map((r) => (
+            <RefBadge key={r} name={r} />
+          ))}
+          {search.field === 'message' || search.field === 'all' ? highlight(c.subject, q) : c.subject}
+        </span>
+        <span className="commit-author" title={c.email}>
+          {search.field === 'author' || search.field === 'all' ? highlight(c.author, q) : c.author}
+        </span>
+        <span className="commit-date" title={new Date(c.timestamp).toLocaleString()}>
+          {relativeTime(c.timestamp)}
+        </span>
+        <span className="commit-sha">
+          {(search.field === 'sha' || search.field === 'all') && q && c.sha.startsWith(q.trim().toLowerCase()) ? (
+            <mark>{c.sha.slice(0, 7)}</mark>
+          ) : (
+            c.sha.slice(0, 7)
+          )}
+        </span>
+      </button>
+    </li>
+  )
+
+  const summary = !searching
+    ? null
+    : search.error
+      ? search.error
+      : search.loading && !search.result
+        ? 'Searching…'
+        : results.length === 0
+          ? 'No commits match.'
+          : `${search.result?.truncated ? `First ${results.length}` : results.length} ${results.length === 1 ? 'commit' : 'commits'}` +
+            ` on all branches${search.result?.truncated ? ': refine the search to see more' : ''}`
 
   return (
     <div className="split history">
-      <ul className="commit-list">
-        {commits.map((c, i) => (
-          <li key={c.sha}>
-            <button
-              className={`commit ${selection?.kind === 'commit' && selection.sha === c.sha ? 'selected' : ''}`}
-              style={{ height: ROW_H }}
-              onClick={() => select({ kind: 'commit', sha: c.sha })}
-              onContextMenu={(e) => {
+      <div className="history-left">
+        <form
+          className="history-search"
+          role="search"
+          onSubmit={(e) => {
+            e.preventDefault()
+            void runSearch()
+          }}
+        >
+          <input
+            ref={searchRef}
+            type="search"
+            value={search.text}
+            onChange={(e) => setSearch(e.target.value, search.field)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape' && search.text) {
                 e.preventDefault()
-                const el = e.currentTarget
-                // The keyboard menu key gives no pointer position: open at the row instead.
-                const r = el.getBoundingClientRect()
-                const keyboard = e.clientX === 0 && e.clientY === 0
-                setMenu({ commit: c, x: keyboard ? r.left + 40 : e.clientX, y: keyboard ? r.bottom : e.clientY, from: el })
-              }}
-              aria-haspopup="menu"
-              title="Right-click for cherry-pick, revert and more"
-            >
-              <GraphCell row={layout.rows[i]} width={layout.width} />
-              <span className="commit-subject">
-                {c.refs.filter((r) => r !== 'HEAD').map((r) => (
-                  <RefBadge key={r} name={r} />
-                ))}
-                {c.subject}
-              </span>
-              <span className="commit-author" title={c.email}>
-                {c.author}
-              </span>
-              <span className="commit-date" title={new Date(c.timestamp).toLocaleString()}>
-                {relativeTime(c.timestamp)}
-              </span>
-              <span className="commit-sha">{c.sha.slice(0, 7)}</span>
-            </button>
-          </li>
-        ))}
-      </ul>
+                setSearch('', search.field)
+              }
+            }}
+            placeholder="Search commits (Ctrl+F)"
+            aria-label="Search commits"
+            spellCheck={false}
+          />
+          <select
+            value={search.field}
+            onChange={(e) => setSearch(search.text, e.target.value as CommitSearchField)}
+            aria-label="Search in"
+          >
+            {FIELDS.map((f) => (
+              <option key={f.id} value={f.id}>
+                {f.label}
+              </option>
+            ))}
+          </select>
+        </form>
+        {summary && (
+          <div className={`search-summary ${search.error ? 'warn' : 'muted'}`} role="status">
+            {summary}
+            {search.loading && search.result ? ' · updating…' : ''}
+          </div>
+        )}
+        <ul className="commit-list" ref={listRef} aria-label={searching ? 'Search results' : 'Commits'}>
+          {searching
+            ? results.map((c) => row(c, <span className="search-dot" aria-hidden />, search.text))
+            : commits.map((c, i) => row(c, <GraphCell row={layout.rows[i]} width={layout.width} />, ''))}
+        </ul>
+      </div>
       <div className="commit-detail">
         {selected && (
           <div className="commit-actions">

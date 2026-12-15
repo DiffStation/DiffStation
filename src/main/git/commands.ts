@@ -182,10 +182,24 @@ export async function checkout(repo: string, name: string, remote: boolean): Pro
   await git(exists.trim() ? ['switch', local] : ['switch', '--track', name], repo)
 }
 
-export async function createBranch(repo: string, name: string): Promise<void> {
+export const isCommitId = (sha: unknown): sha is string => typeof sha === 'string' && /^[0-9a-f]{7,64}$/i.test(sha)
+
+export async function createBranch(
+  repo: string,
+  name: string,
+  startPoint: string | null = null,
+  checkout = true
+): Promise<void> {
   assertRefName(name)
+  if (startPoint !== null && startPoint !== undefined && !isCommitId(startPoint)) throw new Error('Invalid commit id')
   await git(['check-ref-format', '--branch', name], repo)
-  await git(['switch', '-c', name], repo)
+  const at = startPoint ? [startPoint] : []
+  await git(checkout === false ? ['branch', name, ...at] : ['switch', '-c', name, ...at], repo)
+}
+
+export async function checkoutCommit(repo: string, sha: string): Promise<void> {
+  if (!isCommitId(sha)) throw new Error('Invalid commit id')
+  await git(['switch', '--detach', sha], repo)
 }
 
 export async function mergeBranch(repo: string, name: string): Promise<MergeResult> {
