@@ -11,6 +11,7 @@ import { focusSoon, openView } from './commands'
 import { isTyping, VIEW_KEYS } from './keys'
 import { CreatePullRequestDialog } from './components/CreatePullRequestDialog'
 import { PullRequestsView } from './components/PullRequestsView'
+import { IssuesView } from './components/IssuesView'
 import { CloneDialog } from './components/CloneDialog'
 import { CloneProgressDialog } from './components/CloneProgressDialog'
 import { FileView } from './components/FileView'
@@ -38,6 +39,7 @@ export function App() {
   const noticeAction = useStore((s) => s.noticeAction)
   const busy = useStore((s) => s.busy)
   const dialog = useStore((s) => s.dialog)
+  const branchNameDraft = useStore((s) => s.branchNameDraft)
   const signIn = useStore((s) => s.signIn)
   const cloning = useStore((s) => s.clone !== null)
   const { init, refresh, setError, setNotice, setDialog, run } = useStore.getState()
@@ -153,6 +155,8 @@ export function App() {
               <FileView />
             ) : view === 'pulls' ? (
               <PullRequestsView />
+            ) : view === 'issues' ? (
+              <IssuesView />
             ) : view === 'compare' ? (
               <CompareView />
             ) : (
@@ -188,9 +192,14 @@ export function App() {
           title="Create a branch"
           label="Branch name"
           placeholder="feature/my-change"
+          initial={branchNameDraft ?? ''}
           confirmLabel="Create branch"
-          onCancel={() => setDialog(null)}
+          onCancel={() => {
+            useStore.setState({ branchNameDraft: null })
+            setDialog(null)
+          }}
           onSubmit={(name) => {
+            useStore.setState({ branchNameDraft: null })
             setDialog(null)
             void run('Creating branch', (id) => window.api.createBranch(id, name), createBranchUndo(name, null, true))
           }}

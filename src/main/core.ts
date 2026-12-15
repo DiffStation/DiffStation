@@ -27,6 +27,7 @@ import * as branchOps from './git/branchOps'
 import * as files from './git/files'
 import type { GitHubClient } from './github/client'
 import { GITHUB_HOST } from './github/hosts'
+import * as issues from './github/issues'
 import * as pulls from './github/pulls'
 import * as publishCmd from './github/publish'
 import * as pick from './git/pick'
@@ -333,6 +334,15 @@ export function createCore(host: Host) {
     async createPullRequest(repoId, pr) {
       const path = (await repos.getRepo(repoId)).path
       return pulls.create(path, await repoClient(path), pr)
+    },
+    // Issues: GitHub API calls only, outside the repository's queue.
+    async issues(repoId, state) {
+      const path = (await repos.getRepo(repoId)).path
+      return issues.list(path, await repoClient(path, 'see issues'), state)
+    },
+    async issue(repoId, number) {
+      const path = (await repos.getRepo(repoId)).path
+      return issues.detail(path, await repoClient(path, 'see issues'), number)
     },
     // Publishing and forks: the GitHub calls and the remote changes run in the repository's queue.
     githubOwners: (server) => publishCmd.owners(github('publish repositories', server || GITHUB_HOST)),

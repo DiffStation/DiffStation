@@ -33,6 +33,7 @@ export function Toolbar() {
   const view = useStore((s) => s.view)
   const stashCount = useStore((s) => s.stashes.length)
   const openPulls = useStore((s) => (s.pulls.filter === 'open' ? (s.pulls.list?.pulls.length ?? 0) : 0))
+  const openIssues = useStore((s) => (s.issues.filter === 'open' ? (s.issues.list?.issues.length ?? 0) : 0))
   const history = useStore((s) => s.history)
   const remotes = useStore((s) => s.remotes)
   const { selectRepo, addRepo, setDialog, run, setView, openCompare, removeCurrentRepo, undo, redo } = useStore.getState()
@@ -180,6 +181,9 @@ export function Toolbar() {
             </button>
             <button className={view === 'pulls' ? 'active' : ''} title={shortcut('Mod+6')} onClick={() => setView('pulls')}>
               Pull requests{openPulls ? <span className="count">{openPulls}</span> : null}
+            </button>
+            <button className={view === 'issues' ? 'active' : ''} title={shortcut('Mod+7')} onClick={() => setView('issues')}>
+              Issues{openIssues ? <span className="count">{openIssues}</span> : null}
             </button>
           </nav>
 

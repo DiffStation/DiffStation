@@ -27,7 +27,8 @@ const VIEW_TITLES: [View, string, string][] = [
   ['files', 'Files', 'Mod+3'],
   ['stashes', 'Stashes', 'Mod+4'],
   ['compare', 'Compare', 'Mod+5'],
-  ['pulls', 'Pull requests', 'Mod+6']
+  ['pulls', 'Pull requests', 'Mod+6'],
+  ['issues', 'Issues', 'Mod+7']
 ]
 
 /** Focus an element once React has rendered the view it is in. */
@@ -187,6 +188,19 @@ export function buildCommands(s: State): Command[] {
         keywords: 'pr open create',
         disabled: !current ? 'Check out a branch first' : undefined,
         run: () => s.setDialog('createPull')
+      })
+    }
+
+    // Open issues already loaded (Issues view or the commit message's # suggestions).
+    const openIssues =
+      s.issues.filter === 'open' && s.issues.list ? s.issues.list.issues : s.issueSuggest?.repoId === s.repoId ? (s.issueSuggest?.issues ?? []) : []
+    for (const issue of openIssues.slice(0, 100)) {
+      add({
+        id: `issue:${issue.number}`,
+        group: 'Issue',
+        title: `#${issue.number} ${issue.title}`,
+        keywords: ['issue', issue.author, ...issue.labels.map((l) => l.name)].join(' '),
+        run: () => s.openIssue(issue.number)
       })
     }
 

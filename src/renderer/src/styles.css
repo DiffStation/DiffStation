@@ -3133,3 +3133,175 @@ kbd {
   padding: 0 10px;
   background: var(--hunk-bg);
 }
+
+/* Issues view */
+.pr-state.issue-open {
+  background: #238636;
+}
+.pr-state.issue-closed {
+  background: #8250df;
+}
+.pr-state.issue-not_planned {
+  background: #6e7681;
+}
+.issue-label {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 7px;
+  border-radius: 9px;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 18px;
+  white-space: nowrap;
+}
+.issue-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-top: 8px;
+}
+.issue-meta .issue-label:first-child {
+  margin-left: 0;
+}
+.issue-meta .muted {
+  margin-left: 8px;
+  font-size: 12px;
+}
+.issue-filter {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line);
+}
+.issue-filter input {
+  width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 5px 8px;
+  color: inherit;
+  font: inherit;
+}
+.issue-outside {
+  margin: 0;
+  padding-bottom: 0;
+  font-size: 12px;
+}
+.issue-comments {
+  padding: 12px 16px 20px;
+  border-top: 1px solid var(--line);
+}
+.issue-comments h3 {
+  margin: 0 0 10px;
+  font-size: 13px;
+}
+.issue-comments ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.issue-comments li {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.issue-comment-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  background: var(--bg-2);
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+}
+.issue-comment-head img {
+  border-radius: 50%;
+}
+.issue-comment-head a {
+  text-decoration: none;
+}
+.issue-comments pre,
+.issue-comments p {
+  margin: 0;
+  padding: 8px 10px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: inherit;
+  line-height: 1.5;
+}
+
+/* "#" issue suggestions in the commit message */
+.suggest-field {
+  position: relative;
+}
+.issue-suggest {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 4px);
+  z-index: 20;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  max-height: 260px;
+  overflow-y: auto;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px var(--shadow);
+}
+.issue-suggest button {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.issue-suggest button.active {
+  background: var(--selected);
+}
+.issue-suggest-number {
+  flex: none;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.issue-suggest-title {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* Linked issues of a commit (History) */
+.issue-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+}
+.issue-chips > .muted {
+  margin-right: 4px;
+}
+.issue-chip {
+  padding: 1px 8px;
+  border: 1px solid var(--accent);
+  border-radius: 10px;
+  background: none;
+  color: var(--accent);
+  font-size: 11px;
+  cursor: pointer;
+}
+.issue-chip:hover {
+  background: var(--selected);
+}

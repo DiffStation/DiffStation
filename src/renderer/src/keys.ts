@@ -14,8 +14,8 @@ export function isTyping(target: EventTarget | null): boolean {
   return !!t?.closest?.('input, textarea, select, [contenteditable]:not([contenteditable=false])')
 }
 
-/** The views in toolbar order; Mod+1 … Mod+6 open them. */
-export const VIEW_KEYS = ['changes', 'history', 'files', 'stashes', 'compare', 'pulls'] as const
+/** The views in toolbar order; Mod+1 … Mod+7 open them. */
+export const VIEW_KEYS = ['changes', 'history', 'files', 'stashes', 'compare', 'pulls', 'issues'] as const
 
 export interface ShortcutInfo {
   keys: string
@@ -41,7 +41,8 @@ export const SHORTCUTS: { group: string; items: ShortcutInfo[] }[] = [
       { keys: 'Mod+3', what: 'Files' },
       { keys: 'Mod+4', what: 'Stashes' },
       { keys: 'Mod+5', what: 'Compare' },
-      { keys: 'Mod+6', what: 'Pull requests' }
+      { keys: 'Mod+6', what: 'Pull requests' },
+      { keys: 'Mod+7', what: 'Issues' }
     ]
   },
   {

@@ -20,6 +20,7 @@ Built with Electron, React, TypeScript and [dugite](https://github.com/desktop/d
 - **Sign in to GitHub** (Device Flow). Private repos then work over HTTPS with no extra setup. See [docs/GITHUB_OAUTH.md](docs/GITHUB_OAUTH.md) for the one-time OAuth App registration.
 - **Updates itself** from GitHub Releases (Windows installer and Linux AppImage); see [docs/RELEASING.md](docs/RELEASING.md)
 - **Publish** a local repository to GitHub, or **fork** the one you cloned to push your work to your own copy
+- **Issues**: browse the repository's issues; type `#` in the commit message to link one, or start a branch from it. History shows the issues each commit refers to.
 - **GitHub Enterprise Server**: sign in with your server's address and a personal access token (Settings → Accounts). Its repositories get the same pull requests, publishing, forking, clone list and HTTPS sign-in as github.com.
 
 See [docs/ROADMAP.md](docs/ROADMAP.md) for what comes next.
@@ -56,6 +57,7 @@ src/
     github/auth.ts     GitHub Device Flow sign-in, Enterprise token sign-in, token storage, Git auth
     github/hosts.ts    github.com and the Enterprise host: remote URL parsing, API addresses
     github/publish.ts  Remotes, publishing a repository, forks
+    github/issues.ts   Issues: list and details with comments
     repos.ts           Saved repository list
     updater.ts         App updates (electron-updater, GitHub Releases)
     ipc.ts             IPC handlers (dialogs, validation, queueing)

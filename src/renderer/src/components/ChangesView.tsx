@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useIssueSuggest } from './IssueSuggest'
 import type { FileStatus } from '../../../shared/api'
 import { supportedLineActions } from '../../../shared/patch'
 import { CHANGE_LABELS } from '../format'
@@ -20,8 +21,21 @@ export function ChangesView() {
   const [fileMenu, setFileMenu] = useState<{ file: FileStatus; x: number; y: number; from: HTMLElement } | null>(null)
   const api = window.api
 
-  const [summary, setSummary] = useState('')
-  const [description, setDescription] = useState('')
+  // The message is kept in the store, per repository, so it survives switching views (and issues can add to it).
+  const summary = useStore((s) => (s.repoId && s.commitDrafts[s.repoId]?.summary) || '')
+  const description = useStore((s) => (s.repoId && s.commitDrafts[s.repoId]?.description) || '')
+  const setSummary = (v: string | ((old: string) => string)) => {
+    const cur = useStore.getState()
+    const old = (cur.repoId && cur.commitDrafts[cur.repoId]?.summary) || ''
+    cur.setCommitDraft({ summary: typeof v === 'function' ? v(old) : v })
+  }
+  const setDescription = (v: string | ((old: string) => string)) => {
+    const cur = useStore.getState()
+    const old = (cur.repoId && cur.commitDrafts[cur.repoId]?.description) || ''
+    cur.setCommitDraft({ description: typeof v === 'function' ? v(old) : v })
+  }
+  const summarySuggest = useIssueSuggest<HTMLInputElement>(summary, setSummary)
+  const descriptionSuggest = useIssueSuggest<HTMLTextAreaElement>(description, setDescription)
   const [amend, setAmend] = useState(false)
 
   const files = status?.files ?? []
@@ -200,22 +214,50 @@ export function ChangesView() {
               }}
             >
               {conflicts > 0 && <p className="warn">Resolve {conflicts} conflicted file(s) before committing.</p>}
-              <input
-                value={summary}
-                onChange={(e) => setSummary(e.target.value)}
-                placeholder="Summary (required)"
-                aria-label="Commit summary"
-              />
-              <textarea
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void doCommit()
-                }}
-                placeholder="Description (Ctrl+Enter to commit)"
-                rows={3}
-                aria-label="Commit description"
-              />
+              <div className="suggest-field">
+                <input
+                  ref={summarySuggest.ref}
+                  value={summary}
+                  onChange={(e) => {
+                    setSummary(e.target.value)
+                    summarySuggest.update()
+                  }}
+                  onKeyDown={(e) => {
+                    if (summarySuggest.onKeyDown(e)) return
+                  }}
+                  onKeyUp={(e) => {
+                    if (e.key.startsWith('Arrow') || e.key === 'Home' || e.key === 'End') summarySuggest.update()
+                  }}
+                  onClick={summarySuggest.update}
+                  onBlur={summarySuggest.close}
+                  placeholder="Summary (required)"
+                  aria-label="Commit summary"
+                />
+                {summarySuggest.popup}
+              </div>
+              <div className="suggest-field">
+                <textarea
+                  ref={descriptionSuggest.ref}
+                  value={description}
+                  onChange={(e) => {
+                    setDescription(e.target.value)
+                    descriptionSuggest.update()
+                  }}
+                  onKeyDown={(e) => {
+                    if (descriptionSuggest.onKeyDown(e)) return
+                    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void doCommit()
+                  }}
+                  onKeyUp={(e) => {
+                    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Home' || e.key === 'End') descriptionSuggest.update()
+                  }}
+                  onClick={descriptionSuggest.update}
+                  onBlur={descriptionSuggest.close}
+                  placeholder="Description (Ctrl+Enter to commit; # links an issue)"
+                  rows={3}
+                  aria-label="Commit description"
+                />
+                {descriptionSuggest.popup}
+              </div>
               <div className="commit-row-actions">
                 <label className="check">
                   <input

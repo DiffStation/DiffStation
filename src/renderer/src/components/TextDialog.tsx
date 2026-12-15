@@ -4,14 +4,16 @@ interface Props {
   title: string
   label: string
   placeholder?: string
+  /** Starting text (selected, so typing replaces it). */
+  initial?: string
   confirmLabel: string
   onSubmit(value: string): void
   onCancel(): void
 }
 
 /** A small modal with one text field (Electron does not support window.prompt). */
-export function TextDialog({ title, label, placeholder, confirmLabel, onSubmit, onCancel }: Props) {
-  const [value, setValue] = useState('')
+export function TextDialog({ title, label, placeholder, initial, confirmLabel, onSubmit, onCancel }: Props) {
+  const [value, setValue] = useState(initial ?? '')
   const ref = useRef<HTMLDialogElement>(null)
 
   useEffect(() => {
@@ -29,7 +31,7 @@ export function TextDialog({ title, label, placeholder, confirmLabel, onSubmit, 
         <h2>{title}</h2>
         <label>
           {label}
-          <input autoFocus value={value} placeholder={placeholder} onChange={(e) => setValue(e.target.value)} />
+          <input autoFocus onFocus={(e) => e.target.select()} value={value} placeholder={placeholder} onChange={(e) => setValue(e.target.value)} />
         </label>
         <div className="dialog-actions">
           <button type="button" onClick={onCancel}>

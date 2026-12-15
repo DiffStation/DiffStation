@@ -46,12 +46,12 @@ Goal: everyday simplicity together with the power features of advanced Git clien
 
 ## Phase 4: GitHub and other hosts
 - [x] Pull requests: list (open / closed), details with CI checks, check out (own branches and forks), create (push first if needed, draft)
-- [ ] Issues list, link commits to issues
+- [x] Issues list (open / closed, filter by title, number, label or person; details with labels, assignees and comments) and linking commits to issues: `#` in the commit message suggests open issues, “Fix in a commit” adds `Fixes #n`, a branch named after an issue, and History shows the issues a commit refers to
 - [x] Publish a local repository to GitHub (you or an organization, private by default; Push becomes Publish without a remote) and fork on GitHub (origin → your fork, the original → upstream, pushes go to the fork)
 - [ ] Provider interface → GitLab, Bitbucket, Gitea
 
 ## Phase 5: Polish & distribution
-- [x] Command palette (Ctrl+Shift+P, Ctrl+K or F1: fuzzy search over views, Git actions, branches, repositories, theme; recently used first) and keyboard shortcuts (Ctrl+1…6 views, Ctrl+Shift+N new branch, F5 refresh, Ctrl+/ shortcut list)
+- [x] Command palette (Ctrl+Shift+P, Ctrl+K or F1: fuzzy search over views, Git actions, branches, repositories, open issues, theme; recently used first) and keyboard shortcuts (Ctrl+1…7 views, Ctrl+Shift+N new branch, F5 refresh, Ctrl+/ shortcut list)
 - [x] Light theme (and following the system setting)
 - [ ] High-contrast theme, i18n
 - [x] Auto-update (electron-updater + GitHub Releases): Windows installer and Linux AppImage; background download, "Restart to update"; release workflow on version tags (see docs/RELEASING.md)

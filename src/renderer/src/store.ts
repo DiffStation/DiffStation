@@ -23,6 +23,9 @@ import type {
   PullRequest,
   PullRequestDetail,
   PullRequestList,
+  Issue,
+  IssueDetail,
+  IssueList,
   OperationProgress,
   PickResult,
   RebaseResult,
@@ -41,10 +44,11 @@ import type {
 } from '../../shared/api'
 import type { LineAction } from '../../shared/patch'
 import { accountFor, repoGitHubHost } from './githubHosts'
+import { issueBranchName } from './issueRefs'
 import { repoNameFromUrl } from '../../shared/repoName'
 import { applyTheme } from './theme'
 
-export type View = 'changes' | 'history' | 'stashes' | 'files' | 'pulls' | 'compare'
+export type View = 'changes' | 'history' | 'stashes' | 'files' | 'pulls' | 'issues' | 'compare'
 export type FileMode = 'history' | 'blame'
 export type Dialog = null | 'clone' | 'branch' | 'identity' | 'stash' | 'reset' | 'renameBranch' | 'deleteBranch' | 'rebase' | 'forcePush' | 'settings' | 'createRef' | 'interactiveRebase' | 'createPull' | 'palette' | 'shortcuts' | 'publish' | 'fork'
 
@@ -161,6 +165,23 @@ interface State {
     detailLoading: boolean
     detailError: string | null
   }
+  /** Issues of the repository's GitHub remote (loaded when the view opens). */
+  issues: {
+    filter: 'open' | 'closed'
+    list: IssueList | null
+    loading: boolean
+    error: string | null
+    selected: number | null
+    detail: IssueDetail | null
+    detailLoading: boolean
+    detailError: string | null
+  }
+  /** Open issues for the commit message's #-suggestions (loaded on first use per repository). */
+  issueSuggest: { repoId: string; issues: Issue[] } | null
+  /** The commit message being written, per repository (kept while other views are open). */
+  commitDrafts: Record<string, { summary: string; description: string }>
+  /** Name to prefill in the Create branch dialog (from an issue). */
+  branchNameDraft: string | null
   /** The Compare view: what was compared last, and what is shown of it. */
   compare: {
     base: string
@@ -273,6 +294,16 @@ interface State {
   /** Move local branch `target` (not checked out) ahead to `to`; expectedSha is where it was seen. */
   fastForwardBranch(target: Branch, to: Branch, expectedSha: string): Promise<void>
   loadPulls(filter?: 'open' | 'closed'): Promise<void>
+  loadIssues(filter?: 'open' | 'closed'): Promise<void>
+  selectIssue(number: number | null): Promise<void>
+  /** Show an issue (or a pull request: GitHub numbers them together) in the Issues view. */
+  openIssue(number: number): void
+  /** Add "Fixes #n" (or a plain reference) to the commit message and switch to Changes. */
+  mentionIssue(issue: Issue, closes: boolean): void
+  /** Open the Create branch dialog with a name made from the issue. */
+  branchForIssue(issue: Issue): void
+  loadIssueSuggestions(): Promise<void>
+  setCommitDraft(patch: Partial<{ summary: string; description: string }>): void
   selectPull(number: number | null): Promise<void>
   checkoutPull(pr: PullRequest): Promise<void>
   /** Create a pull request for the current branch, pushing it first if asked. Returns success. */
@@ -326,6 +357,18 @@ const NO_PULLS: State['pulls'] = {
   detailLoading: false,
   detailError: null
 }
+const NO_ISSUES: State['issues'] = {
+  filter: 'open',
+  list: null,
+  loading: false,
+  error: null,
+  selected: null,
+  detail: null,
+  detailLoading: false,
+  detailError: null
+}
+const NO_DRAFT = { summary: '', description: '' }
+
 const NO_COMPARE: State['compare'] = {
   base: '',
   head: '',
@@ -530,12 +573,12 @@ The repository changed since, so nothing was changed. The undo history was clear
     async enterpriseSignIn(server, token) {
       const enterpriseAccount = await api.enterpriseSignIn(server, token)
       // Remotes on the server count as GitHub remotes now; repository lists include its repositories.
-      set({ enterpriseAccount, githubRepos: null, githubReposError: null, pulls: NO_PULLS })
+      set({ enterpriseAccount, githubRepos: null, githubReposError: null, pulls: NO_PULLS, issues: NO_ISSUES, issueSuggest: null })
       await get().refresh()
     },
     async enterpriseSignOut() {
       await api.enterpriseSignOut()
-      set({ enterpriseAccount: null, githubRepos: null, githubReposError: null, pulls: NO_PULLS })
+      set({ enterpriseAccount: null, githubRepos: null, githubReposError: null, pulls: NO_PULLS, issues: NO_ISSUES, issueSuggest: null })
       await get().refresh()
     },
     signIn: null,
@@ -594,6 +637,7 @@ The repository changed since, so nothing was changed. The undo history was clear
         if (get().signIn !== code) return
         set({ account, signIn: null })
         if (get().view === 'pulls') void get().loadPulls()
+        if (get().view === 'issues') void get().loadIssues()
       } catch (e) {
         // A cancel also rejects the wait; only report errors for the sign-in still on screen.
         if (get().signIn !== null) set({ signIn: null, error: errorMessage(e) })
@@ -607,7 +651,7 @@ The repository changed since, so nothing was changed. The undo history was clear
 
     async signOut() {
       await api.githubSignOut()
-      set({ account: null, githubRepos: null, githubReposError: null, pulls: NO_PULLS })
+      set({ account: null, githubRepos: null, githubReposError: null, pulls: NO_PULLS, issues: NO_ISSUES, issueSuggest: null })
     },
 
     async init() {
@@ -642,7 +686,7 @@ The repository changed since, so nothing was changed. The undo history was clear
         if (!watch.watching) console.warn('Not watching the repository for changes:', watch.error)
       })
       logKey = null
-      set({ repoId: id, watch: null, file: null, status: null, branches: [], commits: [], logLimit: LOG_PAGE, logMore: false, logLoadingMore: false, stashes: [], remotes: null, selection: null, diff: '', error: null, identity: null, search: { ...NO_SEARCH, field: get().search.field }, pulls: NO_PULLS, drop: null, compare: { ...NO_COMPARE, mode: get().compare.mode }, history: histories.get(id) ?? { undo: [], redo: [] } })
+      set({ repoId: id, watch: null, file: null, status: null, branches: [], commits: [], logLimit: LOG_PAGE, logMore: false, logLoadingMore: false, stashes: [], remotes: null, selection: null, diff: '', error: null, identity: null, search: { ...NO_SEARCH, field: get().search.field }, pulls: NO_PULLS, issues: NO_ISSUES, issueSuggest: null, drop: null, compare: { ...NO_COMPARE, mode: get().compare.mode }, history: histories.get(id) ?? { undo: [], redo: [] } })
       await Promise.all([get().refresh(), get().loadIdentity()])
     },
 
@@ -661,6 +705,7 @@ The repository changed since, so nothing was changed. The undo history was clear
         set({ status, branches, stashes, remotes, ...(log ?? {}), selection: keepSelection(get().selection, status, stashes) })
         // The pull requests wait for the remotes to know which GitHub host to ask.
         if (get().view === 'pulls' && !get().pulls.list && !get().pulls.loading) void get().loadPulls()
+        if (get().view === 'issues' && !get().issues.list && !get().issues.loading) void get().loadIssues()
         // Search results show branch and tag names too: keep them current.
         if (get().search.text.trim()) void get().runSearch()
         // Branches may have moved: compare again what the Compare view shows.
@@ -755,6 +800,7 @@ The repository changed since, so nothing was changed. The undo history was clear
     setView(view) {
       set({ view, selection: null, diff: '' })
       if (view === 'pulls' && !get().pulls.list && !get().pulls.loading) void get().loadPulls()
+      if (view === 'issues' && !get().issues.list && !get().issues.loading) void get().loadIssues()
     },
     setDialog: (dialog) => set({ dialog }),
     setError: (error) => set({ error }),
@@ -950,6 +996,10 @@ The repository changed since, so nothing was changed. The undo history was clear
     refTarget: null,
     interactiveFrom: null,
     pulls: NO_PULLS,
+    issues: NO_ISSUES,
+    issueSuggest: null,
+    commitDrafts: {},
+    branchNameDraft: null,
     compare: NO_COMPARE,
     drop: null,
 
@@ -1099,6 +1149,87 @@ The repository changed since, so nothing was changed. The undo history was clear
       } catch (e) {
         if (get().repoId === repoId) set((s) => ({ pulls: { ...s.pulls, loading: false, error: errorMessage(e) } }))
       }
+    },
+
+    async loadIssues(filter) {
+      const { repoId, remotes } = get()
+      const f = filter ?? get().issues.filter
+      if (!repoId) return
+      const signedIn = remotes ? !!accountFor(get(), repoGitHubHost(remotes)) : !!(get().account || get().enterpriseAccount)
+      if (!signedIn) {
+        set((s) => ({ issues: { ...s.issues, filter: f, list: null, loading: false, error: null } }))
+        return
+      }
+      set((s) => ({ issues: { ...s.issues, filter: f, loading: true, error: null } }))
+      try {
+        const list = await api.issues(repoId, f)
+        if (get().repoId !== repoId || get().issues.filter !== f) return
+        set((s) => ({ issues: { ...s.issues, list, loading: false } }))
+        if (f === 'open') set({ issueSuggest: { repoId, issues: list.issues } })
+      } catch (e) {
+        if (get().repoId === repoId) set((s) => ({ issues: { ...s.issues, loading: false, error: errorMessage(e) } }))
+      }
+    },
+
+    async selectIssue(number) {
+      const { repoId } = get()
+      set((s) => ({
+        issues: { ...s.issues, selected: number, detailError: null, detailLoading: number !== null, detail: s.issues.detail?.number === number ? s.issues.detail : null }
+      }))
+      if (!repoId || number === null) return
+      try {
+        const detail = await api.issue(repoId, number)
+        if (get().repoId === repoId && get().issues.selected === number) set((s) => ({ issues: { ...s.issues, detail, detailLoading: false } }))
+      } catch (e) {
+        if (get().issues.selected === number) set((s) => ({ issues: { ...s.issues, detailLoading: false, detailError: errorMessage(e) } }))
+      }
+    },
+
+    openIssue(number) {
+      get().setView('issues')
+      void get().selectIssue(number)
+    },
+
+    mentionIssue(issue, closes) {
+      const { repoId } = get()
+      if (!repoId) return
+      const draft = get().commitDrafts[repoId] ?? NO_DRAFT
+      const ref = closes ? `Fixes #${issue.number}` : `#${issue.number}`
+      if (!draft.description.includes(ref)) {
+        const description = draft.description.trim() ? `${draft.description.trimEnd()}\n\n${ref}` : ref
+        set({ commitDrafts: { ...get().commitDrafts, [repoId]: { ...draft, description } } })
+      }
+      get().setView('changes')
+      set({
+        notice: closes
+          ? `Added “${ref}” to the commit message: GitHub closes the issue when the commit reaches the default branch.`
+          : `Added “${ref}” to the commit message.`,
+        noticeAction: null
+      })
+    },
+
+    branchForIssue(issue) {
+      set({ branchNameDraft: issueBranchName(issue), dialog: 'branch' })
+    },
+
+    async loadIssueSuggestions() {
+      const { repoId, issueSuggest, remotes } = get()
+      if (!repoId || issueSuggest?.repoId === repoId) return
+      if (!remotes?.some((r) => r.github) || !accountFor(get(), repoGitHubHost(remotes))) return
+      set({ issueSuggest: { repoId, issues: [] } }) // once per repository, even if it fails
+      try {
+        const list = await api.issues(repoId, 'open')
+        if (get().repoId === repoId) set({ issueSuggest: { repoId, issues: list.issues } })
+      } catch {
+        // Suggestions are a convenience: say nothing.
+      }
+    },
+
+    setCommitDraft(patch) {
+      const { repoId } = get()
+      if (!repoId) return
+      const draft = get().commitDrafts[repoId] ?? NO_DRAFT
+      set({ commitDrafts: { ...get().commitDrafts, [repoId]: { ...draft, ...patch } } })
     },
 
     async selectPull(number) {

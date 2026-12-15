@@ -536,6 +536,55 @@ export interface PullRequestDetail extends PullRequest {
   checksState: CheckState | null
 }
 
+export interface IssueLabel {
+  name: string
+  /** Hex colour without the #, as GitHub gives it. */
+  color: string
+  description: string | null
+}
+
+/** open, closed (done) or closed as not planned. */
+export type IssueState = 'open' | 'closed' | 'not_planned'
+
+export interface Issue {
+  number: number
+  title: string
+  state: IssueState
+  author: string
+  authorAvatar: string
+  labels: IssueLabel[]
+  assignees: string[]
+  comments: number
+  url: string
+  createdAt: number
+  updatedAt: number
+  /** GitHub numbers issues and pull requests together: this number is a pull request. */
+  isPull: boolean
+}
+
+export interface IssueComment {
+  author: string
+  authorAvatar: string
+  body: string
+  createdAt: number
+  url: string
+}
+
+export interface IssueDetail extends Issue {
+  body: string
+  closedAt: number | null
+  /** The newest comments (up to 100), oldest first. */
+  commentList: IssueComment[]
+}
+
+export interface IssueList {
+  /** The repository the issues belong to; null when no remote points to GitHub. */
+  repo: GitHubRepoRef | null
+  /** The repository has issues turned off. */
+  disabled: boolean
+  issues: Issue[]
+}
+
 export interface PullRequestList {
   /** The repository the pull requests belong to; null when no remote points to GitHub. */
   repo: GitHubRepoRef | null
@@ -907,6 +956,12 @@ export interface GitDesktopApi {
   checkoutPullRequest(repoId: string, number: number): Promise<string>
   pullRequestDraft(repoId: string): Promise<PullRequestDraft>
   createPullRequest(repoId: string, pr: NewPullRequest): Promise<PullRequest>
+
+  // Issues (GitHub)
+  /** Issues of the repository's GitHub remote (upstream if there is one), newest activity first; pull requests left out. */
+  issues(repoId: string, state: 'open' | 'closed'): Promise<IssueList>
+  /** One issue (or pull request: see isPull) with its body and comments. */
+  issue(repoId: string, number: number): Promise<IssueDetail>
 }
 
 export const API_METHODS = [
@@ -1006,7 +1061,9 @@ export const API_METHODS = [
   'pullRequest',
   'checkoutPullRequest',
   'pullRequestDraft',
-  'createPullRequest'
+  'createPullRequest',
+  'issues',
+  'issue'
 ] as const satisfies readonly (keyof GitDesktopApi)[]
 
 // Compile-time check: fails if a method of GitDesktopApi is missing from API_METHODS.

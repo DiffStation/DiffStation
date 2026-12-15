@@ -3,6 +3,8 @@ import { LOG_MAX, type Branch, type Commit, type CommitSearchField } from '../..
 import { relativeTime } from '../format'
 import { GraphLayout, laneColor, type GraphRow } from '../graph'
 import { useStore } from '../store'
+import { commitMessage, issueRefs } from '../issueRefs'
+import { hostLabel, repoGitHubHost } from '../githubHosts'
 import { dragBranch, dropOnBranch } from './BranchDrop'
 import { ContextMenu, type MenuItem } from './ContextMenu'
 import { DiffView } from './DiffView'
@@ -112,6 +114,8 @@ export function HistoryView() {
   const branches = useStore((s) => s.branches)
   const selection = useStore((s) => s.selection)
   const diff = useStore((s) => s.diff)
+  const onGitHub = useStore((s) => !!s.remotes?.some((r) => r.github))
+  const site = useStore((s) => hostLabel(repoGitHubHost(s.remotes)))
   const status = useStore((s) => s.status)
   const busy = useStore((s) => s.busy)
   const search = useStore((s) => s.search)
@@ -565,6 +569,7 @@ export function HistoryView() {
             </button>
           </div>
         )}
+        {selected && onGitHub && <IssueChips show={diff} sha={selected.sha} site={site} />}
         <DiffView
           text={diff}
           empty="Select a commit to see its changes"
@@ -584,6 +589,28 @@ export function HistoryView() {
           items={menuItems(menu.commit)}
         />
       )}
+    </div>
+  )
+}
+
+/** The issues the selected commit's message refers to; each opens in the Issues view. */
+function IssueChips({ show, sha, site }: { show: string; sha: string; site: string }) {
+  // The diff text may still be the previous commit's: only read it once it is this one's.
+  const refs = useMemo(() => (show.startsWith(`commit ${sha}`) ? issueRefs(commitMessage(show)) : []), [show, sha])
+  if (!refs.length) return null
+  return (
+    <div className="issue-chips" aria-label="Linked issues">
+      <span className="muted">Issues</span>
+      {refs.slice(0, 6).map((r) => (
+        <button
+          key={r.number}
+          className="issue-chip"
+          title={r.closes ? `Closes #${r.number} on ${site}: show it` : `Refers to #${r.number} on ${site}: show it`}
+          onClick={() => useStore.getState().openIssue(r.number)}
+        >
+          {r.closes ? `Closes #${r.number}` : `#${r.number}`}
+        </button>
+      ))}
     </div>
   )
 }
