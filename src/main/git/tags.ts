@@ -12,7 +12,7 @@ function assertTagName(name: unknown): asserts name is string {
 const tagExists = async (repo: string, name: string) =>
   (await git(['rev-parse', '--verify', '-q', `refs/tags/${name}`], repo, { okExitCodes: [0, 1] })).trim() !== ''
 
-export async function createTag(repo: string, name: string, sha: string, message: string | null): Promise<void> {
+export async function createTag(repo: string, name: string, sha: string, message: string | null): Promise<DeletedTag> {
   assertTagName(name)
   if (!isCommitId(sha)) throw new Error('Invalid commit id')
   await git(['check-ref-format', `refs/tags/${name}`], repo)
@@ -22,6 +22,7 @@ export async function createTag(repo: string, name: string, sha: string, message
   } else {
     await git(['tag', name, sha], repo)
   }
+  return { name, oid: (await git(['rev-parse', '--verify', '-q', `refs/tags/${name}`], repo)).trim() }
 }
 
 export async function deleteTag(repo: string, name: string): Promise<DeletedTag> {

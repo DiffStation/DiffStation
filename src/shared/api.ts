@@ -399,6 +399,29 @@ export interface DeletedTag {
   oid: string
 }
 
+/** Where HEAD is: a branch (null when detached) and its commit (null on a branch with no commits yet). */
+export interface HeadState {
+  branch: string | null
+  oid: string | null
+}
+
+/**
+ * One step of an undo or redo. Each checks the repository is still as the app left it, and
+ * reports "stale" (changing nothing) if not.
+ */
+export type UndoStep =
+  /** Move the current branch (detached HEAD: branch null) from one commit to another. */
+  | { kind: 'move'; branch: string | null; from: string; to: string; mode: 'soft' | 'mixed' | 'keep' }
+  /** Check out `to` again (a branch, or a commit when branch is null), if HEAD is still at `expect`. */
+  | { kind: 'switch'; expect: HeadState; to: { branch: string | null; oid: string } }
+  | { kind: 'restoreBranch'; name: string; sha: string; upstream: string | null }
+  | { kind: 'deleteBranch'; name: string; sha: string }
+  | { kind: 'renameBranch'; from: string; to: string; unsetUpstream: boolean; setUpstream: string | null }
+  | { kind: 'restoreTag'; name: string; oid: string }
+  | { kind: 'deleteTag'; name: string; oid: string }
+
+export type UndoOutcome = { done: true } | { done: false; stale: string }
+
 export interface DiffRequest {
   path: string
   staged: boolean
@@ -652,7 +675,8 @@ export interface GitDesktopApi {
   /** Search all branches' history. */
   searchCommits(repoId: string, search: CommitSearch): Promise<CommitSearchResult>
   /** Tag a commit: annotated when a message is given (needs your Git identity), otherwise lightweight. */
-  createTag(repoId: string, name: string, sha: string, message: string | null): Promise<void>
+  /** Resolves to the new tag (what deleteTag would return), for undo / redo. */
+  createTag(repoId: string, name: string, sha: string, message: string | null): Promise<DeletedTag>
   deleteTag(repoId: string, name: string): Promise<DeletedTag>
   /** Undo deleteTag (refuses if a tag with that name exists again). */
   restoreTag(repoId: string, tag: DeletedTag): Promise<void>
@@ -689,6 +713,10 @@ export interface GitDesktopApi {
   resetPreview(repoId: string, sha: string): Promise<ResetPreview>
   /** Move HEAD (and the current branch) to a commit. Fails if HEAD is no longer expectedHead. */
   resetTo(repoId: string, sha: string, mode: ResetMode, expectedHead: string): Promise<ResetResult>
+  /** The current branch and commit (read before and after an action, to record its undo). */
+  headState(repoId: string): Promise<HeadState>
+  /** Apply recorded undo / redo steps (in order). */
+  applyUndoSteps(repoId: string, steps: UndoStep[]): Promise<UndoOutcome>
 
   // Files: history and blame
   listFiles(repoId: string): Promise<{ files: string[]; truncated: boolean }>
@@ -791,6 +819,8 @@ export const API_METHODS = [
   'revertCommit',
   'resetPreview',
   'resetTo',
+  'headState',
+  'applyUndoSteps',
   'listFiles',
   'fileHistory',
   'fileDiff',

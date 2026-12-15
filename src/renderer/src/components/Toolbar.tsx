@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useStore } from '../store'
+import { moveUndo, useStore } from '../store'
 import { AccountButton } from './AccountButton'
 import { ContextMenu } from './ContextMenu'
 
@@ -12,7 +12,11 @@ export function Toolbar() {
   const view = useStore((s) => s.view)
   const stashCount = useStore((s) => s.stashes.length)
   const openPulls = useStore((s) => (s.pulls.filter === 'open' ? (s.pulls.list?.pulls.length ?? 0) : 0))
-  const { selectRepo, addRepo, setDialog, run, setView, openCompare, removeCurrentRepo } = useStore.getState()
+  const history = useStore((s) => s.history)
+  const { selectRepo, addRepo, setDialog, run, setView, openCompare, removeCurrentRepo, undo, redo } = useStore.getState()
+  const nextUndo = history.undo.at(-1)
+  const nextRedo = history.redo.at(-1)
+  const mod = navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl+'
   const api = window.api
   const [repoMenu, setRepoMenu] = useState<{ x: number; y: number; from: HTMLElement } | null>(null)
   const [pushMenu, setPushMenu] = useState<{ x: number; y: number; from: HTMLElement } | null>(null)
@@ -66,6 +70,26 @@ export function Toolbar() {
 
       {hasRepo && (
         <>
+          <div className="toolbar-group undo-group">
+            <button
+              className="icon"
+              disabled={!!busy || !nextUndo}
+              onClick={() => void undo()}
+              aria-label={nextUndo ? `Undo ${nextUndo.label}` : 'Undo'}
+              title={nextUndo ? `Undo ${nextUndo.label} (${mod}Z)` : 'Nothing to undo'}
+            >
+              ↶
+            </button>
+            <button
+              className="icon"
+              disabled={!!busy || !nextRedo}
+              onClick={() => void redo()}
+              aria-label={nextRedo ? `Redo ${nextRedo.label}` : 'Redo'}
+              title={nextRedo ? `Redo ${nextRedo.label} (${mod}Shift+Z)` : 'Nothing to redo'}
+            >
+              ↷
+            </button>
+          </div>
           <div className="toolbar-group">
             <span className="branch-pill" title={branch?.upstream ? `Tracking ${branch.upstream}` : 'No upstream'}>
               ⎇{' '}
@@ -79,7 +103,7 @@ export function Toolbar() {
             <button disabled={!!busy} onClick={() => void run('Fetching', (id) => api.fetch(id))}>
               Fetch
             </button>
-            <button disabled={!!busy} onClick={() => void run('Pulling', (id) => api.pull(id))}>
+            <button disabled={!!busy} onClick={() => void run('Pulling', (id) => api.pull(id), moveUndo(`pull into ${branch?.head ?? 'HEAD'}`, 'keep'))}>
               Pull{branch?.behind ? <span className="count">↓{branch.behind}</span> : null}
             </button>
             <button disabled={!!busy} onClick={() => void run('Pushing', (id) => api.push(id))}>

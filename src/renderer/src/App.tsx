@@ -21,7 +21,7 @@ import { StashView } from './components/StashView'
 import { TextDialog } from './components/TextDialog'
 import { Toolbar } from './components/Toolbar'
 import { Welcome } from './components/Welcome'
-import { useStore } from './store'
+import { createBranchUndo, useStore } from './store'
 
 export function App() {
   const repoId = useStore((s) => s.repoId)
@@ -40,11 +40,25 @@ export function App() {
     // Pick up changes made outside the app (editor, terminal) when the window regains focus.
     const onFocus = () => void refresh()
     window.addEventListener('focus', onFocus)
-    // Ctrl+, (Cmd+, on macOS) opens Settings, as in most desktop apps.
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === ',' && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && !useStore.getState().dialog) {
+      const s = useStore.getState()
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || s.dialog) return
+      // Ctrl+, (Cmd+, on macOS) opens Settings, as in most desktop apps.
+      if (e.key === ',' && !e.shiftKey) {
         e.preventDefault()
         setDialog('settings')
+        return
+      }
+      // Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y: undo and redo Git actions, except while typing
+      // (text fields keep their own undo) or with a menu open.
+      const t = e.target as HTMLElement | null
+      if (t?.closest('input, textarea, select, [contenteditable], [role=menu]')) return
+      const key = e.key.toLowerCase()
+      const redo = (key === 'z' && e.shiftKey) || (key === 'y' && !e.shiftKey)
+      if (key === 'z' || redo) {
+        e.preventDefault()
+        if (s.busy) return
+        void (redo ? s.redo() : s.undo())
       }
     }
     window.addEventListener('keydown', onKey)
@@ -124,7 +138,7 @@ export function App() {
           onCancel={() => setDialog(null)}
           onSubmit={(name) => {
             setDialog(null)
-            void run('Creating branch', (id) => window.api.createBranch(id, name))
+            void run('Creating branch', (id) => window.api.createBranch(id, name), createBranchUndo(name, null, true))
           }}
         />
       )}

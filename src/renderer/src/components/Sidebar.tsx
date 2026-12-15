@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import type { Branch } from '../../../shared/api'
-import { useStore } from '../store'
+import { switchUndo, useStore } from '../store'
 import { ContextMenu } from './ContextMenu'
 
 interface MenuState {
@@ -32,7 +32,7 @@ export function Sidebar() {
 
   const checkout = (b: Branch) => {
     if (b.current || busy) return
-    void run(`Switching to ${b.name}`, (id) => window.api.checkout(id, b.name, b.remote))
+    void run(`Switching to ${b.name}`, (id) => window.api.checkout(id, b.name, b.remote), switchUndo(`switch to ${b.name}`))
   }
 
   const merge = (b: Branch) => {

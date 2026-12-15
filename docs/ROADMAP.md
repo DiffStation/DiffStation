@@ -32,7 +32,7 @@ Goal: everyday simplicity together with the power features of advanced Git clien
 - [x] Cherry-pick and revert from History (context menu and buttons; conflicts go to the merge editor)
 - [x] Reset (soft / mixed / hard) from History, with a preview of what it changes and Undo
 - [x] Blame and file history (Files tab: follows renames, "blame before this commit", opens from Changes, History and diff headers)
-- [ ] Undo / redo for the last action (via reflog)
+- [x] Undo / redo (Ctrl+Z, Ctrl+Shift+Z / Ctrl+Y, toolbar ↶ ↷): commits, amends, merges, pulls, cherry-picks, reverts, resets, rebases, history edits, branch switches, branch create / rename / delete, tags; refused (nothing changed) if the repository moved since
 
 ## Phase 3: Graph and merge (power features)
 - [ ] Virtualized graph for 100k+ commits (TanStack Virtual, layout in a worker)

@@ -140,7 +140,7 @@ export function DeleteBranchDialog() {
               or tag.{' '}
               {branch.remote
                 ? 'After this, they exist only in copies other people already fetched.'
-                : 'Undo (right after) can bring the branch back; later only the reflog can.'}
+                : 'Undo (Ctrl+Z) brings the branch back while GitDesk is open; after that only the reflog can.'}
             </p>
             <label className="check">
               <input type="checkbox" checked={force} onChange={(e) => setForce(e.target.checked)} />

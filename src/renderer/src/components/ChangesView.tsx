@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { FileStatus } from '../../../shared/api'
 import { supportedLineActions } from '../../../shared/patch'
 import { CHANGE_LABELS } from '../format'
-import { useStore } from '../store'
+import { moveUndo, useStore } from '../store'
 import { ContextMenu } from './ContextMenu'
 import { DiffView } from './DiffView'
 import { MergeEditor } from './MergeEditor'
@@ -79,7 +79,9 @@ export function ChangesView() {
       return
     }
     const message = description.trim() ? `${summary.trim()}\n\n${description.trim()}` : summary.trim()
-    if (await run(amend ? 'Amending' : 'Committing', (id) => api.commit(id, message, amend))) {
+    // Undo puts the changes back as staged (soft), so nothing in the working copy is touched.
+    const undo = moveUndo(amend ? `amend of “${headCommit?.subject ?? 'the last commit'}”` : `commit “${summary.trim()}”`, 'soft')
+    if (await run(amend ? 'Amending' : 'Committing', (id) => api.commit(id, message, amend), undo)) {
       setSummary('')
       setDescription('')
       setAmend(false)

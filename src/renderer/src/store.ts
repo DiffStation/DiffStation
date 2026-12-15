@@ -12,6 +12,7 @@ import type {
   DeviceCodeInfo,
   GitHubAccount,
   GitHubRepo,
+  HeadState,
   IdentityInfo,
   InteractiveRebasePlan,
   MergeResult,
@@ -29,7 +30,9 @@ import type {
   StashApplyResult,
   WatchStatus,
   StashEntry,
-  StashSaveOptions
+  StashSaveOptions,
+  UndoOutcome,
+  UndoStep
 } from '../../shared/api'
 import type { LineAction } from '../../shared/patch'
 import { repoNameFromUrl } from '../../shared/repoName'
@@ -45,6 +48,68 @@ export type Selection =
   | { kind: 'file'; path: string; staged: boolean; untracked: boolean }
   | { kind: 'commit'; sha: string }
   | { kind: 'stash'; index: number; sha: string }
+/** A recorded action: what undoes it and what does it again. `label` reads after "Undo ". */
+export interface UndoEntry {
+  label: string
+  undo: UndoStep[]
+  redo: UndoStep[]
+}
+/** How run() records an action: from where HEAD was before and after it. null = nothing to record. */
+export interface UndoSpec {
+  label: string
+  make(before: HeadState, after: HeadState): Omit<UndoEntry, 'label'> | null
+}
+
+/** The action moved the current branch (or detached HEAD) to another commit. */
+export function moveUndo(label: string, mode: 'soft' | 'mixed' | 'keep'): UndoSpec {
+  return {
+    label,
+    make: (b, a) =>
+      b.oid && a.oid && b.oid !== a.oid && b.branch === a.branch
+        ? {
+            undo: [{ kind: 'move', branch: a.branch, from: a.oid, to: b.oid, mode }],
+            redo: [{ kind: 'move', branch: b.branch, from: b.oid, to: a.oid, mode }]
+          }
+        : null
+  }
+}
+
+/** The action checked out another branch or commit. */
+export function switchUndo(label: string): UndoSpec {
+  return {
+    label,
+    make: (b, a) =>
+      b.oid && a.oid && (b.branch !== a.branch || (!a.branch && b.oid !== a.oid))
+        ? {
+            undo: [{ kind: 'switch', expect: a, to: { branch: b.branch, oid: b.oid } }],
+            redo: [{ kind: 'switch', expect: b, to: { branch: a.branch, oid: a.oid } }]
+          }
+        : null
+  }
+}
+
+/** A new branch at `sha` (null: at HEAD), checked out or not. */
+export function createBranchUndo(name: string, sha: string | null, checkout: boolean): UndoSpec {
+  return {
+    label: `new branch ${name}`,
+    make: (b, a) => {
+      const at = sha ?? (checkout ? a.oid : b.oid)
+      if (!at || !/^[0-9a-f]{40}([0-9a-f]{24})?$/.test(at)) return null
+      const switched = checkout && !!b.oid && !!a.oid && b.branch !== a.branch
+      return {
+        undo: [
+          ...(switched ? [{ kind: 'switch' as const, expect: a, to: { branch: b.branch, oid: b.oid! } }] : []),
+          { kind: 'deleteBranch', name, sha: at }
+        ],
+        redo: [
+          { kind: 'restoreBranch', name, sha: at, upstream: null },
+          ...(switched ? [{ kind: 'switch' as const, expect: b, to: { branch: a.branch, oid: a.oid! } }] : [])
+        ]
+      }
+    }
+  }
+}
+
 /** What the Compare view's diff pane shows. */
 export type CompareSelection = { kind: 'all' } | { kind: 'file'; path: string; oldPath?: string } | { kind: 'commit'; sha: string }
 
@@ -97,6 +162,8 @@ interface State {
     diff: string
     diffLoading: boolean
   }
+  /** Undo / redo for the open repository (newest last). */
+  history: { undo: UndoEntry[]; redo: UndoEntry[] }
   /** History search; text '' = not searching. */
   search: {
     text: string
@@ -136,8 +203,14 @@ interface State {
   /** Whether the open repository is watched for outside changes. */
   watch: WatchStatus | null
   loadIdentity(): Promise<void>
-  /** Run a repo action with a busy label; errors go to the error banner. Returns success. */
-  run(label: string, action: (repoId: string) => Promise<unknown>): Promise<boolean>
+  /**
+   * Run a repo action with a busy label; errors go to the error banner. Returns success.
+   * With `undo`, a successful action that changed something is added to the undo history.
+   */
+  run(label: string, action: (repoId: string) => Promise<unknown>, undo?: UndoSpec): Promise<boolean>
+  /** Undo / redo the newest recorded action. */
+  undo(): Promise<void>
+  redo(): Promise<void>
   select(selection: Selection | null): void
   /** Stage / unstage / discard some lines of the selected file's diff. */
   applyLines(action: LineAction, lines: number[]): Promise<void>
@@ -230,6 +303,9 @@ const NO_COMPARE: State['compare'] = {
 }
 const NO_SEARCH: State['search'] = { text: '', field: 'all', result: null, loading: false, error: null }
 let searchTimer: ReturnType<typeof setTimeout> | null = null
+/** Undo history per repository (kept while the app runs, also when switching repositories). */
+const histories = new Map<string, State['history']>()
+const MAX_UNDO = 100
 let identityPrompted = false
 let changesSubscribed = false
 const LAST_REPO_KEY = 'gitdesk.lastRepo'
@@ -271,6 +347,50 @@ export const useStore = create<State>((set, get) => {
     } catch (e) {
       set({ diff: '', error: errorMessage(e) })
     }
+  }
+
+  function setHistory(repoId: string, history: State['history']): void {
+    histories.set(repoId, history)
+    if (get().repoId === repoId) set({ history })
+  }
+
+  async function undoRedo(direction: 'undo' | 'redo'): Promise<void> {
+    const { repoId, busy } = get()
+    if (!repoId || busy) return
+    const entry = histories.get(repoId)?.[direction].at(-1)
+    if (!entry) return
+    const out: { r?: UndoOutcome } = {}
+    const ok = await get().run(`${direction === 'undo' ? 'Undoing' : 'Redoing'} ${entry.label}`, async (id) => {
+      out.r = await api.applyUndoSteps(id, direction === 'undo' ? entry.undo : entry.redo)
+    })
+    // Failed (e.g. --keep refusing to overwrite edited files): keep it, to try again once fixed.
+    if (!ok || !out.r) return
+    if (!out.r.done) {
+      // Older entries build on the same state, so they no longer fit either.
+      setHistory(repoId, { undo: [], redo: [] })
+      set({
+        error: `Can't ${direction} ${entry.label}: ${out.r.stale}.
+
+The repository changed since, so nothing was changed. The undo history was cleared.`
+      })
+      return
+    }
+    const h = histories.get(repoId) ?? { undo: [], redo: [] }
+    setHistory(
+      repoId,
+      direction === 'undo'
+        ? { undo: h.undo.slice(0, -1), redo: [...h.redo, entry] }
+        : { undo: [...h.undo, entry].slice(-MAX_UNDO), redo: h.redo.slice(0, -1) }
+    )
+    set({
+      notice: `${direction === 'undo' ? 'Undone' : 'Redone'}: ${entry.label}.`,
+      noticeAction: { label: direction === 'undo' ? 'Redo' : 'Undo', run: () => void undoRedo(direction === 'undo' ? 'redo' : 'undo') }
+    })
+  }
+
+  /** An Undo button for the notice, if the action just recorded is on top of the undo history. */
+  function undoButton(label: string): State['noticeAction'] {
+    return get().history.undo.at(-1)?.label === label ? { label: 'Undo', run: () => void undoRedo('undo') } : null
   }
 
   // At most one refresh runs at a time; changes meanwhile queue one more (the bigger kind wins).
@@ -427,7 +547,7 @@ export const useStore = create<State>((set, get) => {
         set({ watch })
         if (!watch.watching) console.warn('Not watching the repository for changes:', watch.error)
       })
-      set({ repoId: id, watch: null, file: null, status: null, branches: [], commits: [], stashes: [], selection: null, diff: '', error: null, identity: null, search: { ...NO_SEARCH, field: get().search.field }, pulls: NO_PULLS, compare: { ...NO_COMPARE, mode: get().compare.mode } })
+      set({ repoId: id, watch: null, file: null, status: null, branches: [], commits: [], stashes: [], selection: null, diff: '', error: null, identity: null, search: { ...NO_SEARCH, field: get().search.field }, pulls: NO_PULLS, compare: { ...NO_COMPARE, mode: get().compare.mode }, history: histories.get(id) ?? { undo: [], redo: [] } })
       await Promise.all([get().refresh(), get().loadIdentity()])
     },
 
@@ -454,7 +574,7 @@ export const useStore = create<State>((set, get) => {
       }
     },
 
-    async run(label, action) {
+    async run(label, action, undo) {
       const { repoId, busy } = get()
       if (!repoId || busy) return false
       set({ busy: label, progress: null, error: null, notice: null, noticeAction: null })
@@ -464,7 +584,17 @@ export const useStore = create<State>((set, get) => {
       })
       let ok = true
       try {
+        // Read where HEAD is right before and after (not the possibly older status on screen).
+        const before = undo ? await api.headState(repoId).catch(() => null) : null
         await action(repoId)
+        const after = before ? await api.headState(repoId).catch(() => null) : null
+        const entry = undo && before && after ? undo.make(before, after) : null
+        if (entry) {
+          const h = histories.get(repoId) ?? { undo: [], redo: [] }
+          const next = { undo: [...h.undo, { label: undo!.label, ...entry }].slice(-MAX_UNDO), redo: [] }
+          histories.set(repoId, next)
+          if (get().repoId === repoId) set({ history: next })
+        }
       } catch (e) {
         ok = false
         const message = errorMessage(e)
@@ -482,6 +612,10 @@ export const useStore = create<State>((set, get) => {
       await get().refresh()
       return ok
     },
+
+    history: { undo: [], redo: [] },
+    undo: () => undoRedo('undo'),
+    redo: () => undoRedo('redo'),
 
     select(selection) {
       set({ selection })
@@ -507,9 +641,13 @@ export const useStore = create<State>((set, get) => {
     async mergeBranch(name) {
       const into = get().status?.branch.head ?? 'HEAD'
       const out: { result?: MergeResult } = {}
-      const ok = await get().run(`Merging ${name}`, async (id) => {
-        out.result = await api.mergeBranch(id, name)
-      })
+      const ok = await get().run(
+        `Merging ${name}`,
+        async (id) => {
+          out.result = await api.mergeBranch(id, name)
+        },
+        moveUndo(`merge of ${name} into ${into}`, 'keep')
+      )
       const r = out.result
       if (!ok || !r) return
       if (r === 'conflicts') {
@@ -534,9 +672,13 @@ export const useStore = create<State>((set, get) => {
       const short = commit.sha.slice(0, 7)
       const out: { result?: PickResult } = {}
       const label = kind === 'cherry-pick' ? `Cherry-picking ${short}` : `Reverting ${short}`
-      const ok = await get().run(label, async (id) => {
-        out.result = kind === 'cherry-pick' ? await api.cherryPick(id, commit.sha) : await api.revertCommit(id, commit.sha)
-      })
+      const ok = await get().run(
+        label,
+        async (id) => {
+          out.result = kind === 'cherry-pick' ? await api.cherryPick(id, commit.sha) : await api.revertCommit(id, commit.sha)
+        },
+        moveUndo(`${kind === 'cherry-pick' ? 'cherry-pick' : 'revert'} of “${commit.subject}”`, 'keep')
+      )
       const r = out.result
       if (!ok || !r) return
       const what = `"${commit.subject}" (${short})`
@@ -588,9 +730,13 @@ export const useStore = create<State>((set, get) => {
       if (!onto) return false
       const branch = get().status?.branch.head ?? 'HEAD'
       const out: { result?: RebaseResult } = {}
-      const ok = await get().run(`Rebasing ${branch} onto ${onto.name}`, async (id) => {
-        out.result = await api.rebaseOnto(id, onto.name, autostash, expectedHead)
-      })
+      const ok = await get().run(
+        `Rebasing ${branch} onto ${onto.name}`,
+        async (id) => {
+          out.result = await api.rebaseOnto(id, onto.name, autostash, expectedHead)
+        },
+        moveUndo(`rebase of ${branch} onto ${onto.name}`, 'keep')
+      )
       const r = out.result
       if (!ok || !r) return false
       if (r.outcome === 'conflicts') {
@@ -609,42 +755,57 @@ export const useStore = create<State>((set, get) => {
       const stashNote = r.autostashConflict
         ? ' Your uncommitted changes could not be re-applied cleanly: they are safe under Stashes.'
         : ''
-      const head = get().status?.branch.oid
       set({
         notice:
           (r.outcome === 'fast-forward'
             ? `Fast-forwarded ${branch} to ${onto.name}.`
             : `Rebased ${branch} onto ${onto.name}.`) + stashNote,
-        noticeAction: head
-          ? {
-              label: 'Undo',
-              run: () => {
-                // --keep: moves back, but refuses rather than discarding changes made since.
-                void get()
-                  .run('Undoing rebase', (id) => api.resetTo(id, r.previous, 'keep', head))
-                  .then((done) => {
-                    if (done) set({ notice: `Undone: ${branch} is back at ${r.previous.slice(0, 7)}.`, noticeAction: null })
-                  })
-              }
-            }
-          : null
+        noticeAction: undoButton(`rebase of ${branch} onto ${onto.name}`)
       })
       return true
     },
 
     async renameBranch(oldName, newName, unsetUpstream) {
-      const ok = await get().run(`Renaming ${oldName}`, (id) => api.renameBranch(id, oldName, newName, unsetUpstream))
-      if (ok) set({ notice: `Renamed ${oldName} to ${newName}.` })
+      const upstream = get().branches.find((b) => !b.remote && b.name === oldName)?.upstream ?? null
+      const label = `rename of ${oldName} to ${newName}`
+      const ok = await get().run(`Renaming ${oldName}`, (id) => api.renameBranch(id, oldName, newName, unsetUpstream), {
+        label,
+        make: () =>
+          oldName === newName
+            ? null
+            : {
+                // Undo tracks the old remote branch again if the rename stopped tracking it.
+                undo: [{ kind: 'renameBranch', from: newName, to: oldName, unsetUpstream: false, setUpstream: unsetUpstream ? upstream : null }],
+                redo: [{ kind: 'renameBranch', from: oldName, to: newName, unsetUpstream, setUpstream: null }]
+              }
+      })
+      if (ok) set({ notice: `Renamed ${oldName} to ${newName}.`, noticeAction: undoButton(label) })
       return ok
     },
 
     async deleteBranch(branch, options) {
       const out: { deleted?: DeletedBranch } = {}
       const remote = branch.remote
-      const ok = await get().run(`Deleting ${branch.name}`, async (id) => {
-        if (remote) await api.deleteRemoteBranch(id, branch.name, options.expectedSha)
-        else out.deleted = await api.deleteBranch(id, branch.name, options)
-      })
+      const label = `deletion of branch ${branch.name}`
+      const ok = await get().run(
+        `Deleting ${branch.name}`,
+        async (id) => {
+          if (remote) await api.deleteRemoteBranch(id, branch.name, options.expectedSha)
+          else out.deleted = await api.deleteBranch(id, branch.name, options)
+        },
+        {
+          label,
+          make: () => {
+            const d = out.deleted
+            return d
+              ? {
+                  undo: [{ kind: 'restoreBranch', name: d.name, sha: d.sha, upstream: d.upstream }],
+                  redo: [{ kind: 'deleteBranch', name: d.name, sha: d.sha }]
+                }
+              : null
+          }
+        }
+      )
       if (!ok) return false
       if (remote) {
         set({ notice: `Deleted ${branch.name} on the remote.` })
@@ -655,16 +816,7 @@ export const useStore = create<State>((set, get) => {
         notice:
           `Deleted branch ${d.name} (was ${d.sha.slice(0, 7)}).` +
           (d.deletedUpstream ? ` Also deleted ${d.deletedUpstream} on the remote; Undo restores only the local branch.` : ''),
-        noticeAction: {
-          label: 'Undo',
-          run: () => {
-            void get()
-              .run(`Restoring ${d.name}`, (id) => api.restoreBranch(id, d.name, d.sha, d.upstream))
-              .then((done) => {
-                if (done) set({ notice: `Restored branch ${d.name} at ${d.sha.slice(0, 7)}.`, noticeAction: null })
-              })
-          }
-        }
+        noticeAction: undoButton(label)
       })
       return true
     },
@@ -802,9 +954,13 @@ export const useStore = create<State>((set, get) => {
 
     async checkoutPull(pr) {
       const out: { branch?: string } = {}
-      const ok = await get().run(`Checking out #${pr.number}`, async (id) => {
-        out.branch = await api.checkoutPullRequest(id, pr.number)
-      })
+      const ok = await get().run(
+        `Checking out #${pr.number}`,
+        async (id) => {
+          out.branch = await api.checkoutPullRequest(id, pr.number)
+        },
+        switchUndo(`checkout of pull request #${pr.number}`)
+      )
       if (!ok) return
       set({ notice: `Switched to ${out.branch}, the branch of pull request #${pr.number}.` })
       void get().loadPulls()
@@ -838,9 +994,13 @@ export const useStore = create<State>((set, get) => {
       const branch = get().status?.branch.head ?? 'HEAD'
       const upstream = get().status?.branch.upstream
       const out: { result?: RebaseResult } = {}
-      const ok = await get().run(`Rewriting ${branch}`, async (id) => {
-        out.result = await api.interactiveRebase(id, plan)
-      })
+      const ok = await get().run(
+        `Rewriting ${branch}`,
+        async (id) => {
+          out.result = await api.interactiveRebase(id, plan)
+        },
+        moveUndo(`history edit of ${branch}`, 'keep')
+      )
       const r = out.result
       if (!ok || !r) return false
       if (r.outcome === 'conflicts') {
@@ -856,26 +1016,13 @@ export const useStore = create<State>((set, get) => {
         set({ notice: 'Nothing to change: the list was the same as before.' })
         return true
       }
-      const head = get().status?.branch.oid
       const pushedNote = rewritesPushed && upstream ? ` ${upstream} still has the old commits: update it with Force push (▾ next to Push).` : ''
       const stashNote = r.autostashConflict
         ? ' Your uncommitted changes could not be re-applied cleanly: they are safe under Stashes.'
         : ''
       set({
         notice: `Rewrote ${branch}: ${summary}.${pushedNote}${stashNote}`,
-        noticeAction: head
-          ? {
-              label: 'Undo',
-              run: () => {
-                // --keep: moves back, but refuses rather than discarding changes made since.
-                void get()
-                  .run('Undoing', (id) => api.resetTo(id, r.previous, 'keep', head))
-                  .then((done) => {
-                    if (done) set({ notice: `Undone: ${branch} is back at ${r.previous.slice(0, 7)}.`, noticeAction: null })
-                  })
-              }
-            }
-          : null
+        noticeAction: undoButton(`history edit of ${branch}`)
       })
       return true
     },
@@ -910,7 +1057,7 @@ export const useStore = create<State>((set, get) => {
     },
 
     async createBranchAt(name, commit, checkout) {
-      const ok = await get().run(`Creating ${name}`, (id) => api.createBranch(id, name, commit.sha, checkout))
+      const ok = await get().run(`Creating ${name}`, (id) => api.createBranch(id, name, commit.sha, checkout), createBranchUndo(name, commit.sha, checkout))
       if (ok) {
         set({
           notice: checkout
@@ -922,7 +1069,20 @@ export const useStore = create<State>((set, get) => {
     },
 
     async createTag(name, commit, message) {
-      const ok = await get().run(`Tagging ${commit.sha.slice(0, 7)}`, (id) => api.createTag(id, name, commit.sha, message))
+      const out: { tag?: DeletedTag } = {}
+      const ok = await get().run(
+        `Tagging ${commit.sha.slice(0, 7)}`,
+        async (id) => {
+          out.tag = await api.createTag(id, name, commit.sha, message)
+        },
+        {
+          label: `tag ${name}`,
+          make: () => {
+            const t = out.tag
+            return t ? { undo: [{ kind: 'deleteTag', ...t }], redo: [{ kind: 'restoreTag', ...t }] } : null
+          }
+        }
+      )
       if (ok) {
         set({
           notice: `Tagged ${commit.sha.slice(0, 7)} as ${name}. Tags stay on this computer until you push them.`,
@@ -934,20 +1094,25 @@ export const useStore = create<State>((set, get) => {
 
     async deleteTag(name) {
       const out: { deleted?: DeletedTag } = {}
-      const ok = await get().run(`Deleting tag ${name}`, async (id) => {
-        out.deleted = await api.deleteTag(id, name)
-      })
+      const label = `deletion of tag ${name}`
+      const ok = await get().run(
+        `Deleting tag ${name}`,
+        async (id) => {
+          out.deleted = await api.deleteTag(id, name)
+        },
+        {
+          label,
+          make: () => {
+            const t = out.deleted
+            return t ? { undo: [{ kind: 'restoreTag', ...t }], redo: [{ kind: 'deleteTag', ...t }] } : null
+          }
+        }
+      )
       const deleted = out.deleted
       if (!ok || !deleted) return
       set({
         notice: `Deleted tag ${name} on this computer. Copies already pushed to a remote are not deleted.`,
-        noticeAction: {
-          label: 'Undo',
-          run: () =>
-            void get()
-              .run(`Restoring tag ${name}`, (id) => api.restoreTag(id, deleted))
-              .then((restored) => restored && set({ notice: `Restored tag ${name}.` }))
-        }
+        noticeAction: undoButton(label)
       })
     },
 
@@ -960,7 +1125,7 @@ export const useStore = create<State>((set, get) => {
     },
 
     async checkoutCommit(commit) {
-      const ok = await get().run('Checking out', (id) => api.checkoutCommit(id, commit.sha))
+      const ok = await get().run('Checking out', (id) => api.checkoutCommit(id, commit.sha), switchUndo(`checkout of ${commit.sha.slice(0, 7)}`))
       if (ok) {
         set({
           notice: `You are on commit ${commit.sha.slice(0, 7)} without a branch (detached HEAD). Commits made here belong to no branch: create one to keep them.`,
@@ -970,7 +1135,7 @@ export const useStore = create<State>((set, get) => {
     },
 
     async checkoutBranch(name, remote) {
-      const ok = await get().run(`Switching to ${name}`, (id) => api.checkout(id, name, remote))
+      const ok = await get().run(`Switching to ${name}`, (id) => api.checkout(id, name, remote), switchUndo(`switch to ${name}`))
       if (ok) set({ notice: `Switched to ${get().status?.branch.head ?? name}.` })
     },
 
@@ -979,27 +1144,21 @@ export const useStore = create<State>((set, get) => {
       if (!target) return false
       const where = get().status?.branch.head ?? 'HEAD'
       const out: { previous?: string } = {}
-      const ok = await get().run(`Resetting ${where}`, async (id) => {
-        out.previous = (await api.resetTo(id, target.sha, mode, expectedHead)).previous
-      })
+      const label = `reset of ${where} to ${target.sha.slice(0, 7)}`
+      // Undo / redo of a hard reset use --keep, which refuses (instead of discarding) if files changed since.
+      const ok = await get().run(
+        `Resetting ${where}`,
+        async (id) => {
+          out.previous = (await api.resetTo(id, target.sha, mode, expectedHead)).previous
+        },
+        moveUndo(label, mode === 'hard' ? 'keep' : mode)
+      )
       const previous = out.previous
       if (!ok || !previous) return false
       const kept = { soft: ' Changes from the removed commits are staged.', mixed: ' Changes from the removed commits are unstaged.', hard: '', keep: '' }[mode]
       set({
         notice: `Reset ${where} to "${target.subject}" (${target.sha.slice(0, 7)}).${kept}`,
-        noticeAction: {
-          label: 'Undo',
-          run: () => {
-            // Undo moves back to the previous commit. After a hard reset use --keep, which
-            // refuses (instead of discarding) if files changed since.
-            const undoMode: ResetMode = mode === 'hard' ? 'keep' : mode
-            void get()
-              .run(`Undoing reset`, (id) => api.resetTo(id, previous, undoMode, target.sha))
-              .then((done) => {
-                if (done) set({ notice: `Undone: ${where} is back at ${previous.slice(0, 7)}.`, noticeAction: null })
-              })
-          }
-        }
+        noticeAction: undoButton(label)
       })
       return true
     },

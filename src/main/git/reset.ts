@@ -73,8 +73,8 @@ export async function reset(repo: string, sha: string, mode: ResetMode, expected
     const files = [...String(e).matchAll(/Entry '(.+?)' not uptodate/g)].map((m) => m[1])
     if (mode === 'keep' && files.length) {
       throw new Error(
-        `These files changed since the reset, and undoing it would overwrite them:\n    ${files.join('\n    ')}\n\n` +
-          'Commit or stash those changes first, then undo again. Nothing was changed.'
+        `These files have changes that moving the branch would overwrite:\n    ${files.join('\n    ')}\n\n` +
+          'Commit or stash those changes first, then try again. Nothing was changed.'
       )
     }
     throw e

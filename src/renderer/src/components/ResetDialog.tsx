@@ -90,7 +90,7 @@ export function ResetDialog() {
                 <li>
                   <strong>{plural(preview.removed, 'commit')}</strong> leave {where}.
                   {preview.unreferenced > 0 &&
-                    ` ${someOf(preview.unreferenced, preview.removed)} on no other branch or tag: Undo (right after) or the reflog can bring them back.`}
+                    ` ${someOf(preview.unreferenced, preview.removed)} on no other branch or tag: Undo (Ctrl+Z) or the reflog can bring them back.`}
                 </li>
               )}
               {preview.added > 0 && (

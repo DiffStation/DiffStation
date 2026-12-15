@@ -17,6 +17,7 @@ import type {
 import { repoNameFromUrl } from '../shared/repoName'
 import * as cmd from './git/commands'
 import * as compareCmd from './git/compare'
+import * as undoCmd from './git/undo'
 import * as conflicts from './git/conflicts'
 import { enqueue } from './git/exec'
 import * as identity from './git/identity'
@@ -263,6 +264,9 @@ export function createCore(host: Host) {
     revertCommit: inRepo(pick.revert),
     resetPreview: inRepo(resetCmd.preview),
     resetTo: inRepo(resetCmd.reset),
+    // Read-only: outside the queue, so it can be read right before and after a queued action.
+    headState: async (repoId: string) => undoCmd.headState((await repos.getRepo(repoId)).path),
+    applyUndoSteps: inRepo(undoCmd.applySteps),
     listFiles: inRepo(files.listFiles),
     fileHistory: inRepo(files.fileHistory),
     fileDiff: inRepo(files.fileDiff),
