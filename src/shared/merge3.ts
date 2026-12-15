@@ -7,7 +7,15 @@
 
 export type MergeChunk =
   | { kind: 'ok'; lines: string[] }
-  | { kind: 'conflict'; ours: string[]; base: string[]; theirs: string[] }
+  | {
+      kind: 'conflict'
+      ours: string[]
+      base: string[]
+      theirs: string[]
+      /** Index of the conflict's first line in `ours` / `theirs` (where it would be, if it has none). */
+      oursStart: number
+      theirsStart: number
+    }
 
 /** Above this many edits the diff gives up on finding matches (the region becomes one conflict). */
 const MAX_EDIT_DISTANCE = 4000
@@ -124,10 +132,10 @@ export function merge3(ours: readonly string[], base: readonly string[] | null, 
     if (equal(oursRegion, theirsRegion)) pushOk(oursRegion)
     // Without a real ancestor, "only one side has these lines" can't be told apart from
     // "the other side removed them", so every difference is a conflict.
-    else if (twoWay) chunks.push({ kind: 'conflict', ours: oursRegion, base: baseRegion, theirs: theirsRegion })
+    else if (twoWay) chunks.push({ kind: 'conflict', ours: oursRegion, base: baseRegion, theirs: theirsRegion, oursStart: a, theirsStart: b })
     else if (equal(oursRegion, baseRegion)) pushOk(theirsRegion)
     else if (equal(theirsRegion, baseRegion)) pushOk(oursRegion)
-    else chunks.push({ kind: 'conflict', ours: oursRegion, base: baseRegion, theirs: theirsRegion })
+    else chunks.push({ kind: 'conflict', ours: oursRegion, base: baseRegion, theirs: theirsRegion, oursStart: a, theirsStart: b })
 
     i = j
     a = ja

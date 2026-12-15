@@ -2,9 +2,10 @@
 // syntax tokenizers for ~80 languages. Not loaded: the language services (TypeScript, CSS,
 // JSON, HTML), which would report errors in diff fragments, and Monaco's other features.
 //
-// Highlighting doesn't use Monaco's own tokenizing of the model: one diff shows several
-// files in several languages, so each file's text is tokenized on its own and the colors are
-// applied as decorations (see MonacoDiff). Colors come from CSS (.tk-*), following the app theme.
+// Diffs don't use Monaco's own tokenizing of the model: one diff shows several files in several
+// languages, so each file's text is tokenized on its own and the colors are applied as
+// decorations (see diffEditors). Colors come from CSS (.tk-*), following the app theme. The
+// merge editor's models do have a language; the theme's token rules use the same colors.
 import * as monaco from 'monaco-editor/editor'
 import 'monaco-editor/basic-languages/monaco.contribution'
 import 'monaco-editor/features/find/register'
@@ -57,12 +58,37 @@ function hex(color: string, alpha?: number): string {
   return a === undefined ? out : out + Math.round(a * 255).toString(16).padStart(2, '0')
 }
 
+/** Token type prefix → --tk-* color, as tokenClass below maps them for diffs. */
+const TOKEN_RULES: [string, string][] = [
+  ['comment', 'comment'],
+  ['string', 'string'],
+  ['attribute.value', 'string'],
+  ['string.key', 'type'],
+  ['key', 'type'],
+  ['regexp', 'regexp'],
+  ['number', 'number'],
+  ['keyword', 'keyword'],
+  ['metatag', 'keyword'],
+  ['operator.sql', 'keyword'],
+  ['type', 'type'],
+  ['attribute.name', 'type'],
+  ['predefined', 'type'],
+  ['tag', 'tag'],
+  ['annotation', 'constant'],
+  ['constant', 'constant'],
+  ['variable', 'variable'],
+  ['variable.predefined', 'constant'],
+  ['delimiter', 'plain'],
+  ['identifier', 'plain']
+]
+
 function defineThemes(): void {
   const dark = document.documentElement.dataset.theme !== 'light'
+  const color = (name: string) => hex(cssVar(name === 'plain' ? '--text' : `--tk-${name}`)).slice(1)
   monaco.editor.defineTheme('gitdesk', {
     base: dark ? 'vs-dark' : 'vs',
     inherit: true,
-    rules: [],
+    rules: [{ token: '', foreground: color('plain') }, ...TOKEN_RULES.map(([token, c]) => ({ token, foreground: color(c) }))],
     colors: {
       'editor.background': hex(cssVar('--bg')),
       'editor.foreground': hex(cssVar('--text')),
@@ -89,6 +115,11 @@ function defineThemes(): void {
 defineThemes()
 // theme.ts sets <html data-theme>; follow it.
 new MutationObserver(defineThemes).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
+
+/** A CSS color variable as #rrggbb (for Monaco's canvas-painted overview ruler). */
+export function cssColor(name: string): string {
+  return hex(cssVar(name))
+}
 
 /** Colors of the overview ruler marks (not CSS: Monaco paints them on a canvas). */
 export function changeColors(): { add: string; del: string } {

@@ -63,6 +63,8 @@ export const SHORTCUTS: { group: string; items: ShortcutInfo[] }[] = [
       { keys: 'Enter', what: 'Stage or unstage the selected lines' },
       { keys: 'N / P', what: 'Next / previous hunk in a diff' },
       { keys: 'Mod+F', what: 'Find in the diff (when it has focus)' },
+      { keys: 'F7 / Shift+F7', what: 'Next / previous conflict (merge editor)' },
+      { keys: 'Mod+S', what: 'Save the result and mark it resolved (merge editor)' },
       { keys: 'Alt+↑ / Alt+↓', what: 'Move a commit (history editor)' },
       { keys: 'P R S F D', what: 'Pick, reword, squash, fixup, drop (history editor)' }
     ]

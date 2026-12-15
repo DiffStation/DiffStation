@@ -40,7 +40,7 @@ Goal: everyday simplicity together with the power features of advanced Git clien
 - [x] **Drag and drop a branch onto another** (sidebar rows, History labels and commit rows): merge, rebase, fast-forward without checking out (undoable), switch-then-merge / rebase, compare
 - [x] Search commits on all branches (message, author, commit ID, file path; Ctrl+F; "Show in graph")
 - [x] **3-way merge editor**: per-conflict accept current / incoming / both / edit; side pick for binary + modify/delete; abort / continue merge, rebase, cherry-pick, revert
-- [ ] Merge editor on Monaco (syntax highlighting, in-place editing of the whole result)
+- [x] Merge editor on Monaco: current and incoming versions above an editable result (the whole file, with conflict markers), syntax highlighting, accept buttons per conflict, undo, F7 / Shift+F7, Ctrl+S; work in progress is kept when switching files
 - [x] **Interactive rebase** editor (reorder by drag or Alt+↑/↓, reword, squash with a combined message, fixup, drop; P/R/S/F/D keys; pushed-commit warning; Undo)
 - [x] Compare any two commits or branches
 

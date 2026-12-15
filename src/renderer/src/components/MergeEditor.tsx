@@ -1,17 +1,21 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { ConflictInfo, RepoOperation } from '../../../shared/api'
-import { joinLines, merge3, splitText, type MergeChunk } from '../../../shared/merge3'
+import { buildMergeDoc, type Choice, type SideLabels } from '../mergeDoc'
 import { errorMessage, useStore } from '../store'
+import { useMonaco } from '../useMonaco'
+import {
+  CHOICE_NAMES,
+  disposeDraft,
+  draftText,
+  getDraft,
+  MergeEditors,
+  type MergeDraft,
+  type MergeState,
+  type MergeZoneSlot
+} from './mergeEditors'
 
-type Choice = 'ours' | 'theirs' | 'ours-theirs' | 'theirs-ours' | 'custom'
-interface Resolution {
-  choice: Choice
-  /** Text for 'custom'. */
-  text?: string
-}
-type Conflict = Extract<MergeChunk, { kind: 'conflict' }>
-
-function sideLabels(op: RepoOperation | null, branch: string | null): { ours: string; theirs: string } {
+function sideLabels(op: RepoOperation | null, branch: string | null): SideLabels {
   switch (op?.kind) {
     case 'rebase':
       return { ours: 'Current (branch being rebased onto)', theirs: 'Incoming (your commit)' }
@@ -24,38 +28,20 @@ function sideLabels(op: RepoOperation | null, branch: string | null): { ours: st
   }
 }
 
-function resolvedLines(c: Conflict, r: Resolution | undefined): string[] | null {
-  switch (r?.choice) {
-    case 'ours':
-      return c.ours
-    case 'theirs':
-      return c.theirs
-    case 'ours-theirs':
-      return [...c.ours, ...c.theirs]
-    case 'theirs-ours':
-      return [...c.theirs, ...c.ours]
-    case 'custom':
-      return r.text ? r.text.split('\n') : []
-    default:
-      return null
-  }
-}
+const SHOW_SIDES_KEY = 'gitdesk.mergeSides'
 
 export function MergeEditor({ repoId, path }: { repoId: string; path: string }) {
   const status = useStore((s) => s.status)
   const busy = useStore((s) => s.busy)
-  const { run } = useStore.getState()
   const labels = sideLabels(status?.operation ?? null, status?.branch.head ?? null)
 
   const [info, setInfo] = useState<ConflictInfo | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
-  const [resolutions, setResolutions] = useState<Record<number, Resolution>>({})
 
   useEffect(() => {
     let cancelled = false
     setInfo(null)
     setLoadError(null)
-    setResolutions({})
     window.api.conflictInfo(repoId, path).then(
       (i) => !cancelled && setInfo(i),
       (e) => !cancelled && setLoadError(errorMessage(e))
@@ -65,22 +51,11 @@ export function MergeEditor({ repoId, path }: { repoId: string; path: string }) 
     }
   }, [repoId, path])
 
-  const merged = useMemo(() => {
-    if (!info?.textMergeable || info.ours === null || info.theirs === null) return null
-    const ours = splitText(info.ours)
-    const theirs = splitText(info.theirs)
-    const base = info.base === null ? null : splitText(info.base).lines
-    return {
-      chunks: merge3(ours.lines, base, theirs.lines),
-      eol: ours.eol,
-      finalNewline: ours.finalNewline || theirs.finalNewline
-    }
-  }, [info])
-
   if (loadError) return <div className="diff empty">{loadError}</div>
-  if (!info) return <div className="diff empty">Loading conflict…</div>
+  // Until the new file's versions arrive, `info` can still be the previous file's.
+  if (!info || info.path !== path) return <div className="diff empty">Loading conflict…</div>
 
-  if (!merged) {
+  if (!info.textMergeable || info.ours === null || info.theirs === null) {
     const reason =
       info.ours === null
         ? 'The current version deleted this file, and the incoming version changed it.'
@@ -88,7 +63,7 @@ export function MergeEditor({ repoId, path }: { repoId: string; path: string }) 
           ? 'The incoming version deleted this file, and the current version changed it.'
           : 'This file is binary or not UTF-8 text, so it can’t be merged line by line.'
     const pick = (side: 'ours' | 'theirs') =>
-      void run('Resolving', (id) => window.api.resolveConflictWithSide(id, path, side))
+      void useStore.getState().run('Resolving', (id) => window.api.resolveConflictWithSide(id, path, side))
     return (
       <div className="merge-editor">
         <header className="merge-header">
@@ -109,166 +84,226 @@ export function MergeEditor({ repoId, path }: { repoId: string; path: string }) 
     )
   }
 
-  const conflicts = merged.chunks.filter((c): c is Conflict => c.kind === 'conflict')
-  const resolvedCount = conflicts.filter((_, i) => resolutions[i]).length
-  const allResolved = resolvedCount === conflicts.length
+  return <TextMerge key={`${repoId}\0${path}`} repoId={repoId} path={path} info={info} labels={labels} busy={!!busy} />
+}
 
-  const setChoice = (i: number, r: Resolution) => setResolutions((prev) => ({ ...prev, [i]: r }))
-  const acceptAll = (choice: 'ours' | 'theirs') =>
-    setResolutions(Object.fromEntries(conflicts.map((_, i) => [i, { choice }])))
+const CHOICES: { choice: Choice; label: string; title: string }[] = [
+  { choice: 'ours', label: 'Accept current', title: 'Use the current version of these lines' },
+  { choice: 'theirs', label: 'Accept incoming', title: 'Use the incoming version of these lines' },
+  { choice: 'ours-theirs', label: 'Both', title: 'Keep both: current, then incoming' },
+  { choice: 'theirs-ours', label: 'Both, incoming first', title: 'Keep both: incoming, then current' }
+]
+
+function TextMerge(props: { repoId: string; path: string; info: ConflictInfo; labels: SideLabels; busy: boolean }) {
+  const { repoId, path, info, labels, busy } = props
+  const { module, error } = useMonaco()
+  const [showSides, setShowSides] = useState(() => localStorage.getItem(SHOW_SIDES_KEY) !== 'off')
+  const [slots, setSlots] = useState<MergeZoneSlot[]>([])
+  const [state, setState] = useState<MergeState | null>(null)
+  const [announce, setAnnounce] = useState('')
+  const oursRef = useRef<HTMLDivElement>(null)
+  const theirsRef = useRef<HTMLDivElement>(null)
+  const resultRef = useRef<HTMLDivElement>(null)
+  const ctl = useRef<MergeEditors | null>(null)
+  const draftRef = useRef<MergeDraft | null>(null)
+
+  const doc = useMemo(() => buildMergeDoc(info.ours!, info.base, info.theirs!, labels), [info, labels.ours, labels.theirs]) // eslint-disable-line react-hooks/exhaustive-deps
+  const key = `${repoId}\0${path}`
+  const source = `${info.base ?? '\0none'}\0${info.ours}\0${info.theirs}\0${labels.ours}\0${labels.theirs}`
 
   const save = () => {
-    let n = 0
-    const lines = merged.chunks.flatMap((c) => (c.kind === 'ok' ? c.lines : (resolvedLines(c, resolutions[n++]) ?? [])))
-    const content = joinLines(lines, merged.eol, merged.finalNewline)
-    void run('Resolving', (id) => window.api.resolveConflict(id, path, content))
+    const draft = draftRef.current
+    if (!draft || useStore.getState().busy) return
+    const content = draftText(draft)
+    void useStore
+      .getState()
+      .run('Resolving', (id) => window.api.resolveConflict(id, path, content))
+      .then((ok) => {
+        if (ok) disposeDraft(draft.key)
+      })
+  }
+  const saveRef = useRef(save)
+  saveRef.current = save
+  const canSaveRef = useRef(false)
+
+  useEffect(() => {
+    if (!module || !oursRef.current || !theirsRef.current || !resultRef.current) return
+    const draft = getDraft(module, key, source, doc, module.languageOf(path))
+    draftRef.current = draft
+    const c = new MergeEditors(
+      module,
+      { ours: oursRef.current, theirs: theirsRef.current, result: resultRef.current },
+      draft,
+      labels,
+      {
+        onZones: setSlots,
+        onState: setState,
+        onAnnounce: setAnnounce,
+        onSave: () => {
+          if (canSaveRef.current) saveRef.current()
+          else setAnnounce('Resolve every conflict before saving')
+        }
+      }
+    )
+    ctl.current = c
+    void module.loadLanguage(draft.result.getLanguageId())
+    return () => {
+      c.dispose()
+      ctl.current = null
+      setSlots([])
+    }
+  }, [module, key, source, doc]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const regions = state?.regions ?? []
+  const total = doc.regions.length
+  const resolved = regions.filter((r) => r.resolved).length
+  const allResolved = resolved === total
+  canSaveRef.current = allResolved && !busy
+
+  const toggleSides = () => {
+    setShowSides((v) => {
+      localStorage.setItem(SHOW_SIDES_KEY, v ? 'off' : 'on')
+      return !v
+    })
   }
 
-  let conflictIndex = 0
   return (
     <div className="merge-editor">
       <header className="merge-header">
         <div>
           <strong>{path}</strong>{' '}
-          <span className="muted">
-            {conflicts.length === 0
+          <span className="muted" aria-live="polite">
+            {total === 0
               ? 'Git reported a conflict, but the versions merge cleanly.'
-              : `${resolvedCount} of ${conflicts.length} conflict${conflicts.length === 1 ? '' : 's'} resolved`}
+              : `${resolved} of ${total} conflict${total === 1 ? '' : 's'} resolved`}
           </span>
         </div>
         <div className="merge-header-actions">
-          {conflicts.length > 0 && (
+          {total > 0 && (
             <>
-              <button className="small" onClick={() => acceptAll('ours')}>
+              <button className="small" onClick={() => ctl.current?.step(-1)} title="Previous conflict (Shift+F7)">
+                ↑ Previous
+              </button>
+              <button className="small" onClick={() => ctl.current?.step(1)} title="Next conflict (F7)">
+                ↓ Next
+              </button>
+              <button className="small" disabled={allResolved} onClick={() => ctl.current?.chooseAll('ours')}>
                 Accept all current
               </button>
-              <button className="small" onClick={() => acceptAll('theirs')}>
+              <button className="small" disabled={allResolved} onClick={() => ctl.current?.chooseAll('theirs')}>
                 Accept all incoming
               </button>
             </>
           )}
-          <button className="small primary" disabled={!allResolved || !!busy} onClick={save}>
+          <button className="small" onClick={() => ctl.current?.reset()} title="Rebuild the result from both versions">
+            Start over
+          </button>
+          <button className="small" aria-pressed={showSides} onClick={toggleSides}>
+            {showSides ? 'Hide versions' : 'Show versions'}
+          </button>
+          <button
+            className="small primary"
+            disabled={!allResolved || busy || !module}
+            onClick={save}
+            title={allResolved ? 'Save the result and mark the file resolved (Ctrl+S)' : 'Resolve every conflict first'}
+          >
             Save & mark resolved
           </button>
         </div>
       </header>
       <p className="merge-note muted">
-        Built from the original versions of both sides. Edits made to this file in another editor are replaced when you
-        save.
+        Edit the result directly, or use the buttons above each conflict. Built from the original versions of both sides:
+        edits made to this file in another editor are replaced when you save.
       </p>
-      <div className="merge-body">
-        {merged.chunks.map((chunk, k) => {
-          if (chunk.kind === 'ok') return <Unchanged key={k} lines={chunk.lines} />
-          const i = conflictIndex++
-          return (
-            <ConflictCard
-              key={k}
-              number={i + 1}
-              total={conflicts.length}
-              conflict={chunk}
-              labels={labels}
-              resolution={resolutions[i]}
-              onChange={(r) => setChoice(i, r)}
-            />
-          )
-        })}
-      </div>
-    </div>
-  )
-}
-
-function Unchanged({ lines }: { lines: string[] }) {
-  const [open, setOpen] = useState(false)
-  if (lines.length <= 8 || open) return <pre className="merge-ok">{lines.join('\n')}</pre>
-  return (
-    <div className="merge-ok">
-      <pre>{lines.slice(0, 3).join('\n')}</pre>
-      <button className="merge-expand" onClick={() => setOpen(true)}>
-        ⋯ {lines.length - 6} unchanged lines ⋯
-      </button>
-      <pre>{lines.slice(-3).join('\n')}</pre>
-    </div>
-  )
-}
-
-const CHOICES: { choice: Choice; label: string }[] = [
-  { choice: 'ours', label: 'Accept current' },
-  { choice: 'theirs', label: 'Accept incoming' },
-  { choice: 'ours-theirs', label: 'Both (current first)' },
-  { choice: 'theirs-ours', label: 'Both (incoming first)' }
-]
-
-function ConflictCard(props: {
-  number: number
-  total: number
-  conflict: Conflict
-  labels: { ours: string; theirs: string }
-  resolution: Resolution | undefined
-  onChange(r: Resolution): void
-}) {
-  const { number, total, conflict, labels, resolution, onChange } = props
-  const result = resolvedLines(conflict, resolution)
-  const block = (lines: string[]) => (lines.length ? lines.join('\n') : '(no lines)')
-
-  return (
-    <section className={`conflict ${resolution ? 'resolved' : ''}`} aria-label={`Conflict ${number} of ${total}`}>
-      <header className="conflict-header">
-        <span>
-          Conflict {number} of {total}
-          {resolution ? ' · resolved' : ''}
-        </span>
-        <span className="conflict-actions">
-          {CHOICES.map(({ choice, label }) => (
-            <button
-              key={choice}
-              className={`small ${resolution?.choice === choice ? 'active' : ''}`}
-              aria-pressed={resolution?.choice === choice}
-              onClick={() => onChange({ choice })}
-            >
-              {label}
-            </button>
-          ))}
-          <button
-            className={`small ${resolution?.choice === 'custom' ? 'active' : ''}`}
-            aria-pressed={resolution?.choice === 'custom'}
-            onClick={() => onChange({ choice: 'custom', text: (result ?? conflict.ours).join('\n') })}
-          >
-            Edit
-          </button>
-        </span>
-      </header>
-      <div className="conflict-sides">
-        <div className="conflict-side ours">
-          <h4>{labels.ours}</h4>
-          <pre>{block(conflict.ours)}</pre>
+      {error ? (
+        <div className="diff empty">Couldn’t load the editor: {error}</div>
+      ) : (
+        <div className={`mg-body ${showSides ? '' : 'no-sides'}`}>
+          <div className="mg-sides">
+            <section className="mg-pane">
+              <h4 className="mg-title ours">{labels.ours}</h4>
+              <div className="mg-host" ref={oursRef} />
+            </section>
+            <section className="mg-pane">
+              <h4 className="mg-title theirs">{labels.theirs}</h4>
+              <div className="mg-host" ref={theirsRef} />
+            </section>
+          </div>
+          <section className="mg-pane mg-result">
+            <h4 className="mg-title">Result</h4>
+            <div className="mg-host" ref={resultRef} />
+          </section>
+          {!module && <div className="mg-loading muted">Loading editor…</div>}
         </div>
-        <div className="conflict-side theirs">
-          <h4>{labels.theirs}</h4>
-          <pre>{block(conflict.theirs)}</pre>
-        </div>
-      </div>
-      {conflict.base.length > 0 && (
-        <details className="conflict-base">
-          <summary>Common ancestor</summary>
-          <pre>{conflict.base.join('\n')}</pre>
-        </details>
       )}
-      <div className="conflict-result">
-        <h4>Result</h4>
-        {resolution?.choice === 'custom' ? (
-          <textarea
-            value={resolution.text ?? ''}
-            onChange={(e) => onChange({ choice: 'custom', text: e.target.value })}
-            rows={Math.min(20, Math.max(3, (resolution.text ?? '').split('\n').length + 1))}
-            spellCheck={false}
-            aria-label={`Result for conflict ${number}`}
-          />
-        ) : result ? (
-          <pre>{block(result)}</pre>
-        ) : (
-          <p className="muted">Choose a version above, or Edit to write the result yourself.</p>
-        )}
+      <div className="sr-only" aria-live="polite">
+        {announce}
       </div>
-    </section>
+      {slots.map((s) =>
+        createPortal(
+          <MergeZone slot={s} total={total} region={regions[s.index]} current={state?.current === s.index} ctl={ctl} />,
+          s.node,
+          s.key
+        )
+      )}
+    </div>
+  )
+}
+
+function MergeZone(props: {
+  slot: MergeZoneSlot
+  total: number
+  region: MergeState['regions'][number] | undefined
+  current: boolean
+  ctl: React.RefObject<MergeEditors | null>
+}) {
+  const { slot, total, region, current, ctl } = props
+  const i = slot.index
+  const name = `Conflict ${i + 1} of ${total}`
+  if (slot.pane !== 'result') {
+    const choice: Choice = slot.pane === 'ours' ? 'ours' : 'theirs'
+    const chosen = region?.choice === choice
+    return (
+      <div className={`mg-zone-row ${current ? 'current' : ''}`}>
+        <span className="mg-zone-name">Conflict {i + 1}</span>
+        <button
+          className={`small ${chosen ? 'active' : ''}`}
+          aria-pressed={chosen}
+          onClick={() => ctl.current?.choose(i, choice)}
+          title={`Use these lines in the result (conflict ${i + 1})`}
+        >
+          {chosen ? '✓ In result' : 'Accept'}
+        </button>
+      </div>
+    )
+  }
+  const statusText = !region
+    ? ''
+    : !region.resolved
+      ? 'unresolved'
+      : region.choice
+        ? `resolved: ${CHOICE_NAMES[region.choice]}${region.empty ? ' (no lines)' : ''}`
+        : region.empty
+          ? 'resolved: lines removed'
+          : 'resolved: edited'
+  return (
+    <div className={`mg-zone-row ${region?.resolved ? 'resolved' : 'open'} ${current ? 'current' : ''}`} role="group" aria-label={name}>
+      <span className="mg-zone-name">
+        {name} <span className="muted">· {statusText}</span>
+      </span>
+      <span className="mg-zone-actions">
+        {CHOICES.map(({ choice, label, title }) => (
+          <button
+            key={choice}
+            className={`small ${region?.choice === choice ? 'active' : ''}`}
+            aria-pressed={region?.choice === choice}
+            title={title}
+            onClick={() => ctl.current?.choose(i, choice)}
+          >
+            {label}
+          </button>
+        ))}
+      </span>
+    </div>
   )
 }
