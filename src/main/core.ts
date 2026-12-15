@@ -6,6 +6,7 @@ import { existsSync, promises as fs } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve, sep } from 'node:path'
 import type {
+  BranchRef,
   DiscardRequest,
   GitDesktopApi,
   OperationProgress,
@@ -251,6 +252,9 @@ export function createCore(host: Host) {
     pushTag: inRepo(tags.pushTag),
     mergeBranch: inRepo(cmd.mergeBranch),
     renameBranch: inRepo(branchOps.renameBranch),
+    // Read-only: outside the queue (asked while a drop menu opens).
+    branchRelation: async (repoId: string, a: BranchRef, b: BranchRef) => branchOps.branchRelation((await repos.getRepo(repoId)).path, a, b),
+    fastForwardBranch: inRepo(branchOps.fastForwardBranch),
     branchDeleteInfo: inRepo(branchOps.deleteInfo),
     deleteBranch: inRepo(branchOps.deleteBranch),
     deleteRemoteBranch: inRepo(branchOps.deleteRemoteBranch),

@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import type {
   AppSettings,
   Branch,
+  BranchRef,
   Commit,
   CommitSearchField,
   CommitSearchResult,
@@ -10,6 +11,7 @@ import type {
   DeletedBranch,
   DeletedTag,
   DeviceCodeInfo,
+  FastForwardResult,
   GitHubAccount,
   GitHubRepo,
   HeadState,
@@ -164,6 +166,8 @@ interface State {
   }
   /** Undo / redo for the open repository (newest last). */
   history: { undo: UndoEntry[]; redo: UndoEntry[] }
+  /** A branch dropped on another: where, and the menu of what to do. */
+  drop: { source: BranchRef; target: BranchRef; x: number; y: number } | null
   /** History search; text '' = not searching. */
   search: {
     text: string
@@ -235,6 +239,10 @@ interface State {
   runCompare(base: string, head: string, mode: CompareMode, quiet?: boolean): Promise<void>
   selectCompare(selected: CompareSelection | null): Promise<void>
   setCompareTab(tab: 'commits' | 'files'): void
+  openDrop(source: BranchRef, target: BranchRef, x: number, y: number): void
+  closeDrop(): void
+  /** Move local branch `target` (not checked out) ahead to `to`; expectedSha is where it was seen. */
+  fastForwardBranch(target: Branch, to: Branch, expectedSha: string): Promise<void>
   loadPulls(filter?: 'open' | 'closed'): Promise<void>
   selectPull(number: number | null): Promise<void>
   checkoutPull(pr: PullRequest): Promise<void>
@@ -547,7 +555,7 @@ The repository changed since, so nothing was changed. The undo history was clear
         set({ watch })
         if (!watch.watching) console.warn('Not watching the repository for changes:', watch.error)
       })
-      set({ repoId: id, watch: null, file: null, status: null, branches: [], commits: [], stashes: [], selection: null, diff: '', error: null, identity: null, search: { ...NO_SEARCH, field: get().search.field }, pulls: NO_PULLS, compare: { ...NO_COMPARE, mode: get().compare.mode }, history: histories.get(id) ?? { undo: [], redo: [] } })
+      set({ repoId: id, watch: null, file: null, status: null, branches: [], commits: [], stashes: [], selection: null, diff: '', error: null, identity: null, search: { ...NO_SEARCH, field: get().search.field }, pulls: NO_PULLS, drop: null, compare: { ...NO_COMPARE, mode: get().compare.mode }, history: histories.get(id) ?? { undo: [], redo: [] } })
       await Promise.all([get().refresh(), get().loadIdentity()])
     },
 
@@ -829,6 +837,45 @@ The repository changed since, so nothing was changed. The undo history was clear
     interactiveFrom: null,
     pulls: NO_PULLS,
     compare: NO_COMPARE,
+    drop: null,
+
+    openDrop(source, target, x, y) {
+      if (get().busy) return
+      set({ drop: { source, target, x, y } })
+    },
+    closeDrop: () => set({ drop: null }),
+
+    async fastForwardBranch(target, to, expectedSha) {
+      const out: { r?: FastForwardResult } = {}
+      const label = `fast-forward of ${target.name} to ${to.name}`
+      const ok = await get().run(
+        `Fast-forwarding ${target.name}`,
+        async (id) => {
+          out.r = await api.fastForwardBranch(id, target.name, { name: to.name, remote: to.remote }, expectedSha)
+        },
+        {
+          label,
+          make: () => {
+            const r = out.r
+            return r && r.previous !== r.current
+              ? {
+                  undo: [{ kind: 'setBranch', name: target.name, from: r.current, to: r.previous }],
+                  redo: [{ kind: 'setBranch', name: target.name, from: r.previous, to: r.current }]
+                }
+              : null
+          }
+        }
+      )
+      const r = out.r
+      if (!ok || !r) return
+      set({
+        notice:
+          r.previous === r.current
+            ? `${target.name} already has everything on ${to.name}.`
+            : `Fast-forwarded ${target.name} to ${to.name} (${r.current.slice(0, 7)}).`,
+        noticeAction: undoButton(label)
+      })
+    },
 
     openCompare(base, head, mode) {
       set({ view: 'compare', selection: null, diff: '' })

@@ -2,7 +2,7 @@
 // still as the action left it. If something moved meanwhile (a commit in a terminal, another
 // program), the step reports "stale" and changes nothing, so an old undo never throws work away.
 import type { HeadState, UndoOutcome, UndoStep } from '../../shared/api'
-import { deleteBranch, renameBranch, restoreBranch } from './branchOps'
+import { deleteBranch, renameBranch, restoreBranch, setBranch } from './branchOps'
 import { status } from './commands'
 import { git } from './exec'
 import { reset } from './reset'
@@ -91,6 +91,14 @@ async function applyStep(repo: string, step: UndoStep): Promise<void> {
       if (at !== step.sha) throw new Stale(`${step.name} has moved since (it is at ${at.slice(0, 7)} now)`)
       if ((await headState(repo)).branch === step.name) throw new Stale(`${step.name} is checked out`)
       await deleteBranch(repo, step.name, { force: true, deleteUpstream: false, expectedSha: step.sha })
+      return
+    }
+    case 'setBranch': {
+      assertName(step.name)
+      assertOid(step.from)
+      assertOid(step.to)
+      const r = await setBranch(repo, step.name, step.from, step.to)
+      if (r !== 'done') throw new Stale(r)
       return
     }
     case 'renameBranch': {

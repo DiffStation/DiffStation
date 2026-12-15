@@ -211,6 +211,25 @@ export interface BranchDeleteInfo {
   remoteName: string | null
 }
 
+/** A branch as the UI names it: `feature` (local) or `origin/feature` (remote: true). */
+export interface BranchRef {
+  name: string
+  remote: boolean
+}
+
+export interface BranchRelation {
+  aSha: string
+  bSha: string
+  /** Commits only on a / only on b. */
+  onlyA: number
+  onlyB: number
+}
+
+export interface FastForwardResult {
+  previous: string
+  current: string
+}
+
 export interface DeletedBranch {
   name: string
   sha: string
@@ -416,6 +435,8 @@ export type UndoStep =
   | { kind: 'switch'; expect: HeadState; to: { branch: string | null; oid: string } }
   | { kind: 'restoreBranch'; name: string; sha: string; upstream: string | null }
   | { kind: 'deleteBranch'; name: string; sha: string }
+  /** Move a local branch that is not checked out (undo / redo of a fast-forward). */
+  | { kind: 'setBranch'; name: string; from: string; to: string }
   | { kind: 'renameBranch'; from: string; to: string; unsetUpstream: boolean; setUpstream: string | null }
   | { kind: 'restoreTag'; name: string; oid: string }
   | { kind: 'deleteTag'; name: string; oid: string }
@@ -706,6 +727,10 @@ export interface GitDesktopApi {
   rebaseSkip(repoId: string): Promise<void>
   /** Undo a local delete. */
   restoreBranch(repoId: string, name: string, sha: string, upstream: string | null): Promise<void>
+  /** Commits only on a and only on b. */
+  branchRelation(repoId: string, a: BranchRef, b: BranchRef): Promise<BranchRelation>
+  /** Fast-forward a local branch that is not checked out to another branch. */
+  fastForwardBranch(repoId: string, name: string, to: BranchRef, expectedSha: string): Promise<FastForwardResult>
   /** Apply a commit from another branch onto the current branch as a new commit. */
   cherryPick(repoId: string, sha: string): Promise<PickResult>
   /** Create a new commit on the current branch that undoes one of its commits. */
@@ -810,6 +835,8 @@ export const API_METHODS = [
   'deleteBranch',
   'deleteRemoteBranch',
   'restoreBranch',
+  'branchRelation',
+  'fastForwardBranch',
   'rebasePreview',
   'rebaseOnto',
   'interactiveRebasePreview',

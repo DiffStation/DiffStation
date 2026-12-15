@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import type { Branch } from '../../../shared/api'
 import { switchUndo, useStore } from '../store'
+import { dragBranch, dropOnBranch } from './BranchDrop'
 import { ContextMenu } from './ContextMenu'
 
 interface MenuState {
@@ -47,6 +48,8 @@ export function Sidebar() {
     <li key={b.name} className="branch-row">
       <button
         className={`branch ${b.current ? 'current' : ''}`}
+        {...dragBranch(b)}
+        {...dropOnBranch(b)}
         onDoubleClick={() => checkout(b)}
         onKeyDown={(e) => {
           if (busy) return
@@ -64,8 +67,8 @@ export function Sidebar() {
         }}
         title={
           b.current
-            ? 'Current branch. Right-click for more (F2 renames).'
-            : `Double-click to check out ${b.name}. Right-click for more (F2 renames, Delete deletes).`
+            ? 'Current branch. Drag onto another branch to merge or rebase. Right-click for more (F2 renames).'
+            : `Double-click to check out ${b.name}. Drag onto another branch to merge or rebase. Right-click for more (F2 renames, Delete deletes).`
         }
       >
         <span className="branch-dot" aria-hidden />

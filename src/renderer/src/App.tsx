@@ -3,6 +3,7 @@ import { CreateRefDialog } from './components/CreateRefDialog'
 import { DeleteBranchDialog, RebaseDialog, RenameBranchDialog } from './components/BranchDialogs'
 import { ForcePushDialog } from './components/ForcePushDialog'
 import { ChangesView } from './components/ChangesView'
+import { BranchDropMenu } from './components/BranchDrop'
 import { CommandPalette } from './components/CommandPalette'
 import { CompareView } from './components/CompareView'
 import { ShortcutsDialog } from './components/ShortcutsDialog'
@@ -175,6 +176,7 @@ export function App() {
       {dialog === 'interactiveRebase' && <InteractiveRebaseDialog />}
       {dialog === 'createPull' && <CreatePullRequestDialog />}
       {dialog === 'palette' && <CommandPalette />}
+      <BranchDropMenu />
       {dialog === 'shortcuts' && <ShortcutsDialog />}
       {dialog === 'branch' && (
         <TextDialog

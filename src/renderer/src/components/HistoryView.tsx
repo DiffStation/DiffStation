@@ -3,6 +3,7 @@ import type { Branch, Commit, CommitSearchField } from '../../../shared/api'
 import { relativeTime } from '../format'
 import { computeGraph, laneColor, type GraphRow } from '../graph'
 import { useStore } from '../store'
+import { dragBranch, dropOnBranch } from './BranchDrop'
 import { ContextMenu, type MenuItem } from './ContextMenu'
 import { DiffView } from './DiffView'
 
@@ -47,12 +48,24 @@ function GraphCell({ row, width }: { row: GraphRow; width: number }) {
   )
 }
 
-function RefBadge({ name }: { name: string }) {
+/** A ref label on a commit; a branch label can be dragged onto another branch, and dropped on. */
+function RefBadge({ name, branch }: { name: string; branch?: Branch }) {
   const head = name.startsWith('HEAD -> ')
   const tag = name.startsWith('tag: ')
   const label = head ? name.slice(8) : tag ? name.slice(5) : name
-  const cls = head ? 'head' : tag ? 'tag' : name.includes('/') ? 'remote' : 'local'
-  return <span className={`ref ${cls}`}>{tag ? `🏷 ${label}` : label}</span>
+  const cls = head ? 'head' : tag ? 'tag' : (branch ? branch.remote : name.includes('/')) ? 'remote' : 'local'
+  if (!branch) return <span className={`ref ${cls}`}>{tag ? `🏷 ${label}` : label}</span>
+  return (
+    <span className={`ref ${cls}`} {...dragBranch(branch)} {...dropOnBranch(branch)} title={`${label}: drag onto another branch to merge or rebase`}>
+      {label}
+    </span>
+  )
+}
+
+/** The branch a drop on a commit row means: the checked-out one, else a local one, else a remote one. */
+function rowTarget(c: Commit, branches: Branch[]): Branch | undefined {
+  const { local, remote } = branchesOn(c, branches)
+  return local.find((b) => b.current) ?? local[0] ?? remote[0]
 }
 
 /** The text with each case-insensitive occurrence of `q` in <mark>. */
@@ -332,12 +345,19 @@ export function HistoryView() {
 
   if (commits.length === 0 && !searching) return <div className="diff empty">No commits yet</div>
 
+  // A commit with a branch on it is a drop target for that branch.
+  const rowDrop = (c: Commit) => {
+    const t = rowTarget(c, branches)
+    return t ? dropOnBranch(t) : {}
+  }
+
   const row = (c: Commit, graph: ReactNode, q: string) => (
     <li key={c.sha}>
       <button
         data-sha={c.sha}
         className={`commit ${selectedSha === c.sha ? 'selected' : ''}`}
         style={{ height: ROW_H }}
+        {...rowDrop(c)}
         onClick={() => select({ kind: 'commit', sha: c.sha })}
         onDoubleClick={() => searching && showInGraph(c)}
         onContextMenu={(e) => {
@@ -353,9 +373,10 @@ export function HistoryView() {
       >
         {graph}
         <span className="commit-subject">
-          {c.refs.filter((r) => r !== 'HEAD').map((r) => (
-            <RefBadge key={r} name={r} />
-          ))}
+          {c.refs.filter((r) => r !== 'HEAD').map((r) => {
+            const name = r.startsWith('HEAD -> ') ? r.slice(8) : r
+            return <RefBadge key={r} name={r} branch={r.startsWith('tag: ') || name.endsWith('/HEAD') ? undefined : branches.find((b) => b.name === name)} />
+          })}
           {search.field === 'message' || search.field === 'all' ? highlight(c.subject, q) : c.subject}
         </span>
         <span className="commit-author" title={c.email}>

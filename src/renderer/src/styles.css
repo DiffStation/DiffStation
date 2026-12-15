@@ -2861,3 +2861,18 @@ kbd {
 .shortcut-row dd {
   margin: 0;
 }
+
+/* ---- Drag a branch onto another ---- */
+.ref[draggable='true'] {
+  cursor: grab;
+}
+.drop-over,
+.branch.drop-over,
+.commit.drop-over {
+  outline: 2px dashed var(--accent);
+  outline-offset: -2px;
+  background: var(--selected);
+}
+.ref.drop-over {
+  outline-offset: 1px;
+}

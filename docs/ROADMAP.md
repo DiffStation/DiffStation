@@ -37,7 +37,7 @@ Goal: everyday simplicity together with the power features of advanced Git clien
 ## Phase 3: Graph and merge (power features)
 - [ ] Virtualized graph for 100k+ commits (TanStack Virtual, layout in a worker)
 - [x] Graph context menu: check out (branch or detached), branch here, tag here (push / delete with Undo), merge, rebase onto, cherry-pick, revert, reset
-- [ ] **Drag and drop a branch onto another** to merge or rebase
+- [x] **Drag and drop a branch onto another** (sidebar rows, History labels and commit rows): merge, rebase, fast-forward without checking out (undoable), switch-then-merge / rebase, compare
 - [x] Search commits on all branches (message, author, commit ID, file path; Ctrl+F; "Show in graph")
 - [x] **3-way merge editor**: per-conflict accept current / incoming / both / edit; side pick for binary + modify/delete; abort / continue merge, rebase, cherry-pick, revert
 - [ ] Merge editor on Monaco (syntax highlighting, in-place editing of the whole result)
