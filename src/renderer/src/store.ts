@@ -11,6 +11,7 @@ import type {
   GitHubAccount,
   GitHubRepo,
   IdentityInfo,
+  InteractiveRebasePlan,
   MergeResult,
   OperationProgress,
   PickResult,
@@ -30,7 +31,7 @@ import { applyTheme } from './theme'
 
 export type View = 'changes' | 'history' | 'stashes' | 'files'
 export type FileMode = 'history' | 'blame'
-export type Dialog = null | 'clone' | 'branch' | 'identity' | 'stash' | 'reset' | 'renameBranch' | 'deleteBranch' | 'rebase' | 'forcePush' | 'settings' | 'createRef'
+export type Dialog = null | 'clone' | 'branch' | 'identity' | 'stash' | 'reset' | 'renameBranch' | 'deleteBranch' | 'rebase' | 'forcePush' | 'settings' | 'createRef' | 'interactiveRebase'
 
 /** Git's errors when it doesn't know who you are (no user.name / user.email). */
 const MISSING_IDENTITY = /Please tell me who you are|unable to auto-detect email|empty ident name|Author identity unknown/i
@@ -62,6 +63,8 @@ interface State {
   resetTarget: Commit | null
   /** What the create-branch / create-tag dialog creates, and on which commit. */
   refTarget: { kind: 'branch' | 'tag'; commit: Commit } | null
+  /** The oldest commit the interactive rebase dialog edits (it and everything after it). */
+  interactiveFrom: Commit | null
   /** History search; text '' = not searching. */
   search: {
     text: string
@@ -120,6 +123,9 @@ interface State {
   /** Run the current search now (setSearch waits until typing pauses). */
   runSearch(): Promise<void>
   openCreateRef(kind: 'branch' | 'tag', commit: Commit): void
+  openInteractiveRebase(from: Commit): void
+  /** Run an interactive rebase (the dialog confirms first). Returns success (the dialog stays open on failure). */
+  interactiveRebase(plan: InteractiveRebasePlan, summary: string, rewritesPushed: boolean): Promise<boolean>
   /** Returns success (the dialog stays open on failure). */
   createBranchAt(name: string, commit: Commit, checkout: boolean): Promise<boolean>
   createTag(name: string, commit: Commit, message: string | null): Promise<boolean>
@@ -596,7 +602,58 @@ export const useStore = create<State>((set, get) => {
     },
 
     refTarget: null,
+    interactiveFrom: null,
     search: NO_SEARCH,
+
+    openInteractiveRebase(from) {
+      set({ interactiveFrom: from, dialog: 'interactiveRebase' })
+    },
+
+    async interactiveRebase(plan, summary, rewritesPushed) {
+      const branch = get().status?.branch.head ?? 'HEAD'
+      const upstream = get().status?.branch.upstream
+      const out: { result?: RebaseResult } = {}
+      const ok = await get().run(`Rewriting ${branch}`, async (id) => {
+        out.result = await api.interactiveRebase(id, plan)
+      })
+      const r = out.result
+      if (!ok || !r) return false
+      if (r.outcome === 'conflicts') {
+        set({
+          view: 'changes',
+          selection: null,
+          diff: '',
+          notice: `Editing ${branch}'s history stopped with conflicts. Resolve each conflicted file, then Continue (or Skip this commit, or Abort to put everything back).`
+        })
+        return true
+      }
+      if (r.outcome === 'up-to-date') {
+        set({ notice: 'Nothing to change: the list was the same as before.' })
+        return true
+      }
+      const head = get().status?.branch.oid
+      const pushedNote = rewritesPushed && upstream ? ` ${upstream} still has the old commits: update it with Force push (▾ next to Push).` : ''
+      const stashNote = r.autostashConflict
+        ? ' Your uncommitted changes could not be re-applied cleanly: they are safe under Stashes.'
+        : ''
+      set({
+        notice: `Rewrote ${branch}: ${summary}.${pushedNote}${stashNote}`,
+        noticeAction: head
+          ? {
+              label: 'Undo',
+              run: () => {
+                // --keep: moves back, but refuses rather than discarding changes made since.
+                void get()
+                  .run('Undoing', (id) => api.resetTo(id, r.previous, 'keep', head))
+                  .then((done) => {
+                    if (done) set({ notice: `Undone: ${branch} is back at ${r.previous.slice(0, 7)}.`, noticeAction: null })
+                  })
+              }
+            }
+          : null
+      })
+      return true
+    },
 
     setSearch(text, field) {
       if (searchTimer) clearTimeout(searchTimer)

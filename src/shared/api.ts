@@ -247,6 +247,53 @@ export interface RebaseResult {
   autostashConflict: boolean
 }
 
+/** What to do with one commit in an interactive rebase. */
+export type RebaseAction = 'pick' | 'reword' | 'squash' | 'fixup' | 'drop'
+
+export interface RebaseTodoCommit {
+  sha: string
+  subject: string
+  /** The full commit message. */
+  message: string
+  author: string
+  /** Author time, ms since epoch. */
+  timestamp: number
+  /** Already on the upstream branch: changing it means a force push. */
+  pushed: boolean
+}
+
+export interface InteractiveRebasePreview {
+  branch: string | null
+  /** HEAD now; pass it back as expectedHead. */
+  head: string
+  /** The commit the edited commits are replayed onto; null = from the first commit (root). */
+  base: string | null
+  /** The commits to edit, oldest first (the order they are replayed in). */
+  commits: RebaseTodoCommit[]
+  upstream: string | null
+  /** Uncommitted changes to tracked files (the rebase must stash them). */
+  changedFiles: number
+  blocked: string | null
+}
+
+export interface RebaseStep {
+  sha: string
+  action: RebaseAction
+  /**
+   * For pick / reword: the message of the commit this step makes, after any squash / fixup
+   * steps that follow it are combined into it. Required for reword and when a squash follows.
+   */
+  message?: string | null
+}
+
+export interface InteractiveRebasePlan {
+  base: string | null
+  expectedHead: string
+  /** Every commit of the preview exactly once, in the new order (oldest first). */
+  steps: RebaseStep[]
+  autostash: boolean
+}
+
 export interface ForcePushPreview {
   branch: string
   remote: string
@@ -491,6 +538,10 @@ export interface GitDesktopApi {
   /** Rebase the current branch onto a local or remote branch. Conflicts are a result, not an error. */
   rebaseOnto(repoId: string, onto: string, autostash: boolean, expectedHead: string): Promise<RebaseResult>
   /** During a rebase: drop the commit it stopped at and go on. */
+  /** The current branch's commits from `from` (included) to HEAD, for an interactive rebase. */
+  interactiveRebasePreview(repoId: string, from: string): Promise<InteractiveRebasePreview>
+  /** Reorder, reword, squash, fixup or drop commits. Conflicts are a result, not an error. */
+  interactiveRebase(repoId: string, plan: InteractiveRebasePlan): Promise<RebaseResult>
   rebaseSkip(repoId: string): Promise<void>
   /** Undo a local delete. */
   restoreBranch(repoId: string, name: string, sha: string, upstream: string | null): Promise<void>
@@ -585,6 +636,8 @@ export const API_METHODS = [
   'restoreBranch',
   'rebasePreview',
   'rebaseOnto',
+  'interactiveRebasePreview',
+  'interactiveRebase',
   'rebaseSkip',
   'cherryPick',
   'revertCommit',

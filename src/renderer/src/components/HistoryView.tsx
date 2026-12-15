@@ -105,6 +105,7 @@ export function HistoryView() {
     setSearch,
     runSearch,
     openCreateRef,
+    openInteractiveRebase,
     checkoutCommit,
     checkoutBranch,
     mergeBranch,
@@ -268,7 +269,17 @@ export function HistoryView() {
     items.push(
       { label: `Cherry-pick onto ${branch}`, separator: true, hint: canCherryPick(c) ? undefined : cherryPickHint(c), disabled: !canCherryPick(c), onSelect: () => cherryPick(c) },
       { label: 'Revert this commit', hint: canRevert(c) ? undefined : revertHint(c), disabled: !canRevert(c), onSelect: () => revert(c) },
-      { label: `Reset ${branch} to here…`, hint: blocked ?? undefined, disabled: !!busy || !!blocked || !head, onSelect: () => openReset(c) }
+      { label: `Reset ${branch} to here…`, hint: blocked ?? undefined, disabled: !!busy || !!blocked || !head, onSelect: () => openReset(c) },
+      {
+        label: 'Edit history from here…',
+        hint: !current
+          ? 'Check out a branch first'
+          : !onBranch.has(c.sha)
+            ? `Not on ${branch}`
+            : (cannot ?? `Reorder, reword, squash or drop this and newer commits on ${current}`),
+        disabled: !current || !onBranch.has(c.sha) || !!cannot,
+        onSelect: () => openInteractiveRebase(c)
+      }
     )
 
     // Tags on this commit

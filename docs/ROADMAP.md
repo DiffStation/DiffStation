@@ -41,7 +41,7 @@ Goal: everyday simplicity together with the power features of advanced Git clien
 - [x] Search commits on all branches (message, author, commit ID, file path; Ctrl+F; "Show in graph")
 - [x] **3-way merge editor**: per-conflict accept current / incoming / both / edit; side pick for binary + modify/delete; abort / continue merge, rebase, cherry-pick, revert
 - [ ] Merge editor on Monaco (syntax highlighting, in-place editing of the whole result)
-- [ ] **Interactive rebase** editor (reorder, squash, fixup, reword, drop)
+- [x] **Interactive rebase** editor (reorder by drag or Alt+↑/↓, reword, squash with a combined message, fixup, drop; P/R/S/F/D keys; pushed-commit warning; Undo)
 - [ ] Compare any two commits or branches
 
 ## Phase 4: GitHub and other hosts

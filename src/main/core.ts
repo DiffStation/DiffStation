@@ -22,6 +22,7 @@ import * as identity from './git/identity'
 import * as branchOps from './git/branchOps'
 import * as files from './git/files'
 import * as pick from './git/pick'
+import * as interactive from './git/interactiveRebase'
 import * as rebaseCmd from './git/rebase'
 import * as resetCmd from './git/reset'
 import * as searchCmd from './git/search'
@@ -234,6 +235,8 @@ export function createCore(host: Host) {
     restoreBranch: inRepo(branchOps.restoreBranch),
     rebasePreview: inRepo(rebaseCmd.preview),
     rebaseOnto: inRepo(rebaseCmd.rebase),
+    interactiveRebasePreview: inRepo(interactive.preview),
+    interactiveRebase: inRepo(interactive.interactiveRebase),
     rebaseSkip: inRepo(rebaseCmd.skip),
     cherryPick: inRepo(pick.cherryPick),
     revertCommit: inRepo(pick.revert),

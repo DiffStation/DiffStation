@@ -8,6 +8,7 @@ import { CloneProgressDialog } from './components/CloneProgressDialog'
 import { FileView } from './components/FileView'
 import { HistoryView } from './components/HistoryView'
 import { IdentityDialog } from './components/IdentityDialog'
+import { InteractiveRebaseDialog } from './components/InteractiveRebaseDialog'
 import { ResetDialog } from './components/ResetDialog'
 import { Sidebar } from './components/Sidebar'
 import { SettingsDialog } from './components/SettingsDialog'
@@ -105,6 +106,7 @@ export function App() {
       {dialog === 'forcePush' && <ForcePushDialog />}
       {dialog === 'settings' && <SettingsDialog />}
       {dialog === 'createRef' && <CreateRefDialog />}
+      {dialog === 'interactiveRebase' && <InteractiveRebaseDialog />}
       {dialog === 'branch' && (
         <TextDialog
           title="Create a branch"
