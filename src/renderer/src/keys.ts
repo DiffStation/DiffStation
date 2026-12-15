@@ -1,0 +1,67 @@
+// Keyboard shortcuts: how they are written on screen (Ctrl+ on Windows and Linux, ⌘ on macOS).
+
+export const isMac = typeof navigator !== 'undefined' && /Mac/.test(navigator.platform)
+
+/** "Mod+Shift+P" → "Ctrl+Shift+P" (or "⌘⇧P" on macOS). */
+export function shortcut(keys: string): string {
+  if (!isMac) return keys.replace(/Mod\+/g, 'Ctrl+')
+  return keys.replace(/Mod\+/g, '⌘').replace(/Shift\+/g, '⇧').replace(/Alt\+/g, '⌥')
+}
+
+/** Typing in a field: single-key and Ctrl+Z-style shortcuts belong to the field there. */
+export function isTyping(target: EventTarget | null): boolean {
+  const t = target as HTMLElement | null
+  return !!t?.closest?.('input, textarea, select, [contenteditable]:not([contenteditable=false])')
+}
+
+/** The views in toolbar order; Mod+1 … Mod+6 open them. */
+export const VIEW_KEYS = ['changes', 'history', 'files', 'stashes', 'compare', 'pulls'] as const
+
+export interface ShortcutInfo {
+  keys: string
+  what: string
+}
+
+/** Every app-wide shortcut, for the shortcuts list. */
+export const SHORTCUTS: { group: string; items: ShortcutInfo[] }[] = [
+  {
+    group: 'General',
+    items: [
+      { keys: 'Mod+Shift+P', what: 'Command palette (also Mod+K or F1)' },
+      { keys: 'Mod+/', what: 'Keyboard shortcuts' },
+      { keys: 'Mod+,', what: 'Settings' },
+      { keys: 'F5', what: 'Refresh' }
+    ]
+  },
+  {
+    group: 'Views',
+    items: [
+      { keys: 'Mod+1', what: 'Changes' },
+      { keys: 'Mod+2', what: 'History' },
+      { keys: 'Mod+3', what: 'Files' },
+      { keys: 'Mod+4', what: 'Stashes' },
+      { keys: 'Mod+5', what: 'Compare' },
+      { keys: 'Mod+6', what: 'Pull requests' }
+    ]
+  },
+  {
+    group: 'Repository',
+    items: [
+      { keys: 'Mod+Z', what: 'Undo the last action' },
+      { keys: 'Mod+Shift+Z', what: 'Redo (also Mod+Y)' },
+      { keys: 'Mod+Shift+N', what: 'New branch' },
+      { keys: 'Mod+Enter', what: 'Commit (in the description field)' },
+      { keys: 'Mod+F', what: 'Search history' }
+    ]
+  },
+  {
+    group: 'Lists and diffs',
+    items: [
+      { keys: 'F2', what: 'Rename the focused branch' },
+      { keys: 'Delete', what: 'Delete the focused branch' },
+      { keys: '↑ ↓ Space', what: 'Move through changed lines and select them' },
+      { keys: 'Alt+↑ / Alt+↓', what: 'Move a commit (history editor)' },
+      { keys: 'P R S F D', what: 'Pick, reword, squash, fixup, drop (history editor)' }
+    ]
+  }
+]

@@ -3,7 +3,11 @@ import { CreateRefDialog } from './components/CreateRefDialog'
 import { DeleteBranchDialog, RebaseDialog, RenameBranchDialog } from './components/BranchDialogs'
 import { ForcePushDialog } from './components/ForcePushDialog'
 import { ChangesView } from './components/ChangesView'
+import { CommandPalette } from './components/CommandPalette'
 import { CompareView } from './components/CompareView'
+import { ShortcutsDialog } from './components/ShortcutsDialog'
+import { focusSoon, openView } from './commands'
+import { isTyping, VIEW_KEYS } from './keys'
 import { CreatePullRequestDialog } from './components/CreatePullRequestDialog'
 import { PullRequestsView } from './components/PullRequestsView'
 import { CloneDialog } from './components/CloneDialog'
@@ -40,23 +44,64 @@ export function App() {
     // Pick up changes made outside the app (editor, terminal) when the window regains focus.
     const onFocus = () => void refresh()
     window.addEventListener('focus', onFocus)
+    // App-wide shortcuts (the list is in keys.ts). Ctrl means Cmd on macOS too.
     const onKey = (e: KeyboardEvent) => {
       const s = useStore.getState()
-      if (!(e.ctrlKey || e.metaKey) || e.altKey || s.dialog) return
-      // Ctrl+, (Cmd+, on macOS) opens Settings, as in most desktop apps.
-      if (e.key === ',' && !e.shiftKey) {
-        e.preventDefault()
+      const mod = e.ctrlKey || e.metaKey
+      const key = e.key.toLowerCase()
+      const done = () => e.preventDefault()
+
+      // Command palette: Ctrl+Shift+P, Ctrl+K or F1 (also from text fields); the same keys close it.
+      const palette = (mod && !e.altKey && ((key === 'p' && e.shiftKey) || (key === 'k' && !e.shiftKey))) || (e.key === 'F1' && !mod && !e.altKey)
+      if (palette && (!s.dialog || s.dialog === 'palette')) {
+        done()
+        setDialog(s.dialog ? null : 'palette')
+        return
+      }
+      if (s.dialog || e.altKey) return
+      if (e.key === 'F5' && !mod && !e.shiftKey) {
+        done()
+        if (s.repoId) void s.refresh()
+        return
+      }
+      if (!mod) return
+      if (key === ',' && !e.shiftKey) {
+        done()
         setDialog('settings')
+        return
+      }
+      if (key === '/' && !e.shiftKey) {
+        done()
+        setDialog('shortcuts')
+        return
+      }
+      if (!s.repoId) return
+      // Ctrl+1 … Ctrl+6: the views, in toolbar order.
+      const n = Number(e.key)
+      if (!e.shiftKey && n >= 1 && n <= VIEW_KEYS.length) {
+        done()
+        openView(VIEW_KEYS[n - 1])
+        return
+      }
+      if (key === 'n' && e.shiftKey) {
+        done()
+        if (!s.busy) setDialog('branch')
+        return
+      }
+      // Ctrl+F in another view: go to History and search (History handles it itself when open).
+      if (key === 'f' && !e.shiftKey && s.view !== 'history') {
+        done()
+        s.setView('history')
+        focusSoon('.history-search input', true)
         return
       }
       // Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y: undo and redo Git actions, except while typing
       // (text fields keep their own undo) or with a menu open.
       const t = e.target as HTMLElement | null
-      if (t?.closest('input, textarea, select, [contenteditable], [role=menu]')) return
-      const key = e.key.toLowerCase()
+      if (isTyping(t) || t?.closest?.('[role=menu]')) return
       const redo = (key === 'z' && e.shiftKey) || (key === 'y' && !e.shiftKey)
       if (key === 'z' || redo) {
-        e.preventDefault()
+        done()
         if (s.busy) return
         void (redo ? s.redo() : s.undo())
       }
@@ -129,6 +174,8 @@ export function App() {
       {dialog === 'createRef' && <CreateRefDialog />}
       {dialog === 'interactiveRebase' && <InteractiveRebaseDialog />}
       {dialog === 'createPull' && <CreatePullRequestDialog />}
+      {dialog === 'palette' && <CommandPalette />}
+      {dialog === 'shortcuts' && <ShortcutsDialog />}
       {dialog === 'branch' && (
         <TextDialog
           title="Create a branch"

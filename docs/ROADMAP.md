@@ -51,7 +51,7 @@ Goal: everyday simplicity together with the power features of advanced Git clien
 - [ ] Provider interface → GitLab, Bitbucket, Gitea
 
 ## Phase 5: Polish & distribution
-- [ ] Command palette (Ctrl+Shift+P) and keyboard shortcuts
+- [x] Command palette (Ctrl+Shift+P, Ctrl+K or F1: fuzzy search over views, Git actions, branches, repositories, theme; recently used first) and keyboard shortcuts (Ctrl+1…6 views, Ctrl+Shift+N new branch, F5 refresh, Ctrl+/ shortcut list)
 - [x] Light theme (and following the system setting)
 - [ ] High-contrast theme, i18n
 - [ ] Auto-update (electron-updater + GitHub Releases)

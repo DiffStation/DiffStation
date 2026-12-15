@@ -40,7 +40,7 @@ import { applyTheme } from './theme'
 
 export type View = 'changes' | 'history' | 'stashes' | 'files' | 'pulls' | 'compare'
 export type FileMode = 'history' | 'blame'
-export type Dialog = null | 'clone' | 'branch' | 'identity' | 'stash' | 'reset' | 'renameBranch' | 'deleteBranch' | 'rebase' | 'forcePush' | 'settings' | 'createRef' | 'interactiveRebase' | 'createPull'
+export type Dialog = null | 'clone' | 'branch' | 'identity' | 'stash' | 'reset' | 'renameBranch' | 'deleteBranch' | 'rebase' | 'forcePush' | 'settings' | 'createRef' | 'interactiveRebase' | 'createPull' | 'palette' | 'shortcuts'
 
 /** Git's errors when it doesn't know who you are (no user.name / user.email). */
 const MISSING_IDENTITY = /Please tell me who you are|unable to auto-detect email|empty ident name|Author identity unknown/i

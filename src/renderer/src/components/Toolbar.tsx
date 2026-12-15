@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { shortcut } from '../keys'
 import { moveUndo, useStore } from '../store'
 import { AccountButton } from './AccountButton'
 import { ContextMenu } from './ContextMenu'
@@ -16,7 +17,6 @@ export function Toolbar() {
   const { selectRepo, addRepo, setDialog, run, setView, openCompare, removeCurrentRepo, undo, redo } = useStore.getState()
   const nextUndo = history.undo.at(-1)
   const nextRedo = history.redo.at(-1)
-  const mod = navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl+'
   const api = window.api
   const [repoMenu, setRepoMenu] = useState<{ x: number; y: number; from: HTMLElement } | null>(null)
   const [pushMenu, setPushMenu] = useState<{ x: number; y: number; from: HTMLElement } | null>(null)
@@ -76,7 +76,7 @@ export function Toolbar() {
               disabled={!!busy || !nextUndo}
               onClick={() => void undo()}
               aria-label={nextUndo ? `Undo ${nextUndo.label}` : 'Undo'}
-              title={nextUndo ? `Undo ${nextUndo.label} (${mod}Z)` : 'Nothing to undo'}
+              title={nextUndo ? `Undo ${nextUndo.label} (${shortcut('Mod+Z')})` : 'Nothing to undo'}
             >
               ↶
             </button>
@@ -85,7 +85,7 @@ export function Toolbar() {
               disabled={!!busy || !nextRedo}
               onClick={() => void redo()}
               aria-label={nextRedo ? `Redo ${nextRedo.label}` : 'Redo'}
-              title={nextRedo ? `Redo ${nextRedo.label} (${mod}Shift+Z)` : 'Nothing to redo'}
+              title={nextRedo ? `Redo ${nextRedo.label} (${shortcut('Mod+Shift+Z')})` : 'Nothing to redo'}
             >
               ↷
             </button>
@@ -123,7 +123,7 @@ export function Toolbar() {
             >
               ▾
             </button>
-            <button disabled={!!busy} onClick={() => setDialog('branch')}>
+            <button disabled={!!busy} onClick={() => setDialog('branch')} title={`New branch (${shortcut('Mod+Shift+N')})`}>
               Branch
             </button>
             <button
@@ -136,22 +136,22 @@ export function Toolbar() {
           </div>
 
           <nav className="toolbar-group tabs" aria-label="View">
-            <button className={view === 'changes' ? 'active' : ''} onClick={() => setView('changes')}>
+            <button className={view === 'changes' ? 'active' : ''} title={shortcut('Mod+1')} onClick={() => setView('changes')}>
               Changes{status?.files.length ? <span className="count">{status.files.length}</span> : null}
             </button>
-            <button className={view === 'history' ? 'active' : ''} onClick={() => setView('history')}>
+            <button className={view === 'history' ? 'active' : ''} title={shortcut('Mod+2')} onClick={() => setView('history')}>
               History
             </button>
-            <button className={view === 'files' ? 'active' : ''} onClick={() => setView('files')}>
+            <button className={view === 'files' ? 'active' : ''} title={shortcut('Mod+3')} onClick={() => setView('files')}>
               Files
             </button>
-            <button className={view === 'stashes' ? 'active' : ''} onClick={() => setView('stashes')}>
+            <button className={view === 'stashes' ? 'active' : ''} title={shortcut('Mod+4')} onClick={() => setView('stashes')}>
               Stashes{stashCount ? <span className="count">{stashCount}</span> : null}
             </button>
-            <button className={view === 'compare' ? 'active' : ''} onClick={() => openCompare()}>
+            <button className={view === 'compare' ? 'active' : ''} title={shortcut('Mod+5')} onClick={() => openCompare()}>
               Compare
             </button>
-            <button className={view === 'pulls' ? 'active' : ''} onClick={() => setView('pulls')}>
+            <button className={view === 'pulls' ? 'active' : ''} title={shortcut('Mod+6')} onClick={() => setView('pulls')}>
               Pull requests{openPulls ? <span className="count">{openPulls}</span> : null}
             </button>
           </nav>
@@ -181,10 +181,18 @@ export function Toolbar() {
         )}
         <AccountButton />
         <button
+          className="ghost palette-button"
+          onClick={() => setDialog('palette')}
+          aria-label="Command palette"
+          title={`Command palette (${shortcut('Mod+Shift+P')})`}
+        >
+          Commands
+        </button>
+        <button
           className="ghost settings-button"
           onClick={() => setDialog('settings')}
           aria-label="Settings"
-          title="Settings (Ctrl+,)"
+          title={`Settings (${shortcut('Mod+,')})`}
         >
           ⚙
         </button>
