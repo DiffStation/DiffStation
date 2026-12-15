@@ -1,8 +1,28 @@
 import { useState } from 'react'
+import type { RemoteInfo } from '../../../shared/api'
 import { shortcut } from '../keys'
+import { forkBlocker, publishBlocker } from '../remoteActions'
 import { moveUndo, useStore } from '../store'
 import { AccountButton } from './AccountButton'
 import { ContextMenu } from './ContextMenu'
+
+type Remotes = RemoteInfo[] | null
+
+function publishItem(remotes: Remotes, busy: boolean, open: () => void) {
+  const blocker = publishBlocker(remotes)
+  return { label: 'Publish to GitHub…', hint: blocker ?? 'Create a GitHub repository for this one', disabled: !!blocker || busy, onSelect: open }
+}
+
+function forkItem(remotes: Remotes, busy: boolean, open: () => void) {
+  const blocker = forkBlocker(remotes)
+  const origin = remotes?.find((r) => r.name === 'origin')?.github
+  return {
+    label: 'Fork on GitHub…',
+    hint: blocker ?? `Your own copy of ${origin!.owner}/${origin!.name} to push to`,
+    disabled: !!blocker || busy,
+    onSelect: open
+  }
+}
 
 export function Toolbar() {
   const repos = useStore((s) => s.repos)
@@ -14,6 +34,7 @@ export function Toolbar() {
   const stashCount = useStore((s) => s.stashes.length)
   const openPulls = useStore((s) => (s.pulls.filter === 'open' ? (s.pulls.list?.pulls.length ?? 0) : 0))
   const history = useStore((s) => s.history)
+  const remotes = useStore((s) => s.remotes)
   const { selectRepo, addRepo, setDialog, run, setView, openCompare, removeCurrentRepo, undo, redo } = useStore.getState()
   const nextUndo = history.undo.at(-1)
   const nextRedo = history.redo.at(-1)
@@ -106,9 +127,15 @@ export function Toolbar() {
             <button disabled={!!busy} onClick={() => void run('Pulling', (id) => api.pull(id), moveUndo(`pull into ${branch?.head ?? 'HEAD'}`, 'keep'))}>
               Pull{branch?.behind ? <span className="count">↓{branch.behind}</span> : null}
             </button>
-            <button disabled={!!busy} onClick={() => void run('Pushing', (id) => api.push(id))}>
-              Push{branch?.ahead ? <span className="count">↑{branch.ahead}</span> : null}
-            </button>
+            {remotes && remotes.length === 0 ? (
+              <button disabled={!!busy} onClick={() => setDialog('publish')} title="Create a GitHub repository for this one and push to it">
+                Publish
+              </button>
+            ) : (
+              <button disabled={!!busy} onClick={() => void run('Pushing', (id) => api.push(id))}>
+                Push{branch?.ahead ? <span className="count">↑{branch.ahead}</span> : null}
+              </button>
+            )}
             <button
               className="push-more"
               disabled={!!busy}
@@ -233,6 +260,8 @@ export function Toolbar() {
           }}
           items={[
             { label: 'Open folder', hint: repoPath, onSelect: () => void api.openInFileManager(repoId) },
+            publishItem(remotes, !!busy, () => setDialog('publish')),
+            forkItem(remotes, !!busy, () => setDialog('fork')),
             {
               label: 'Remove from list…',
               hint: 'Files on disk are not touched',

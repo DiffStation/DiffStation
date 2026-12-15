@@ -18,6 +18,7 @@ Built with Electron, React, TypeScript and [dugite](https://github.com/desktop/d
 - Local and remote branches: double-click to check out, create a branch
 - Fetch, pull and push (sets the upstream on the first push)
 - **Sign in to GitHub** (Device Flow). Private repos then work over HTTPS with no extra setup. See [docs/GITHUB_OAUTH.md](docs/GITHUB_OAUTH.md) for the one-time OAuth App registration.
+- **Publish** a local repository to GitHub, or **fork** the one you cloned to push your work to your own copy
 
 See [docs/ROADMAP.md](docs/ROADMAP.md) for what comes next.
 
@@ -51,6 +52,7 @@ src/
     git/commands.ts    status, diff, stage, commit, log, branches, fetch/pull/push…
     git/parse.ts       Parsers for porcelain v2 / log / for-each-ref output
     github/auth.ts     GitHub Device Flow sign-in, token storage, Git auth
+    github/publish.ts  Remotes, publishing a repository, forks
     repos.ts           Saved repository list
     ipc.ts             IPC handlers (dialogs, validation, queueing)
   preload/index.ts     Exposes window.api (contextIsolation + sandbox)

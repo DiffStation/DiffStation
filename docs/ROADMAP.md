@@ -47,7 +47,7 @@ Goal: everyday simplicity together with the power features of advanced Git clien
 ## Phase 4: GitHub and other hosts
 - [x] Pull requests: list (open / closed), details with CI checks, check out (own branches and forks), create (push first if needed, draft)
 - [ ] Issues list, link commits to issues
-- [ ] Fork & "publish repository" to GitHub
+- [x] Publish a local repository to GitHub (you or an organization, private by default; Push becomes Publish without a remote) and fork on GitHub (origin → your fork, the original → upstream, pushes go to the fork)
 - [ ] Provider interface → GitLab, Bitbucket, Gitea
 
 ## Phase 5: Polish & distribution

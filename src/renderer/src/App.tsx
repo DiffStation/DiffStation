@@ -21,6 +21,7 @@ import { ResetDialog } from './components/ResetDialog'
 import { Sidebar } from './components/Sidebar'
 import { SettingsDialog } from './components/SettingsDialog'
 import { SignInDialog } from './components/SignInDialog'
+import { ForkDialog, PublishDialog } from './components/GitHubDialogs'
 import { StashDialog } from './components/StashDialog'
 import { StashView } from './components/StashView'
 import { TextDialog } from './components/TextDialog'
@@ -171,6 +172,8 @@ export function App() {
       {dialog === 'deleteBranch' && <DeleteBranchDialog />}
       {dialog === 'rebase' && <RebaseDialog />}
       {dialog === 'forcePush' && <ForcePushDialog />}
+      {dialog === 'publish' && <PublishDialog />}
+      {dialog === 'fork' && <ForkDialog />}
       {dialog === 'settings' && <SettingsDialog />}
       {dialog === 'createRef' && <CreateRefDialog />}
       {dialog === 'interactiveRebase' && <InteractiveRebaseDialog />}

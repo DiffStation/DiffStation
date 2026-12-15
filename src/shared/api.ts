@@ -564,6 +564,64 @@ export interface NewPullRequest {
   draft: boolean
 }
 
+/** A remote of a local repository. */
+export interface RemoteInfo {
+  name: string
+  /** Fetch URL as configured. */
+  url: string
+  /** The GitHub repository it points to, if it is on github.com. */
+  github: { owner: string; name: string } | null
+}
+
+/** An account a repository can be created under: the signed-in user or one of their organizations. */
+export interface GitHubOwner {
+  login: string
+  kind: 'user' | 'org'
+  avatarUrl: string
+}
+
+export interface PublishRequest {
+  /** The signed-in user's login or an organization's. */
+  owner: string
+  name: string
+  description: string
+  private: boolean
+}
+
+export interface PublishResult {
+  /** owner/name on GitHub. */
+  fullName: string
+  url: string
+  /** The remote added for it. */
+  remote: string
+  /** The branch pushed, or null when there was nothing to push (no commits, detached HEAD). */
+  pushed: string | null
+  /** Why the push failed: the repository and remote exist, so Push can try again. */
+  pushError: string | null
+}
+
+/** What forking the repository's GitHub origin would do. */
+export interface ForkInfo {
+  /** The repository `origin` points to. */
+  repo: GitHubRepoRef
+  /** The signed-in account can push to it already (no fork needed); null if GitHub didn't say. */
+  canPush: boolean | null
+  /** The signed-in user's login. */
+  viewer: string
+  /** The local repository already has a remote named `upstream` (forking would need that name). */
+  upstreamExists: boolean
+}
+
+export interface ForkResult {
+  /** owner/name of the fork. */
+  fullName: string
+  url: string
+  /** The original repository, now the `upstream` remote. */
+  parent: string
+  /** The fork was fetched (GitHub can take a moment to create it: otherwise Fetch later). */
+  fetched: boolean
+}
+
 export interface DeviceCodeInfo {
   /** Code the user types at verificationUri, e.g. `ABCD-1234`. */
   userCode: string
@@ -788,6 +846,16 @@ export interface GitDesktopApi {
   githubSignOut(): Promise<void>
   /** Repositories the signed-in user can access (owned, collaborator, organization). */
   githubRepos(): Promise<GitHubRepo[]>
+  /** The signed-in user and the organizations they belong to. */
+  githubOwners(): Promise<GitHubOwner[]>
+
+  // Remotes, publishing and forks
+  remotes(repoId: string): Promise<RemoteInfo[]>
+  /** Create a GitHub repository, add it as a remote and push the current branch to it. */
+  publishRepository(repoId: string, request: PublishRequest): Promise<PublishResult>
+  forkInfo(repoId: string): Promise<ForkInfo>
+  /** Fork origin on GitHub (into `organization`, or the user's account): origin becomes the fork, the original `upstream`. */
+  forkRepository(repoId: string, organization: string | null): Promise<ForkResult>
 
   // Pull requests (GitHub)
   pullRequests(repoId: string, state: 'open' | 'closed'): Promise<PullRequestList>
@@ -880,6 +948,11 @@ export const API_METHODS = [
   'githubSignInCancel',
   'githubSignOut',
   'githubRepos',
+  'githubOwners',
+  'remotes',
+  'publishRepository',
+  'forkInfo',
+  'forkRepository',
   'pullRequests',
   'pullRequest',
   'checkoutPullRequest',

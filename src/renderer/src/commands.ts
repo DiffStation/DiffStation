@@ -1,6 +1,7 @@
 // Everything the command palette offers, built from the app's current state.
 import type { Branch } from '../../shared/api'
 import { getDiffPrefs, setDiffPrefs } from './diffPrefs'
+import { forkBlocker, publishBlocker } from './remoteActions'
 import { moveUndo, useStore, type View } from './store'
 
 export interface Command {
@@ -160,6 +161,22 @@ export function buildCommands(s: State): Command[] {
       title: current ? `Rename ${current}…` : 'Rename branch…',
       disabled: !currentBranch ? 'Check out a branch first' : busy,
       run: () => currentBranch && s.openBranchDialog('renameBranch', currentBranch)
+    })
+    add({
+      id: 'publish',
+      group: 'GitHub',
+      title: 'Publish to GitHub…',
+      keywords: 'create repository upload new remote',
+      disabled: publishBlocker(s.remotes) ?? busy,
+      run: () => s.setDialog('publish')
+    })
+    add({
+      id: 'fork',
+      group: 'GitHub',
+      title: 'Fork on GitHub…',
+      keywords: 'copy contribute upstream',
+      disabled: forkBlocker(s.remotes) ?? busy,
+      run: () => s.setDialog('fork')
     })
     if (s.account) {
       add({

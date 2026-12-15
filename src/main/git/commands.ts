@@ -247,27 +247,41 @@ export async function pull(repo: string, onProgress?: OnProgress): Promise<void>
 export async function push(repo: string, onProgress?: OnProgress): Promise<void> {
   const { branch } = await status(repo)
   if (!branch.head) throw new Error('Cannot push: HEAD is detached. Check out a branch first.')
-  if (branch.upstream) {
-    try {
+  try {
+    if (branch.upstream) {
       await gitWithProgress(['push', '--progress'], repo, PUSH_PHASES, onProgress)
-    } catch (e) {
-      if (/non-fast-forward|fetch first|Updates were rejected/i.test(fullStderr(e))) {
-        throw new Error(
-          `${e instanceof Error ? e.message : String(e)}\n\n` +
-            'The remote branch has commits this branch does not. Pull to bring them in first. ' +
-            'If you rewrote this branch on purpose (rebase, reset, amend), use “Force push…” from the ▾ next to Push.'
-        )
-      }
-      throw e
+      return
     }
-    return
+    const remotes = (await git(['remote'], repo)).split('\n').filter(Boolean)
+    if (remotes.length === 0) {
+      throw new Error('This repository has no remote yet. Publish it to GitHub, or add one with: git remote add origin <url>')
+    }
+    // Where Git would push (remote.pushDefault, as set up for a fork), else origin.
+    const pushDefault = (await git(['config', '--get', 'remote.pushDefault'], repo, { okExitCodes: [0, 1] })).trim()
+    const remote = remotes.includes(pushDefault) ? pushDefault : remotes.includes('origin') ? 'origin' : remotes[0]
+    await pushBranch(repo, remote, branch.head, onProgress)
+  } catch (e) {
+    const stderr = fullStderr(e)
+    if (/non-fast-forward|fetch first|Updates were rejected/i.test(stderr)) {
+      throw new Error(
+        `${e instanceof Error ? e.message : String(e)}\n\n` +
+          'The remote branch has commits this branch does not. Pull to bring them in first. ' +
+          'If you rewrote this branch on purpose (rebase, reset, amend), use “Force push…” from the ▾ next to Push.'
+      )
+    }
+    if (/github\.com/i.test(stderr) && /Permission to .* denied|returned error: 403|403 Forbidden/i.test(stderr)) {
+      throw new Error(
+        `${e instanceof Error ? e.message : String(e)}\n\n` +
+          'Your GitHub account can’t push to this repository. To propose changes, fork it (⋯ menu → Fork on GitHub…), then push to your fork.'
+      )
+    }
+    throw e
   }
-  const remotes = (await git(['remote'], repo)).split('\n').filter(Boolean)
-  if (remotes.length === 0) {
-    throw new Error('This repository has no remote. Add one with: git remote add origin <url>')
-  }
-  const remote = remotes.includes('origin') ? 'origin' : remotes[0]
-  await gitWithProgress(['push', '--progress', '--set-upstream', remote, branch.head], repo, PUSH_PHASES, onProgress)
+}
+
+/** Push a branch to a remote and make it the branch's upstream. */
+export async function pushBranch(repo: string, remote: string, branch: string, onProgress?: OnProgress): Promise<void> {
+  await gitWithProgress(['push', '--progress', '--set-upstream', remote, `refs/heads/${branch}:refs/heads/${branch}`], repo, PUSH_PHASES, onProgress)
 }
 
 /** Where the current branch pushes: its upstream's remote and branch, and what we last saw there. */

@@ -28,7 +28,8 @@ const ROOT = resolve(__dirname, '../..')
 const ALLOWED_HOSTS = new Set([`127.0.0.1:${PORT}`, `localhost:${PORT}`])
 const ALLOWED_ORIGINS = new Set([...ALLOWED_HOSTS].map((h) => `http://${h}`))
 
-setDataDir(join(homedir(), '.config', 'gitdesk-web-preview'))
+// GITDESK_PREVIEW_DATA_DIR: another folder, e.g. for a second preview server running tests.
+setDataDir(process.env.GITDESK_PREVIEW_DATA_DIR?.trim() || join(homedir(), '.config', 'gitdesk-web-preview'))
 
 const eventClients = new Set<ServerResponse>()
 

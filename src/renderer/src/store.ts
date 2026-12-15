@@ -28,6 +28,7 @@ import type {
   RebaseResult,
   ResetMode,
   ProgressPhase,
+  RemoteInfo,
   RepoInfo,
   RepoStatus,
   StashApplyResult,
@@ -43,7 +44,7 @@ import { applyTheme } from './theme'
 
 export type View = 'changes' | 'history' | 'stashes' | 'files' | 'pulls' | 'compare'
 export type FileMode = 'history' | 'blame'
-export type Dialog = null | 'clone' | 'branch' | 'identity' | 'stash' | 'reset' | 'renameBranch' | 'deleteBranch' | 'rebase' | 'forcePush' | 'settings' | 'createRef' | 'interactiveRebase' | 'createPull' | 'palette' | 'shortcuts'
+export type Dialog = null | 'clone' | 'branch' | 'identity' | 'stash' | 'reset' | 'renameBranch' | 'deleteBranch' | 'rebase' | 'forcePush' | 'settings' | 'createRef' | 'interactiveRebase' | 'createPull' | 'palette' | 'shortcuts' | 'publish' | 'fork'
 
 /** Git's errors when it doesn't know who you are (no user.name / user.email). */
 const MISSING_IDENTITY = /Please tell me who you are|unable to auto-detect email|empty ident name|Author identity unknown/i
@@ -127,6 +128,8 @@ interface State {
   logMore: boolean
   logLoadingMore: boolean
   stashes: StashEntry[]
+  /** The current repository's remotes (null until loaded). */
+  remotes: RemoteInfo[] | null
   view: View
   selection: Selection | null
   diff: string
@@ -458,6 +461,7 @@ The repository changed since, so nothing was changed. The undo history was clear
     logMore: false,
     logLoadingMore: false,
     stashes: [],
+    remotes: null,
     view: 'changes',
     selection: null,
     diff: '',
@@ -584,7 +588,7 @@ The repository changed since, so nothing was changed. The undo history was clear
         if (!watch.watching) console.warn('Not watching the repository for changes:', watch.error)
       })
       logKey = null
-      set({ repoId: id, watch: null, file: null, status: null, branches: [], commits: [], logLimit: LOG_PAGE, logMore: false, logLoadingMore: false, stashes: [], selection: null, diff: '', error: null, identity: null, search: { ...NO_SEARCH, field: get().search.field }, pulls: NO_PULLS, drop: null, compare: { ...NO_COMPARE, mode: get().compare.mode }, history: histories.get(id) ?? { undo: [], redo: [] } })
+      set({ repoId: id, watch: null, file: null, status: null, branches: [], commits: [], logLimit: LOG_PAGE, logMore: false, logLoadingMore: false, stashes: [], remotes: null, selection: null, diff: '', error: null, identity: null, search: { ...NO_SEARCH, field: get().search.field }, pulls: NO_PULLS, drop: null, compare: { ...NO_COMPARE, mode: get().compare.mode }, history: histories.get(id) ?? { undo: [], redo: [] } })
       await Promise.all([get().refresh(), get().loadIdentity()])
     },
 
@@ -592,14 +596,15 @@ The repository changed since, so nothing was changed. The undo history was clear
       const { repoId } = get()
       if (!repoId) return
       try {
-        const [status, branches, log, stashes] = await Promise.all([
+        const [status, branches, log, stashes, remotes] = await Promise.all([
           api.status(repoId),
           api.branches(repoId),
           loadLog(repoId),
-          api.stashes(repoId)
+          api.stashes(repoId),
+          api.remotes(repoId)
         ])
         if (get().repoId !== repoId) return
-        set({ status, branches, stashes, ...(log ?? {}), selection: keepSelection(get().selection, status, stashes) })
+        set({ status, branches, stashes, remotes, ...(log ?? {}), selection: keepSelection(get().selection, status, stashes) })
         // Search results show branch and tag names too: keep them current.
         if (get().search.text.trim()) void get().runSearch()
         // Branches may have moved: compare again what the Compare view shows.

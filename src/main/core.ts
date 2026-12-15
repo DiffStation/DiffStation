@@ -27,6 +27,7 @@ import * as branchOps from './git/branchOps'
 import * as files from './git/files'
 import type { GitHubClient } from './github/client'
 import * as pulls from './github/pulls'
+import * as publishCmd from './github/publish'
 import * as pick from './git/pick'
 import * as interactive from './git/interactiveRebase'
 import * as rebaseCmd from './git/rebase'
@@ -171,9 +172,9 @@ export function createCore(host: Host) {
     return repos.addRepo(target)
   }
 
-  function github(): GitHubClient {
+  function github(purpose = 'work with pull requests'): GitHubClient {
     const client = host.githubClient()
-    if (!client) throw new Error('Sign in to GitHub to work with pull requests.')
+    if (!client) throw new Error(`Sign in to GitHub to ${purpose}.`)
     return client
   }
 
@@ -304,6 +305,23 @@ export function createCore(host: Host) {
     },
     async createPullRequest(repoId, pr) {
       return pulls.create((await repos.getRepo(repoId)).path, github(), pr)
+    },
+    // Publishing and forks: the GitHub calls and the remote changes run in the repository's queue.
+    githubOwners: () => publishCmd.owners(github('publish repositories')),
+    remotes: inRepo(publishCmd.remotes),
+    async publishRepository(repoId, request) {
+      const repo = await repos.getRepo(repoId)
+      const client = github('publish repositories')
+      const report = progressReporter('push', repoId)
+      return enqueue(repo.path, () => publishCmd.publish(repo.path, client, request, report))
+    },
+    async forkInfo(repoId) {
+      return publishCmd.forkInfo((await repos.getRepo(repoId)).path, github('fork repositories'))
+    },
+    async forkRepository(repoId, organization) {
+      const repo = await repos.getRepo(repoId)
+      const client = github('fork repositories')
+      return enqueue(repo.path, () => publishCmd.fork(repo.path, client, organization))
     },
     forcePushPreview: inRepo(cmd.forcePushPreview),
     async forcePush(repoId, expectedLocalSha, expectedRemoteSha) {

@@ -1006,6 +1006,24 @@ button.danger:hover:not(:disabled) {
   gap: 8px;
 }
 
+/* Publish / fork dialogs */
+.field-error {
+  margin: -4px 0 8px;
+  color: var(--del);
+  font-size: 12px;
+  white-space: pre-wrap;
+}
+.publish-summary {
+  margin: 10px 0 4px;
+  font-size: 12px;
+}
+.fork-changes {
+  margin: 8px 0;
+  padding-left: 20px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
 /* Notice banner (informational, not an error) */
 .notice-banner {
   display: flex;
