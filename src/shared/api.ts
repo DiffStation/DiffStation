@@ -375,6 +375,11 @@ export interface RefNames {
   tags: string[]
 }
 
+/** History loads this many commits first, and twice as many each time the end is reached. */
+export const LOG_PAGE = 2000
+/** The most History loads. */
+export const LOG_MAX = 300_000
+
 export interface Branch {
   /** Short name, e.g. `main` or `origin/main`. */
   name: string
@@ -679,7 +684,10 @@ export interface GitDesktopApi {
   commit(repoId: string, message: string, amend: boolean): Promise<void>
 
   // History & branches
+  /** The newest `limit` commits on all branches (at most LOG_MAX), newest first. */
   log(repoId: string, limit: number): Promise<Commit[]>
+  /** Changes whenever a branch, tag or HEAD moves: the history to show is the same while it doesn't. */
+  logSignature(repoId: string): Promise<string>
   showCommit(repoId: string, sha: string): Promise<string>
   branches(repoId: string): Promise<Branch[]>
   /** Branch, remote branch and tag names. */
@@ -816,6 +824,7 @@ export const API_METHODS = [
   'continueOperation',
   'commit',
   'log',
+  'logSignature',
   'showCommit',
   'branches',
   'refNames',

@@ -35,7 +35,7 @@ Goal: everyday simplicity together with the power features of advanced Git clien
 - [x] Undo / redo (Ctrl+Z, Ctrl+Shift+Z / Ctrl+Y, toolbar ↶ ↷): commits, amends, merges, pulls, cherry-picks, reverts, resets, rebases, history edits, branch switches, branch create / rename / delete, tags; refused (nothing changed) if the repository moved since
 
 ## Phase 3: Graph and merge (power features)
-- [ ] Virtualized graph for 100k+ commits (TanStack Virtual, layout in a worker)
+- [x] Virtualized graph for 100k+ commits: only visible rows rendered, layout checkpoints every 256 rows, history loaded in growing pages as you scroll (up to 300,000), unchanged history not reloaded on refresh, ↑ ↓ / Page / Home / End keys
 - [x] Graph context menu: check out (branch or detached), branch here, tag here (push / delete with Undo), merge, rebase onto, cherry-pick, revert, reset
 - [x] **Drag and drop a branch onto another** (sidebar rows, History labels and commit rows): merge, rebase, fast-forward without checking out (undoable), switch-then-merge / rebase, compare
 - [x] Search commits on all branches (message, author, commit ID, file path; Ctrl+F; "Show in graph")

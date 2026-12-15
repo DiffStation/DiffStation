@@ -227,6 +227,8 @@ export function createCore(host: Host) {
     continueOperation: inRepo(conflicts.continueOperation),
     commit: inRepo(cmd.commit),
     log: inRepo(cmd.log),
+    // Read-only and cheap: outside the queue, so refreshes can skip an unchanged history quickly.
+    logSignature: async (repoId: string) => cmd.logSignature((await repos.getRepo(repoId)).path),
     showCommit: inRepo(cmd.showCommit),
     branches: inRepo(cmd.branches),
     // Read-only: outside the repository's queue, so comparing never waits behind a fetch.

@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { Branch, Commit, CommitSearchField } from '../../../shared/api'
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
+import { LOG_MAX, type Branch, type Commit, type CommitSearchField } from '../../../shared/api'
 import { relativeTime } from '../format'
-import { computeGraph, laneColor, type GraphRow } from '../graph'
+import { GraphLayout, laneColor, type GraphRow } from '../graph'
 import { useStore } from '../store'
 import { dragBranch, dropOnBranch } from './BranchDrop'
 import { ContextMenu, type MenuItem } from './ContextMenu'
@@ -9,6 +9,12 @@ import { DiffView } from './DiffView'
 
 const ROW_H = 30
 const LANE_W = 16
+/** Lanes drawn at most; wider graphs are cut off on the right (the commits are all still listed). */
+const MAX_LANES = 40
+/** Rows rendered above and below the visible ones. */
+const OVERSCAN = 20
+/** Load more history when the last loaded commit is this many rows away. */
+const LOAD_AHEAD = 150
 
 function GraphCell({ row, width }: { row: GraphRow; width: number }) {
   const x = (i: number) => LANE_W / 2 + i * LANE_W
@@ -31,7 +37,7 @@ function GraphCell({ row, width }: { row: GraphRow; width: number }) {
   })
 
   return (
-    <svg className="graph" width={width * LANE_W} height={ROW_H} aria-hidden>
+    <svg className="graph" width={Math.min(width, MAX_LANES) * LANE_W} height={ROW_H} aria-hidden>
       {paths.map((p, i) => (
         <path key={i} d={p.d} stroke={p.color} strokeWidth={2} fill="none" />
       ))}
@@ -109,6 +115,9 @@ export function HistoryView() {
   const status = useStore((s) => s.status)
   const busy = useStore((s) => s.busy)
   const search = useStore((s) => s.search)
+  const logMore = useStore((s) => s.logMore)
+  const logLoadingMore = useStore((s) => s.logLoadingMore)
+  const { loadMoreCommits, revealCommit } = useStore.getState()
   const {
     select,
     pickCommit,
@@ -127,12 +136,16 @@ export function HistoryView() {
     pushTag,
     openCompare
   } = useStore.getState()
-  const layout = useMemo(() => computeGraph(commits), [commits])
+  const layout = useMemo(() => new GraphLayout(commits), [commits])
   const [menu, setMenu] = useState<{ commit: Commit; x: number; y: number; from: HTMLElement } | null>(null)
   const searchRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLUListElement>(null)
   // A commit to scroll to once the graph is shown again ("Show in graph").
   const [reveal, setReveal] = useState<string | null>(null)
+  // The part of the list on screen: only those rows (and a few around them) are rendered.
+  const [viewport, setViewport] = useState({ top: 0, height: 800 })
+  // A row to focus once it is rendered (keyboard navigation).
+  const [focusSha, setFocusSha] = useState<string | null>(null)
 
   const searching = search.text.trim() !== ''
   const results = search.result?.commits ?? []
@@ -151,10 +164,50 @@ export function HistoryView() {
   }, [])
 
   useEffect(() => {
+    const el = listRef.current
+    if (!el) return
+    const update = () => setViewport({ top: el.scrollTop, height: el.clientHeight })
+    update()
+    const observer = new ResizeObserver(update)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [searching, commits.length === 0])
+
+  const total = searching ? 0 : layout.count
+  const first = Math.max(0, Math.floor(viewport.top / ROW_H) - OVERSCAN)
+  const last = Math.min(total, Math.ceil((viewport.top + viewport.height) / ROW_H) + OVERSCAN)
+  const visible = useMemo(() => layout.rows(first, last), [layout, first, last])
+
+  // Near the end of what is loaded: load more.
+  useEffect(() => {
+    if (!searching && logMore && !logLoadingMore && last >= total - LOAD_AHEAD) void loadMoreCommits()
+  }, [searching, logMore, logLoadingMore, last, total, loadMoreCommits])
+
+  const scrollToRow = (i: number, center: boolean) => {
+    const el = listRef.current
+    if (!el) return
+    const top = i * ROW_H
+    if (center) el.scrollTop = Math.max(0, top - el.clientHeight / 2 + ROW_H / 2)
+    else if (top < el.scrollTop) el.scrollTop = top
+    else if (top + ROW_H > el.scrollTop + el.clientHeight) el.scrollTop = top + ROW_H - el.clientHeight
+    setViewport({ top: el.scrollTop, height: el.clientHeight })
+  }
+
+  useEffect(() => {
     if (!reveal || searching) return
-    listRef.current?.querySelector(`[data-sha="${reveal}"]`)?.scrollIntoView({ block: 'center' })
+    const i = layout.indexOf(reveal)
+    if (i >= 0) scrollToRow(i, true)
     setReveal(null)
-  }, [reveal, searching])
+  }, [reveal, searching, layout])
+
+  useEffect(() => {
+    if (!focusSha) return
+    const b = listRef.current?.querySelector<HTMLElement>(`[data-sha="${focusSha}"]`)
+    if (b) {
+      b.focus({ preventScroll: true })
+      setFocusSha(null)
+    }
+  })
 
   const head = status?.branch.oid ?? null
   const current = status?.branch.head ?? null
@@ -203,11 +256,29 @@ export function HistoryView() {
       () => setNotice(`Commit ID: ${c.sha}`)
     )
   }
-  const showInGraph = (c: Commit) => {
+  const showInGraph = async (c: Commit) => {
     setSearch('', search.field)
     select({ kind: 'commit', sha: c.sha })
-    if (commits.some((x) => x.sha === c.sha)) setReveal(c.sha)
-    else setNotice(`${c.sha.slice(0, 7)} is older than the ${commits.length} newest commits shown in the graph.`)
+    // Older than what is loaded: load more history until it is there.
+    if (await revealCommit(c.sha)) setReveal(c.sha)
+    else setNotice(`${c.sha.slice(0, 7)} is older than the ${useStore.getState().commits.length.toLocaleString()} newest commits History can show.`)
+  }
+
+  /** ↑ ↓ Page Up / Down, Home / End: move the selection through the list. */
+  const onListKey = (e: ReactKeyboardEvent<HTMLUListElement>) => {
+    const step = { ArrowDown: 1, ArrowUp: -1, PageDown: 'page', PageUp: '-page', Home: 'home', End: 'end' }[e.key]
+    if (!step || e.altKey || e.ctrlKey || e.metaKey || !(e.target as HTMLElement).closest('.commit')) return
+    e.preventDefault()
+    const list = searching ? results : commits
+    if (!list.length) return
+    const page = Math.max(1, Math.floor((listRef.current?.clientHeight ?? ROW_H * 10) / ROW_H) - 1)
+    const at = selectedSha ? (searching ? results.findIndex((c) => c.sha === selectedSha) : layout.indexOf(selectedSha)) : -1
+    const next =
+      step === 'home' ? 0 : step === 'end' ? list.length - 1 : step === 'page' ? at + page : step === '-page' ? at - page : at + (step as number)
+    const i = Math.max(0, Math.min(list.length - 1, next))
+    select({ kind: 'commit', sha: list[i].sha })
+    if (!searching) scrollToRow(i, false)
+    setFocusSha(list[i].sha)
   }
 
   const menuItems = (c: Commit): MenuItem[] => {
@@ -351,8 +422,8 @@ export function HistoryView() {
     return t ? dropOnBranch(t) : {}
   }
 
-  const row = (c: Commit, graph: ReactNode, q: string) => (
-    <li key={c.sha}>
+  const row = (c: Commit, graph: ReactNode, q: string, i?: number) => (
+    <li key={c.sha} aria-posinset={i === undefined ? undefined : i + 1} aria-setsize={i === undefined ? undefined : logMore ? -1 : total}>
       <button
         data-sha={c.sha}
         className={`commit ${selectedSha === c.sha ? 'selected' : ''}`}
@@ -451,10 +522,25 @@ export function HistoryView() {
             {search.loading && search.result ? ' · updating…' : ''}
           </div>
         )}
-        <ul className="commit-list" ref={listRef} aria-label={searching ? 'Search results' : 'Commits'}>
+        <ul
+          className="commit-list"
+          ref={listRef}
+          aria-label={searching ? 'Search results' : 'Commits'}
+          onScroll={(e) => setViewport({ top: e.currentTarget.scrollTop, height: e.currentTarget.clientHeight })}
+          onKeyDown={onListKey}
+        >
+          {/* Rows above and below the rendered ones are empty space of the same height. (Not
+              padding: a flex item's padding doesn't shrink, so the list would stop scrolling.) */}
+          {!searching && first > 0 && <li className="commit-list-spacer" aria-hidden style={{ height: first * ROW_H }} />}
           {searching
             ? results.map((c) => row(c, <span className="search-dot" aria-hidden />, search.text))
-            : commits.map((c, i) => row(c, <GraphCell row={layout.rows[i]} width={layout.width} />, ''))}
+            : visible.map((r, k) => row(commits[first + k], <GraphCell row={r} width={layout.width} />, '', first + k))}
+          {!searching && last < total && <li className="commit-list-spacer" aria-hidden style={{ height: (total - last) * ROW_H }} />}
+          {!searching && last === total && (logMore || logLoadingMore || total >= LOG_MAX) && (
+            <li className="commit-list-end muted" style={{ height: ROW_H }}>
+              {logMore || logLoadingMore ? 'Loading more commits…' : `Showing the newest ${total.toLocaleString()} commits.`}
+            </li>
+          )}
         </ul>
       </div>
       <div className="commit-detail">

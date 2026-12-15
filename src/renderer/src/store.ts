@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { LOG_MAX, LOG_PAGE } from '../../shared/api'
 import type {
   AppSettings,
   Branch,
@@ -121,6 +122,10 @@ interface State {
   status: RepoStatus | null
   branches: Branch[]
   commits: Commit[]
+  /** How many commits History asked for; more exist when `logMore`. */
+  logLimit: number
+  logMore: boolean
+  logLoadingMore: boolean
   stashes: StashEntry[]
   view: View
   selection: Selection | null
@@ -202,6 +207,10 @@ interface State {
   selectRepo(id: string): Promise<void>
   /** Reload everything: status, branches, history, stashes. */
   refresh(): Promise<void>
+  /** Load more of History (twice as many as now), if there are more. */
+  loadMoreCommits(): Promise<void>
+  /** Load History until it includes `sha` (or all of it is loaded). Returns whether it is there. */
+  revealCommit(sha: string): Promise<boolean>
   /** Reload only the status and the open diff (after files changed). */
   refreshStatus(): Promise<void>
   /** Whether the open repository is watched for outside changes. */
@@ -314,6 +323,8 @@ let searchTimer: ReturnType<typeof setTimeout> | null = null
 /** Undo history per repository (kept while the app runs, also when switching repositories). */
 const histories = new Map<string, State['history']>()
 const MAX_UNDO = 100
+/** repo | limit | ref signature of the commits loaded: a refresh skips the log while it matches. */
+let logKey: string | null = null
 let identityPrompted = false
 let changesSubscribed = false
 const LAST_REPO_KEY = 'gitdesk.lastRepo'
@@ -355,6 +366,20 @@ export const useStore = create<State>((set, get) => {
     } catch (e) {
       set({ diff: '', error: errorMessage(e) })
     }
+  }
+
+  /**
+   * The commits for History, or null when nothing moved since they were loaded (then reloading
+   * a large history is skipped). With `limit`, load that many instead of the current number.
+   */
+  async function loadLog(repoId: string, limit = get().logLimit): Promise<Pick<State, 'commits' | 'logLimit' | 'logMore'> | null> {
+    const sig = await api.logSignature(repoId)
+    const key = `${repoId}|${limit}|${sig}`
+    if (key === logKey && get().repoId === repoId && limit === get().logLimit) return null
+    const commits = await api.log(repoId, limit)
+    if (get().repoId !== repoId) return null
+    logKey = key
+    return { commits, logLimit: limit, logMore: commits.length >= limit && limit < LOG_MAX }
   }
 
   function setHistory(repoId: string, history: State['history']): void {
@@ -429,6 +454,9 @@ The repository changed since, so nothing was changed. The undo history was clear
     status: null,
     branches: [],
     commits: [],
+    logLimit: LOG_PAGE,
+    logMore: false,
+    logLoadingMore: false,
     stashes: [],
     view: 'changes',
     selection: null,
@@ -555,7 +583,8 @@ The repository changed since, so nothing was changed. The undo history was clear
         set({ watch })
         if (!watch.watching) console.warn('Not watching the repository for changes:', watch.error)
       })
-      set({ repoId: id, watch: null, file: null, status: null, branches: [], commits: [], stashes: [], selection: null, diff: '', error: null, identity: null, search: { ...NO_SEARCH, field: get().search.field }, pulls: NO_PULLS, drop: null, compare: { ...NO_COMPARE, mode: get().compare.mode }, history: histories.get(id) ?? { undo: [], redo: [] } })
+      logKey = null
+      set({ repoId: id, watch: null, file: null, status: null, branches: [], commits: [], logLimit: LOG_PAGE, logMore: false, logLoadingMore: false, stashes: [], selection: null, diff: '', error: null, identity: null, search: { ...NO_SEARCH, field: get().search.field }, pulls: NO_PULLS, drop: null, compare: { ...NO_COMPARE, mode: get().compare.mode }, history: histories.get(id) ?? { undo: [], redo: [] } })
       await Promise.all([get().refresh(), get().loadIdentity()])
     },
 
@@ -563,14 +592,14 @@ The repository changed since, so nothing was changed. The undo history was clear
       const { repoId } = get()
       if (!repoId) return
       try {
-        const [status, branches, commits, stashes] = await Promise.all([
+        const [status, branches, log, stashes] = await Promise.all([
           api.status(repoId),
           api.branches(repoId),
-          api.log(repoId, 1000),
+          loadLog(repoId),
           api.stashes(repoId)
         ])
         if (get().repoId !== repoId) return
-        set({ status, branches, commits, stashes, selection: keepSelection(get().selection, status, stashes) })
+        set({ status, branches, stashes, ...(log ?? {}), selection: keepSelection(get().selection, status, stashes) })
         // Search results show branch and tag names too: keep them current.
         if (get().search.text.trim()) void get().runSearch()
         // Branches may have moved: compare again what the Compare view shows.
@@ -579,6 +608,30 @@ The repository changed since, so nothing was changed. The undo history was clear
         await loadDiff()
       } catch (e) {
         set({ error: errorMessage(e) })
+      }
+    },
+
+    async loadMoreCommits() {
+      const { repoId, logMore, logLoadingMore, logLimit } = get()
+      if (!repoId || !logMore || logLoadingMore) return
+      set({ logLoadingMore: true })
+      try {
+        const log = await loadLog(repoId, Math.min(logLimit * 2, LOG_MAX))
+        if (get().repoId === repoId) set({ ...(log ?? {}), logLoadingMore: false })
+      } catch (e) {
+        if (get().repoId === repoId) set({ logLoadingMore: false, error: errorMessage(e) })
+      }
+    },
+
+    async revealCommit(sha) {
+      for (;;) {
+        if (get().commits.some((c) => c.sha === sha)) return true
+        const { repoId, logMore, logLimit } = get()
+        if (!repoId || !logMore) return false
+        await get().loadMoreCommits()
+        // No progress (an error, or another load in the way): stop rather than spin.
+        if (get().logLimit === logLimit && !get().logLoadingMore) return get().commits.some((c) => c.sha === sha)
+        while (get().logLoadingMore) await new Promise((r) => setTimeout(r, 50))
       }
     },
 
