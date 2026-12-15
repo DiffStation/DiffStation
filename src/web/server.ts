@@ -38,6 +38,11 @@ const core = createCore({
     const data = `data: ${JSON.stringify(progress)}\n\n`
     for (const client of eventClients) client.write(data)
   },
+  sendRepoChanged(change) {
+    // A named SSE event, so the page can tell it from progress updates.
+    const data = `event: repo-changed\ndata: ${JSON.stringify(change)}\n\n`
+    for (const client of eventClients) client.write(data)
+  },
   async trash(path) {
     if (process.platform !== 'linux') throw new Error('Moving files to the trash is only supported on Linux in the browser preview.')
     await run('gio', ['trash', '--', path])

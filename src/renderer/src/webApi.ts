@@ -1,7 +1,7 @@
 // Browser preview only: when the page isn't running inside Electron (no preload script),
 // install a `window.api` that talks to src/web/server.ts over HTTP. In the desktop app this does nothing.
 // Must be imported before anything that reads window.api.
-import { API_METHODS, type OperationProgress, type WindowApi } from '../../shared/api'
+import { API_METHODS, type OperationProgress, type RepoChange, type WindowApi } from '../../shared/api'
 
 async function call(method: string, args: unknown[]): Promise<unknown> {
   const res = await fetch(`/api/${method}`, {
@@ -18,10 +18,16 @@ async function call(method: string, args: unknown[]): Promise<unknown> {
 if (!('api' in window)) {
   const methods = Object.fromEntries(API_METHODS.map((name) => [name, (...args: unknown[]) => call(name, args)]))
   const listeners = new Set<(p: OperationProgress) => void>()
-  new EventSource('/api/events').onmessage = (e) => {
+  const changeListeners = new Set<(c: RepoChange) => void>()
+  const events = new EventSource('/api/events')
+  events.onmessage = (e) => {
     const progress = JSON.parse(e.data) as OperationProgress
     for (const listener of listeners) listener(progress)
   }
+  events.addEventListener('repo-changed', (e) => {
+    const change = JSON.parse((e as MessageEvent).data) as RepoChange
+    for (const listener of changeListeners) listener(change)
+  })
 
   // There are no native folder pickers in a browser, so ask for the path instead.
   const askFolder = (message: string, fallback = '~') => {
@@ -47,6 +53,12 @@ if (!('api' in window)) {
       listeners.add(listener)
       return () => {
         listeners.delete(listener)
+      }
+    },
+    onRepoChanged(listener) {
+      changeListeners.add(listener)
+      return () => {
+        changeListeners.delete(listener)
       }
     }
   }

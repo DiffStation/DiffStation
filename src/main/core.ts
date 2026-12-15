@@ -11,6 +11,7 @@ import type {
   OperationProgress,
   ProgressOperation,
   ProgressPhase,
+  RepoChange,
   RepoInfo
 } from '../shared/api'
 import * as cmd from './git/commands'
@@ -24,10 +25,13 @@ import * as rebaseCmd from './git/rebase'
 import * as resetCmd from './git/reset'
 import * as stash from './git/stash'
 import * as repos from './repos'
+import { RepoWatcher } from './watcher'
 
 export interface Host {
   /** Deliver a progress update to the UI. */
   sendProgress(progress: OperationProgress): void
+  /** Tell the UI that the watched repository changed. */
+  sendRepoChanged(change: RepoChange): void
   /** Move a file to the Recycle Bin / Trash. */
   trash(absolutePath: string): Promise<void>
 }
@@ -111,6 +115,7 @@ export function createCore(host: Host) {
   }
 
   let activeClone: CloneJob | null = null
+  const repoWatcher = new RepoWatcher((change) => host.sendRepoChanged(change))
 
   /** Add an existing repository (any folder inside it). */
   async function addRepoAt(dir: string): Promise<RepoInfo> {
@@ -159,7 +164,16 @@ export function createCore(host: Host) {
 
   const handlers: CoreHandlers = {
     listRepos: () => repos.listRepos(),
-    removeRepo: (repoId) => repos.removeRepo(repoId),
+    async removeRepo(repoId) {
+      await repoWatcher.watch(null, null)
+      return repos.removeRepo(repoId)
+    },
+
+    async watchRepo(repoId) {
+      if (repoId === null) return repoWatcher.watch(null, null)
+      const repo = await repos.getRepo(repoId)
+      return repoWatcher.watch(repoId, repo.path)
+    },
 
     async cancelClone() {
       if (!activeClone) return
@@ -231,5 +245,5 @@ export function createCore(host: Host) {
     }
   }
 
-  return { handlers, addRepoAt, initRepoAt, cloneInto }
+  return { handlers, addRepoAt, initRepoAt, cloneInto, stopWatching: () => repoWatcher.stop() }
 }

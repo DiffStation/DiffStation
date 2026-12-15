@@ -16,6 +16,7 @@ import type {
   RepoInfo,
   RepoStatus,
   StashApplyResult,
+  WatchStatus,
   StashEntry,
   StashSaveOptions
 } from '../../shared/api'
@@ -73,7 +74,12 @@ interface State {
   signOut(): Promise<void>
   loadGitHubRepos(): Promise<void>
   selectRepo(id: string): Promise<void>
+  /** Reload everything: status, branches, history, stashes. */
   refresh(): Promise<void>
+  /** Reload only the status and the open diff (after files changed). */
+  refreshStatus(): Promise<void>
+  /** Whether the open repository is watched for outside changes. */
+  watch: WatchStatus | null
   loadIdentity(): Promise<void>
   /** Run a repo action with a busy label; errors go to the error banner. Returns success. */
   run(label: string, action: (repoId: string) => Promise<unknown>): Promise<boolean>
@@ -117,11 +123,26 @@ interface State {
 
 const api = window.api
 let identityPrompted = false
+let changesSubscribed = false
 const LAST_REPO_KEY = 'gitdesk.lastRepo'
 
 export function errorMessage(e: unknown): string {
   const msg = e instanceof Error ? e.message : String(e)
   return msg.replace(/^Error invoking remote method '[^']+': (?:\w*Error: )?/, '')
+}
+
+/** The selection after a refresh: a file only if it still has changes on the same side; a stash follows its commit. */
+function keepSelection(cur: Selection | null, status: RepoStatus, stashes: StashEntry[]): Selection | null {
+  if (cur?.kind === 'file') {
+    const keep = status.files.some((f) => f.path === cur.path && (cur.staged ? f.index !== null : f.worktree !== null))
+    return keep ? cur : null
+  }
+  if (cur?.kind === 'stash') {
+    // Entries move when others are added or dropped.
+    const entry = stashes.find((s) => s.sha === cur.sha)
+    return !entry ? null : entry.index === cur.index ? cur : { kind: 'stash', index: entry.index, sha: entry.sha }
+  }
+  return cur
 }
 
 export const useStore = create<State>((set, get) => {
@@ -142,6 +163,22 @@ export const useStore = create<State>((set, get) => {
     } catch (e) {
       set({ diff: '', error: errorMessage(e) })
     }
+  }
+
+  // At most one refresh runs at a time; changes meanwhile queue one more (the bigger kind wins).
+  let refreshing: Promise<void> | null = null
+  let queued: 'status' | 'full' | null = null
+  function queueRefresh(kind: 'status' | 'full') {
+    if (refreshing) {
+      queued = queued === 'full' || kind === 'full' ? 'full' : 'status'
+      return
+    }
+    refreshing = (kind === 'full' ? get().refresh() : get().refreshStatus()).finally(() => {
+      refreshing = null
+      const next = queued
+      queued = null
+      if (next) queueRefresh(next)
+    })
   }
 
   async function openRepo(repo: RepoInfo | null): Promise<void> {
@@ -170,6 +207,21 @@ export const useStore = create<State>((set, get) => {
     error: null,
     dialog: null,
     identity: null,
+
+    watch: null,
+
+    async refreshStatus() {
+      const { repoId } = get()
+      if (!repoId) return
+      try {
+        const status = await api.status(repoId)
+        if (get().repoId !== repoId) return
+        set({ status, selection: keepSelection(get().selection, status, get().stashes) })
+        await loadDiff()
+      } catch (e) {
+        set({ error: errorMessage(e) })
+      }
+    },
 
     async loadIdentity() {
       const { repoId } = get()
@@ -231,6 +283,17 @@ export const useStore = create<State>((set, get) => {
     },
 
     async init() {
+      // Outside changes to the open repository (editor saves, terminal commits, …).
+      // Subscribe once: init() can run twice (React StrictMode in development).
+      if (!changesSubscribed) {
+        changesSubscribed = true
+        api.onRepoChanged((change) => {
+          if (change.repoId !== get().repoId) return
+          // The app's own actions refresh when they finish; skip the echo of their changes.
+          if (get().busy) return
+          queueRefresh(change.git ? 'full' : 'status')
+        })
+      }
       set({ account: await api.githubAccount() })
       const repos = await api.listRepos()
       const last = localStorage.getItem(LAST_REPO_KEY)
@@ -241,7 +304,12 @@ export const useStore = create<State>((set, get) => {
 
     async selectRepo(id) {
       localStorage.setItem(LAST_REPO_KEY, id)
-      set({ repoId: id, file: null, status: null, branches: [], commits: [], stashes: [], selection: null, diff: '', error: null, identity: null })
+      void api.watchRepo(id).then((watch) => {
+        if (get().repoId !== id) return
+        set({ watch })
+        if (!watch.watching) console.warn('Not watching the repository for changes:', watch.error)
+      })
+      set({ repoId: id, watch: null, file: null, status: null, branches: [], commits: [], stashes: [], selection: null, diff: '', error: null, identity: null })
       await Promise.all([get().refresh(), get().loadIdentity()])
     },
 
@@ -256,20 +324,7 @@ export const useStore = create<State>((set, get) => {
           api.stashes(repoId)
         ])
         if (get().repoId !== repoId) return
-        // Keep the selected file only if it still has changes on the same side.
-        const cur = get().selection
-        let sel: Selection | null = cur
-        if (cur?.kind === 'file') {
-          const keep = status.files.some(
-            (f) => f.path === cur.path && (cur.staged ? f.index !== null : f.worktree !== null)
-          )
-          if (!keep) sel = null
-        } else if (cur?.kind === 'stash') {
-          // Entries move when others are added or dropped: follow the same commit.
-          const entry = stashes.find((s) => s.sha === cur.sha)
-          sel = !entry ? null : entry.index === cur.index ? cur : { kind: 'stash', index: entry.index, sha: entry.sha }
-        }
-        set({ status, branches, commits, stashes, selection: sel })
+        set({ status, branches, commits, stashes, selection: keepSelection(get().selection, status, stashes) })
         await loadDiff()
       } catch (e) {
         set({ error: errorMessage(e) })

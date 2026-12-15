@@ -11,6 +11,8 @@ files:
 # Windows installer on Windows (see .github/workflows/build.yml).
 asarUnpack:
   - node_modules/dugite/git/**
+  # The file watcher's native binary (one package per OS/arch, installed by npm).
+  - node_modules/@parcel/watcher*/**
 win:
   target:
     - nsis

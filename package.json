@@ -17,6 +17,7 @@
     "dist:mac": "electron-vite build && electron-builder --mac --publish never"
   },
   "dependencies": {
+    "@parcel/watcher": "^2.6.0",
     "dugite": "^2.7.1"
   },
   "devDependencies": {

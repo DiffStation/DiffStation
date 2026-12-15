@@ -10,7 +10,7 @@ Goal: everyday simplicity together with the power features of advanced Git clien
 - [x] Diff viewer
 - [x] History with commit graph
 - [x] Branches: list, checkout, create; fetch / pull / push
-- [ ] File watcher (`@parcel/watcher`) instead of refresh-on-focus
+- [x] File watcher (`@parcel/watcher`) instead of refresh-on-focus
 - [x] Clone progress bar with cancel (`git clone --progress`)
 - [x] Fetch / pull / push progress in the toolbar
 - [x] Force push with lease (▾ next to Push): lists the remote commits it removes; refused if anyone pushed since your fetch

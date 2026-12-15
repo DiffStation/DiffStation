@@ -355,6 +355,21 @@ export interface OperationProgress extends ProgressPhase {
   repoId: string | null
 }
 
+/** Something changed in the watched repository outside the app's own actions. */
+export interface RepoChange {
+  repoId: string
+  /** Files in the working tree changed: refresh the status and diff. */
+  worktree: boolean
+  /** HEAD, the index, refs or an operation changed: refresh branches and history too. */
+  git: boolean
+}
+
+export interface WatchStatus {
+  watching: boolean
+  /** Why watching failed (the app then refreshes when its window gets focus). */
+  error: string | null
+}
+
 export interface GitDesktopApi {
   // Repositories
   listRepos(): Promise<RepoInfo[]>
@@ -366,6 +381,9 @@ export interface GitDesktopApi {
   cancelClone(): Promise<void>
   removeRepo(repoId: string): Promise<void>
   openInFileManager(repoId: string): Promise<void>
+
+  /** Watch this repository for outside changes (only one at a time); null stops watching. */
+  watchRepo(repoId: string | null): Promise<WatchStatus>
 
   // Working copy
   status(repoId: string): Promise<RepoStatus>
@@ -471,6 +489,7 @@ export const API_METHODS = [
   'cancelClone',
   'removeRepo',
   'openInFileManager',
+  'watchRepo',
   'status',
   'diff',
   'stage',
@@ -532,10 +551,13 @@ void allMethodsListed
 
 // Events pushed from the main process (not request/response).
 export const PROGRESS_CHANNEL = 'event:progress'
+export const REPO_CHANGED_CHANNEL = 'event:repo-changed'
 
 export interface GitDesktopEvents {
   /** Subscribe to clone/fetch/pull/push progress; returns an unsubscribe function. */
   onProgress(listener: (progress: OperationProgress) => void): () => void
+  /** Subscribe to outside changes in the watched repository; returns an unsubscribe function. */
+  onRepoChanged(listener: (change: RepoChange) => void): () => void
 }
 
 /** What the preload script exposes as `window.api`. */

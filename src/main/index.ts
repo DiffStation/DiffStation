@@ -1,7 +1,7 @@
 import { app, BrowserWindow, shell } from 'electron'
 import { join } from 'node:path'
 import { loadAccount } from './github/auth'
-import { registerIpc } from './ipc'
+import { registerIpc, stopWatching } from './ipc'
 import { setDataDir } from './repos'
 
 // In the packaged app, dugite's Git binary lives outside app.asar (see electron-builder.yml).
@@ -48,6 +48,8 @@ function createWindow(): void {
     void win.loadFile(join(__dirname, '../renderer/index.html'))
   }
 }
+
+app.on('will-quit', () => void stopWatching())
 
 app.whenReady().then(async () => {
   setDataDir(app.getPath('userData'))

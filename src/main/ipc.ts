@@ -1,7 +1,7 @@
 // Desktop (Electron) API: the shared core plus native folder pickers, the file manager,
 // the system trash and GitHub sign-in.
 import { BrowserWindow, dialog, ipcMain, shell, type OpenDialogOptions } from 'electron'
-import { API_METHODS, PROGRESS_CHANNEL, type GitDesktopApi } from '../shared/api'
+import { API_METHODS, PROGRESS_CHANNEL, REPO_CHANGED_CHANNEL, type GitDesktopApi } from '../shared/api'
 import { createCore } from './core'
 import * as github from './github/auth'
 import { listGitHubRepos } from './github/repos'
@@ -18,8 +18,14 @@ const core = createCore({
   sendProgress(progress) {
     for (const win of BrowserWindow.getAllWindows()) win.webContents.send(PROGRESS_CHANNEL, progress)
   },
+  sendRepoChanged(change) {
+    for (const win of BrowserWindow.getAllWindows()) win.webContents.send(REPO_CHANGED_CHANNEL, change)
+  },
   trash: (path) => shell.trashItem(path)
 })
+
+/** Stop watching (app quit). */
+export const stopWatching = () => core.stopWatching()
 
 const handlers: GitDesktopApi = {
   ...core.handlers,
