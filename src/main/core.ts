@@ -21,6 +21,8 @@ import { enqueue } from './git/exec'
 import * as identity from './git/identity'
 import * as branchOps from './git/branchOps'
 import * as files from './git/files'
+import type { GitHubClient } from './github/client'
+import * as pulls from './github/pulls'
 import * as pick from './git/pick'
 import * as interactive from './git/interactiveRebase'
 import * as rebaseCmd from './git/rebase'
@@ -39,6 +41,8 @@ export interface Host {
   sendRepoChanged(change: RepoChange): void
   /** Move a file to the Recycle Bin / Trash. */
   trash(absolutePath: string): Promise<void>
+  /** The signed-in GitHub user's API client, or null when signed out. */
+  githubClient(): GitHubClient | null
 }
 
 /** The handlers in this file; the host adds the rest of GitDesktopApi. */
@@ -163,6 +167,12 @@ export function createCore(host: Host) {
     return repos.addRepo(target)
   }
 
+  function github(): GitHubClient {
+    const client = host.githubClient()
+    if (!client) throw new Error('Sign in to GitHub to work with pull requests.')
+    return client
+  }
+
   const handlers: CoreHandlers = {
     listRepos: () => repos.listRepos(),
     async removeRepo(repoId) {
@@ -254,6 +264,24 @@ export function createCore(host: Host) {
     fetch: withProgress('fetch', cmd.fetch),
     pull: withProgress('pull', cmd.pull),
     push: withProgress('push', cmd.push),
+    // Pull requests: the GitHub API calls run outside the repository's queue; checkout changes files, so it queues.
+    async pullRequests(repoId, state) {
+      return pulls.list((await repos.getRepo(repoId)).path, github(), state)
+    },
+    async pullRequest(repoId, number) {
+      return pulls.detail((await repos.getRepo(repoId)).path, github(), number)
+    },
+    async checkoutPullRequest(repoId, number) {
+      const repo = await repos.getRepo(repoId)
+      const client = github()
+      return enqueue(repo.path, () => pulls.checkout(repo.path, client, number))
+    },
+    async pullRequestDraft(repoId) {
+      return pulls.draft((await repos.getRepo(repoId)).path, github())
+    },
+    async createPullRequest(repoId, pr) {
+      return pulls.create((await repos.getRepo(repoId)).path, github(), pr)
+    },
     forcePushPreview: inRepo(cmd.forcePushPreview),
     async forcePush(repoId, expectedLocalSha, expectedRemoteSha) {
       const repo = await repos.getRepo(repoId)

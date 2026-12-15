@@ -3,6 +3,10 @@
 //
 //   npm run web            (PORT=5199 by default)
 //
+// GitHub features (pull requests, your repositories) need a token, since sign-in is desktop-only:
+//   GITDESK_GITHUB_TOKEN=<token> npm run web
+// GITDESK_GITHUB_API_URL points them at another API server (default https://api.github.com), e.g. a test double.
+//
 // Security: this server can run Git on your repositories, so it only listens on 127.0.0.1,
 // checks the Host header (DNS rebinding), and requires same-origin requests carrying a custom
 // `X-GitDesk` header, which another website cannot send without a CORS preflight we never grant.
@@ -12,9 +16,11 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createServer as createViteServer } from 'vite'
-import { API_METHODS, type GitDesktopApi, type OperationProgress } from '../shared/api'
+import { API_METHODS, type GitDesktopApi, type GitHubAccount, type OperationProgress } from '../shared/api'
 import { createCore } from '../main/core'
 import { setDataDir } from '../main/dataDir'
+import { createGitHubClient, fetchAccount, GITHUB_API, type GitHubClient } from '../main/github/client'
+import { listGitHubRepos } from '../main/github/repos'
 import * as repos from '../main/repos'
 
 const PORT = Number(process.env.PORT) || 5199
@@ -25,6 +31,29 @@ const ALLOWED_ORIGINS = new Set([...ALLOWED_HOSTS].map((h) => `http://${h}`))
 setDataDir(join(homedir(), '.config', 'gitdesk-web-preview'))
 
 const eventClients = new Set<ServerResponse>()
+
+// GitHub with a token from the environment (there is no sign-in in the preview).
+const githubToken = process.env.GITDESK_GITHUB_TOKEN?.trim() || null
+const githubApiBase = process.env.GITDESK_GITHUB_API_URL?.trim() || GITHUB_API
+let githubLogin = ''
+const githubClient = (): GitHubClient | null =>
+  githubToken ? createGitHubClient({ token: githubToken, login: githubLogin, fetch: (url, init) => fetch(url, init), apiBase: githubApiBase }) : null
+let githubAccountCache: Promise<GitHubAccount> | null = null
+function githubAccount() {
+  const client = githubClient()
+  if (!client) return Promise.resolve(null)
+  githubAccountCache ??= fetchAccount(client).then(
+    (a) => {
+      githubLogin = a.login
+      return { ...a, remembered: false }
+    },
+    (e) => {
+      githubAccountCache = null
+      throw e
+    }
+  )
+  return githubAccountCache
+}
 
 function run(command: string, args: string[]): Promise<void> {
   return new Promise((resolvePromise, reject) => {
@@ -44,6 +73,7 @@ const core = createCore({
     const data = `event: repo-changed\ndata: ${JSON.stringify(change)}\n\n`
     for (const client of eventClients) client.write(data)
   },
+  githubClient,
   async trash(path) {
     if (process.platform !== 'linux') throw new Error('Moving files to the trash is only supported on Linux in the browser preview.')
     await run('gio', ['trash', '--', path])
@@ -75,12 +105,16 @@ const handlers: Record<keyof GitDesktopApi, (...args: never[]) => Promise<unknow
     const opener = process.platform === 'win32' ? 'explorer' : process.platform === 'darwin' ? 'open' : 'xdg-open'
     spawn(opener, [repo.path], { detached: true, stdio: 'ignore' }).unref()
   },
-  githubAccount: async () => null,
+  githubAccount: () => githubAccount(),
   githubSignInStart: desktopOnly('GitHub sign-in'),
   githubSignInWait: desktopOnly('GitHub sign-in'),
   githubSignInCancel: async () => undefined,
   githubSignOut: async () => undefined,
-  githubRepos: desktopOnly('Listing your GitHub repositories')
+  async githubRepos() {
+    const client = githubClient()
+    if (!client) throw new Error('Listing your GitHub repositories needs GITDESK_GITHUB_TOKEN in the browser preview.')
+    return listGitHubRepos(client)
+  }
 }
 
 function isTrusted(req: IncomingMessage): boolean {

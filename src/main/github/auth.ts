@@ -5,6 +5,7 @@ import { promises as fs } from 'node:fs'
 import { join } from 'node:path'
 import type { DeviceCodeInfo, GitHubAccount } from '../../shared/api'
 import { setAuthEnv } from '../git/exec'
+import { createGitHubClient, fetchAccount, type GitHubClient } from './client'
 import { GITHUB_CLIENT_ID, GITHUB_SCOPES } from './config'
 
 interface Session {
@@ -52,41 +53,13 @@ async function postForm(url: string, body: Record<string, string>): Promise<Reco
   return (await res.json()) as Record<string, unknown>
 }
 
-const API_ORIGIN = 'https://api.github.com'
+/** A GitHub API client for a token (Electron's network stack: system proxy and certificates). */
+const clientFor = (token: string, login: string) =>
+  createGitHubClient({ token, login, fetch: (url, init) => net.fetch(url, init) })
 
-/** GET a GitHub API path (or a full api.github.com URL from a Link header) and return the JSON and next-page URL. */
-async function githubGet<T>(pathOrUrl: string, token: string): Promise<{ data: T; next: string | null }> {
-  const url = pathOrUrl.startsWith('/') ? API_ORIGIN + pathOrUrl : pathOrUrl
-  if (!url.startsWith(API_ORIGIN + '/')) throw new Error('Refusing to send the GitHub token to another host')
-  const res = await net.fetch(url, {
-    headers: {
-      Accept: 'application/vnd.github+json',
-      Authorization: `Bearer ${token}`,
-      'X-GitHub-Api-Version': '2022-11-28',
-      'User-Agent': 'GitDesk'
-    }
-  })
-  if (res.status === 401) throw new Error('Your GitHub sign-in is no longer valid. Sign out and sign in again.')
-  if (!res.ok) throw new Error(`GitHub API returned HTTP ${res.status} for ${new URL(url).pathname}`)
-  const next = /<([^>]+)>;\s*rel="next"/.exec(res.headers.get('link') ?? '')?.[1] ?? null
-  return { data: (await res.json()) as T, next }
-}
-
-export async function githubApi<T>(path: string, token: string): Promise<T> {
-  return (await githubGet<T>(path, token)).data
-}
-
-/** GET every page of a list endpoint (up to maxPages × per_page items) with the signed-in token. */
-export async function githubGetAll<T>(path: string, maxPages = 20): Promise<T[]> {
-  if (!session) throw new Error('Sign in to GitHub first')
-  const items: T[] = []
-  let next: string | null = path
-  for (let page = 0; next && page < maxPages; page++) {
-    const res: { data: T[]; next: string | null } = await githubGet<T[]>(next, session.token)
-    items.push(...res.data)
-    next = res.next
-  }
-  return items
+/** The signed-in user's API client, or null when signed out. */
+export function githubClient(): GitHubClient | null {
+  return session ? clientFor(session.token, session.account.login) : null
 }
 
 /** Give Git the token as an auth header for https://github.com/ only, via environment config. */
@@ -197,25 +170,7 @@ export async function waitForSignIn(): Promise<GitHubAccount> {
 }
 
 async function finishSignIn(token: string): Promise<GitHubAccount> {
-  const user = await githubApi<{ id: number; login: string; name: string | null; avatar_url: string }>(
-    '/user',
-    token
-  )
-  let email: string | null = null
-  try {
-    const emails = await githubApi<{ email: string; primary: boolean; verified: boolean }[]>('/user/emails', token)
-    email = emails.find((e) => e.primary && e.verified)?.email ?? null
-  } catch {
-    // Optional: the email is only used to suggest a commit identity.
-  }
-  const account: GitHubAccount = {
-    id: user.id,
-    login: user.login,
-    name: user.name || user.login,
-    email,
-    avatarUrl: user.avatar_url,
-    remembered: canStoreSecurely()
-  }
+  const account: GitHubAccount = { ...(await fetchAccount(clientFor(token, ''))), remembered: canStoreSecurely() }
   session = { account, token }
   applyGitAuth()
   await persist()

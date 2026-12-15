@@ -1,5 +1,5 @@
 import type { GitHubRepo } from '../../shared/api'
-import { githubGetAll } from './auth'
+import type { GitHubClient } from './client'
 
 interface ApiRepo {
   id: number
@@ -17,8 +17,8 @@ interface ApiRepo {
 }
 
 /** Repositories the signed-in user owns, collaborates on, or can access through an organization. */
-export async function listGitHubRepos(): Promise<GitHubRepo[]> {
-  const repos = await githubGetAll<ApiRepo>(
+export async function listGitHubRepos(client: GitHubClient): Promise<GitHubRepo[]> {
+  const repos = await client.getAll<ApiRepo>(
     '/user/repos?per_page=100&sort=pushed&affiliation=owner,collaborator,organization_member'
   )
   return repos.map((r) => ({

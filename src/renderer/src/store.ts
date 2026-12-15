@@ -13,6 +13,10 @@ import type {
   IdentityInfo,
   InteractiveRebasePlan,
   MergeResult,
+  NewPullRequest,
+  PullRequest,
+  PullRequestDetail,
+  PullRequestList,
   OperationProgress,
   PickResult,
   RebaseResult,
@@ -29,9 +33,9 @@ import type { LineAction } from '../../shared/patch'
 import { repoNameFromUrl } from '../../shared/repoName'
 import { applyTheme } from './theme'
 
-export type View = 'changes' | 'history' | 'stashes' | 'files'
+export type View = 'changes' | 'history' | 'stashes' | 'files' | 'pulls'
 export type FileMode = 'history' | 'blame'
-export type Dialog = null | 'clone' | 'branch' | 'identity' | 'stash' | 'reset' | 'renameBranch' | 'deleteBranch' | 'rebase' | 'forcePush' | 'settings' | 'createRef' | 'interactiveRebase'
+export type Dialog = null | 'clone' | 'branch' | 'identity' | 'stash' | 'reset' | 'renameBranch' | 'deleteBranch' | 'rebase' | 'forcePush' | 'settings' | 'createRef' | 'interactiveRebase' | 'createPull'
 
 /** Git's errors when it doesn't know who you are (no user.name / user.email). */
 const MISSING_IDENTITY = /Please tell me who you are|unable to auto-detect email|empty ident name|Author identity unknown/i
@@ -65,6 +69,17 @@ interface State {
   refTarget: { kind: 'branch' | 'tag'; commit: Commit } | null
   /** The oldest commit the interactive rebase dialog edits (it and everything after it). */
   interactiveFrom: Commit | null
+  /** Pull requests of the repository's GitHub remote (loaded when the view opens). */
+  pulls: {
+    filter: 'open' | 'closed'
+    list: PullRequestList | null
+    loading: boolean
+    error: string | null
+    selected: number | null
+    detail: PullRequestDetail | null
+    detailLoading: boolean
+    detailError: string | null
+  }
   /** History search; text '' = not searching. */
   search: {
     text: string
@@ -124,6 +139,11 @@ interface State {
   runSearch(): Promise<void>
   openCreateRef(kind: 'branch' | 'tag', commit: Commit): void
   openInteractiveRebase(from: Commit): void
+  loadPulls(filter?: 'open' | 'closed'): Promise<void>
+  selectPull(number: number | null): Promise<void>
+  checkoutPull(pr: PullRequest): Promise<void>
+  /** Create a pull request for the current branch, pushing it first if asked. Returns success. */
+  createPull(pr: NewPullRequest, pushFirst: boolean): Promise<boolean>
   /** Run an interactive rebase (the dialog confirms first). Returns success (the dialog stays open on failure). */
   interactiveRebase(plan: InteractiveRebasePlan, summary: string, rewritesPushed: boolean): Promise<boolean>
   /** Returns success (the dialog stays open on failure). */
@@ -163,6 +183,16 @@ interface State {
 }
 
 const api = window.api
+const NO_PULLS: State['pulls'] = {
+  filter: 'open',
+  list: null,
+  loading: false,
+  error: null,
+  selected: null,
+  detail: null,
+  detailLoading: false,
+  detailError: null
+}
 const NO_SEARCH: State['search'] = { text: '', field: 'all', result: null, loading: false, error: null }
 let searchTimer: ReturnType<typeof setTimeout> | null = null
 let identityPrompted = false
@@ -316,6 +346,7 @@ export const useStore = create<State>((set, get) => {
         const account = await api.githubSignInWait()
         if (get().signIn !== code) return
         set({ account, signIn: null })
+        if (get().view === 'pulls') void get().loadPulls()
       } catch (e) {
         // A cancel also rejects the wait; only report errors for the sign-in still on screen.
         if (get().signIn !== null) set({ signIn: null, error: errorMessage(e) })
@@ -329,7 +360,7 @@ export const useStore = create<State>((set, get) => {
 
     async signOut() {
       await api.githubSignOut()
-      set({ account: null, githubRepos: null, githubReposError: null })
+      set({ account: null, githubRepos: null, githubReposError: null, pulls: NO_PULLS })
     },
 
     async init() {
@@ -361,7 +392,7 @@ export const useStore = create<State>((set, get) => {
         set({ watch })
         if (!watch.watching) console.warn('Not watching the repository for changes:', watch.error)
       })
-      set({ repoId: id, watch: null, file: null, status: null, branches: [], commits: [], stashes: [], selection: null, diff: '', error: null, identity: null, search: { ...NO_SEARCH, field: get().search.field } })
+      set({ repoId: id, watch: null, file: null, status: null, branches: [], commits: [], stashes: [], selection: null, diff: '', error: null, identity: null, search: { ...NO_SEARCH, field: get().search.field }, pulls: NO_PULLS })
       await Promise.all([get().refresh(), get().loadIdentity()])
     },
 
@@ -427,7 +458,10 @@ export const useStore = create<State>((set, get) => {
       await get().run(label, (id) => api.applyLines(id, { path, staged, untracked, action, diff, lines }))
     },
 
-    setView: (view) => set({ view, selection: null, diff: '' }),
+    setView(view) {
+      set({ view, selection: null, diff: '' })
+      if (view === 'pulls' && !get().pulls.list && !get().pulls.loading) void get().loadPulls()
+    },
     setDialog: (dialog) => set({ dialog }),
     setError: (error) => set({ error }),
     setNotice: (notice) => set({ notice, noticeAction: null }),
@@ -603,6 +637,71 @@ export const useStore = create<State>((set, get) => {
 
     refTarget: null,
     interactiveFrom: null,
+    pulls: NO_PULLS,
+
+    async loadPulls(filter) {
+      const { repoId, account } = get()
+      const f = filter ?? get().pulls.filter
+      if (!repoId) return
+      if (!account) {
+        set((s) => ({ pulls: { ...s.pulls, filter: f, list: null, loading: false, error: null } }))
+        return
+      }
+      set((s) => ({ pulls: { ...s.pulls, filter: f, loading: true, error: null } }))
+      try {
+        const list = await api.pullRequests(repoId, f)
+        if (get().repoId !== repoId || get().pulls.filter !== f) return
+        set((s) => ({ pulls: { ...s.pulls, list, loading: false } }))
+        // Keep the open detail current (e.g. after a checkout or a new pull request).
+        const sel = get().pulls.selected
+        if (sel !== null && list.pulls.some((p) => p.number === sel)) void get().selectPull(sel)
+      } catch (e) {
+        if (get().repoId === repoId) set((s) => ({ pulls: { ...s.pulls, loading: false, error: errorMessage(e) } }))
+      }
+    },
+
+    async selectPull(number) {
+      const { repoId } = get()
+      set((s) => ({
+        pulls: { ...s.pulls, selected: number, detailError: null, detailLoading: number !== null, detail: s.pulls.detail?.number === number ? s.pulls.detail : null }
+      }))
+      if (!repoId || number === null) return
+      try {
+        const detail = await api.pullRequest(repoId, number)
+        if (get().repoId === repoId && get().pulls.selected === number) set((s) => ({ pulls: { ...s.pulls, detail, detailLoading: false } }))
+      } catch (e) {
+        if (get().pulls.selected === number) set((s) => ({ pulls: { ...s.pulls, detailLoading: false, detailError: errorMessage(e) } }))
+      }
+    },
+
+    async checkoutPull(pr) {
+      const out: { branch?: string } = {}
+      const ok = await get().run(`Checking out #${pr.number}`, async (id) => {
+        out.branch = await api.checkoutPullRequest(id, pr.number)
+      })
+      if (!ok) return
+      set({ notice: `Switched to ${out.branch}, the branch of pull request #${pr.number}.` })
+      void get().loadPulls()
+    },
+
+    async createPull(pr, pushFirst) {
+      const out: { created?: PullRequest } = {}
+      const ok = await get().run(pushFirst ? 'Pushing and creating pull request' : 'Creating pull request', async (id) => {
+        if (pushFirst) await api.push(id)
+        out.created = await api.createPullRequest(id, pr)
+      })
+      const created = out.created
+      if (!ok || !created) return false
+      set({
+        notice: `Opened ${created.draft ? 'draft ' : ''}pull request #${created.number}: ${created.title}`,
+        noticeAction: { label: 'Open on GitHub', run: () => void window.open(created.url, '_blank', 'noopener') }
+      })
+      if (get().view === 'pulls') {
+        await get().loadPulls('open')
+        void get().selectPull(created.number)
+      }
+      return true
+    },
     search: NO_SEARCH,
 
     openInteractiveRebase(from) {

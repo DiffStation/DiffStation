@@ -3,6 +3,8 @@ import { CreateRefDialog } from './components/CreateRefDialog'
 import { DeleteBranchDialog, RebaseDialog, RenameBranchDialog } from './components/BranchDialogs'
 import { ForcePushDialog } from './components/ForcePushDialog'
 import { ChangesView } from './components/ChangesView'
+import { CreatePullRequestDialog } from './components/CreatePullRequestDialog'
+import { PullRequestsView } from './components/PullRequestsView'
 import { CloneDialog } from './components/CloneDialog'
 import { CloneProgressDialog } from './components/CloneProgressDialog'
 import { FileView } from './components/FileView'
@@ -85,6 +87,8 @@ export function App() {
               <HistoryView />
             ) : view === 'files' ? (
               <FileView />
+            ) : view === 'pulls' ? (
+              <PullRequestsView />
             ) : (
               <StashView />
             )}
@@ -107,6 +111,7 @@ export function App() {
       {dialog === 'settings' && <SettingsDialog />}
       {dialog === 'createRef' && <CreateRefDialog />}
       {dialog === 'interactiveRebase' && <InteractiveRebaseDialog />}
+      {dialog === 'createPull' && <CreatePullRequestDialog />}
       {dialog === 'branch' && (
         <TextDialog
           title="Create a branch"

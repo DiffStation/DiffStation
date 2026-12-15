@@ -70,7 +70,12 @@ export function Sidebar() {
       >
         <span className="branch-dot" aria-hidden />
         <span className="branch-label">{label}</span>
-        {b.upstream && !b.remote && <span className="muted"> → {b.upstream}</span>}
+        {b.upstream && !b.remote && (
+          // Same name on the remote: just say which remote ("→ origin").
+          <span className="muted branch-upstream" title={`Tracks ${b.upstream}`}>
+            → {b.upstream.endsWith(`/${b.name}`) ? b.upstream.slice(0, -b.name.length - 1) : b.upstream}
+          </span>
+        )}
       </button>
       <button
         className="branch-more"

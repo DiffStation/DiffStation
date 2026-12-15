@@ -45,7 +45,7 @@ Goal: everyday simplicity together with the power features of advanced Git clien
 - [ ] Compare any two commits or branches
 
 ## Phase 4: GitHub and other hosts
-- [ ] Pull requests: list, check out, create, view checks/CI status
+- [x] Pull requests: list (open / closed), details with CI checks, check out (own branches and forks), create (push first if needed, draft)
 - [ ] Issues list, link commits to issues
 - [ ] Fork & "publish repository" to GitHub
 - [ ] Provider interface → GitLab, Bitbucket, Gitea

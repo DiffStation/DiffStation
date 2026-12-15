@@ -23,7 +23,8 @@ const core = createCore({
   sendRepoChanged(change) {
     for (const win of BrowserWindow.getAllWindows()) win.webContents.send(REPO_CHANGED_CHANNEL, change)
   },
-  trash: (path) => shell.trashItem(path)
+  trash: (path) => shell.trashItem(path),
+  githubClient: () => github.githubClient()
 })
 
 /** Native parts (menus, scrollbars, file dialogs, prefers-color-scheme) follow the app's theme. */
@@ -79,7 +80,11 @@ const handlers: GitDesktopApi = {
   githubSignInWait: () => github.waitForSignIn(),
   githubSignInCancel: async () => github.cancelSignIn(),
   githubSignOut: () => github.signOut(),
-  githubRepos: () => listGitHubRepos()
+  async githubRepos() {
+    const client = github.githubClient()
+    if (!client) throw new Error('Sign in to GitHub first')
+    return listGitHubRepos(client)
+  }
 }
 
 export function registerIpc(): void {

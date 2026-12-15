@@ -11,6 +11,7 @@ export function Toolbar() {
   const progress = useStore((s) => s.progress)
   const view = useStore((s) => s.view)
   const stashCount = useStore((s) => s.stashes.length)
+  const openPulls = useStore((s) => (s.pulls.filter === 'open' ? (s.pulls.list?.pulls.length ?? 0) : 0))
   const { selectRepo, addRepo, setDialog, run, setView, removeCurrentRepo } = useStore.getState()
   const api = window.api
   const [repoMenu, setRepoMenu] = useState<{ x: number; y: number; from: HTMLElement } | null>(null)
@@ -122,6 +123,9 @@ export function Toolbar() {
             </button>
             <button className={view === 'stashes' ? 'active' : ''} onClick={() => setView('stashes')}>
               Stashes{stashCount ? <span className="count">{stashCount}</span> : null}
+            </button>
+            <button className={view === 'pulls' ? 'active' : ''} onClick={() => setView('pulls')}>
+              Pull requests{openPulls ? <span className="count">{openPulls}</span> : null}
             </button>
           </nav>
 

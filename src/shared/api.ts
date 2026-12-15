@@ -384,6 +384,92 @@ export interface GitHubAccount {
   remembered: boolean
 }
 
+/** A GitHub repository a local repository's remote points to. */
+export interface GitHubRepoRef {
+  owner: string
+  name: string
+  /** The local remote that points to it, e.g. origin or upstream. */
+  remote: string
+}
+
+export type PullRequestState = 'open' | 'closed' | 'merged'
+
+export interface PullRequest {
+  number: number
+  title: string
+  state: PullRequestState
+  draft: boolean
+  author: string
+  authorAvatar: string
+  /** Branch the changes come from, and the repository it lives in (owner/name; null if that fork was deleted). */
+  headRef: string
+  headRepo: string | null
+  headSha: string
+  baseRef: string
+  /** The head branch is in another repository (a fork). */
+  fromFork: boolean
+  url: string
+  createdAt: number
+  updatedAt: number
+  /** It is the pull request of the branch checked out now. */
+  isCurrentBranch: boolean
+}
+
+export type CheckState = 'success' | 'failure' | 'pending' | 'neutral' | 'skipped'
+
+export interface PullRequestCheck {
+  name: string
+  state: CheckState
+  /** e.g. "Tests passed", "in progress", the conclusion GitHub reports. */
+  description: string
+  url: string | null
+}
+
+export interface PullRequestDetail extends PullRequest {
+  body: string
+  /** null while GitHub is still working it out. */
+  mergeable: boolean | null
+  commits: number
+  additions: number
+  deletions: number
+  changedFiles: number
+  checks: PullRequestCheck[]
+  /** The worst of the checks: failure > pending > success; null if there are none. */
+  checksState: CheckState | null
+}
+
+export interface PullRequestList {
+  /** The repository the pull requests belong to; null when no remote points to GitHub. */
+  repo: GitHubRepoRef | null
+  pulls: PullRequest[]
+}
+
+/** What the "create pull request" form needs to know about the current branch. */
+export interface PullRequestDraft {
+  repo: GitHubRepoRef
+  branch: string
+  /** owner:branch as GitHub names the head of the new pull request. */
+  head: string
+  defaultBase: string
+  /** Branches of the GitHub repository (possible bases). */
+  bases: string[]
+  /** The branch is on GitHub with all its commits (otherwise push first). */
+  pushed: boolean
+  /** Local commits not on GitHub yet; null without an upstream. */
+  unpushed: number | null
+  /** An open pull request for this branch already, if any. */
+  existing: PullRequest | null
+  suggestedTitle: string
+  suggestedBody: string
+}
+
+export interface NewPullRequest {
+  title: string
+  body: string
+  base: string
+  draft: boolean
+}
+
 export interface DeviceCodeInfo {
   /** Code the user types at verificationUri, e.g. `ABCD-1234`. */
   userCode: string
@@ -588,6 +674,14 @@ export interface GitDesktopApi {
   githubSignOut(): Promise<void>
   /** Repositories the signed-in user can access (owned, collaborator, organization). */
   githubRepos(): Promise<GitHubRepo[]>
+
+  // Pull requests (GitHub)
+  pullRequests(repoId: string, state: 'open' | 'closed'): Promise<PullRequestList>
+  pullRequest(repoId: string, number: number): Promise<PullRequestDetail>
+  /** Fetch a pull request's branch and switch to it; resolves to the local branch name. */
+  checkoutPullRequest(repoId: string, number: number): Promise<string>
+  pullRequestDraft(repoId: string): Promise<PullRequestDraft>
+  createPullRequest(repoId: string, pr: NewPullRequest): Promise<PullRequest>
 }
 
 export const API_METHODS = [
@@ -662,7 +756,12 @@ export const API_METHODS = [
   'githubSignInWait',
   'githubSignInCancel',
   'githubSignOut',
-  'githubRepos'
+  'githubRepos',
+  'pullRequests',
+  'pullRequest',
+  'checkoutPullRequest',
+  'pullRequestDraft',
+  'createPullRequest'
 ] as const satisfies readonly (keyof GitDesktopApi)[]
 
 // Compile-time check: fails if a method of GitDesktopApi is missing from API_METHODS.
