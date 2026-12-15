@@ -59,7 +59,10 @@ export const SHORTCUTS: { group: string; items: ShortcutInfo[] }[] = [
     items: [
       { keys: 'F2', what: 'Rename the focused branch' },
       { keys: 'Delete', what: 'Delete the focused branch' },
-      { keys: '↑ ↓ Space', what: 'Move through changed lines and select them' },
+      { keys: 'Shift+↑ / Shift+↓', what: 'Select changed lines in a diff (Mod+click adds more)' },
+      { keys: 'Enter', what: 'Stage or unstage the selected lines' },
+      { keys: 'N / P', what: 'Next / previous hunk in a diff' },
+      { keys: 'Mod+F', what: 'Find in the diff (when it has focus)' },
       { keys: 'Alt+↑ / Alt+↓', what: 'Move a commit (history editor)' },
       { keys: 'P R S F D', what: 'Pick, reword, squash, fixup, drop (history editor)' }
     ]

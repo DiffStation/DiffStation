@@ -1,5 +1,6 @@
 // Everything the command palette offers, built from the app's current state.
 import type { Branch } from '../../shared/api'
+import { getDiffPrefs, setDiffPrefs } from './diffPrefs'
 import { moveUndo, useStore, type View } from './store'
 
 export interface Command {
@@ -275,6 +276,28 @@ export function buildCommands(s: State): Command[] {
       run: () => void s.updateSettings({ theme }).catch((e) => s.setError(String(e?.message ?? e)))
     })
   }
+  const diff = getDiffPrefs()
+  for (const [layout, title] of [
+    ['inline', 'Inline'],
+    ['split', 'Side by side']
+  ] as const) {
+    add({
+      id: `diff:${layout}`,
+      group: 'Diff',
+      title,
+      keywords: 'diff layout view split unified changes',
+      disabled: diff.layout === layout ? 'Already in use' : undefined,
+      run: () => setDiffPrefs({ layout })
+    })
+  }
+  add({
+    id: 'diff:wrap',
+    group: 'Diff',
+    title: diff.wrap ? 'Stop wrapping long lines' : 'Wrap long lines',
+    keywords: 'diff word wrap',
+    disabled: diff.layout === 'split' ? 'Only in the inline layout' : undefined,
+    run: () => setDiffPrefs({ wrap: !diff.wrap })
+  })
   if (s.account) {
     add({
       id: 'sign-out',

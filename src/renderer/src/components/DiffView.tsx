@@ -1,6 +1,9 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
-import { parseDiff, type DiffRow } from '../../../shared/diff'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { LineAction } from '../../../shared/patch'
+import { buildDiffDoc, type DiffDoc } from '../diffDoc'
+import { setDiffPrefs, useDiffPrefs } from '../diffPrefs'
+import { DiffEditors, type ZoneSlot } from './diffEditors'
 
 const ACTION_LABELS: Record<LineAction, string> = {
   stage: 'Stage',
@@ -20,92 +23,46 @@ interface Props {
   onOpenFile?(path: string, mode: 'history' | 'blame'): void
 }
 
-const isChange = (r: DiffRow) => r.kind === 'add' || r.kind === 'del'
+type MonacoModule = typeof import('../monaco')
+let monacoModule: MonacoModule | null = null
+let monacoLoading: Promise<MonacoModule> | null = null
 
-/** Mouse drag in progress: adding or removing the dragged range, on top of `base`. */
-interface Drag {
-  anchor: number
-  mode: 'add' | 'remove'
-  base: Set<number>
+/** Monaco is loaded the first time a diff is shown. */
+function useMonaco(): { module: MonacoModule | null; error: string | null } {
+  const [module, setModule] = useState(monacoModule)
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => {
+    if (module) return
+    monacoLoading ??= import('../monaco').then((m) => (monacoModule = m))
+    let live = true
+    monacoLoading.then(
+      (m) => live && setModule(m),
+      (e) => {
+        monacoLoading = null
+        if (live) setError(String(e?.message ?? e))
+      }
+    )
+    return () => {
+      live = false
+    }
+  }, [module])
+  return { module, error }
 }
 
+const plural = (n: number, one: string) => `${n.toLocaleString()} ${one}${n === 1 ? '' : 's'}`
+
 export function DiffView({ text, empty, actions = [], onLineAction, busy = false, onOpenFile }: Props) {
-  const rows = useMemo(() => parseDiff(text), [text])
+  const { module, error } = useMonaco()
+  const doc = useMemo(() => buildDiffDoc(text), [text])
+  const { layout, wrap } = useDiffPrefs()
+  const split = layout === 'split'
   const interactive = actions.length > 0 && !!onLineAction
-  const [selected, setSelected] = useState<Set<number>>(() => new Set())
-  /** Changed line the keyboard cursor is on (raw index), or null. */
-  const [cursor, setCursor] = useState<number | null>(null)
+  const hasCode = doc.files.length > 0
+  const [targets, setTargets] = useState<number[]>([])
+  const [slots, setSlots] = useState<ZoneSlot[]>([])
   const [announcement, setAnnouncement] = useState('')
-  // Range selection: Shift extends from `anchor`, on top of the selection as it was then (`base`).
-  const anchor = useRef<{ raw: number; base: Set<number> } | null>(null)
-  const drag = useRef<Drag | null>(null)
-  const container = useRef<HTMLDivElement>(null)
-
-  // A new diff (other file, or the same file after a change) clears the selection.
-  useEffect(() => {
-    setSelected(new Set())
-    setCursor(null)
-    anchor.current = null
-  }, [text])
-
-  // A drag ends wherever the mouse is released.
-  useEffect(() => {
-    const end = () => (drag.current = null)
-    window.addEventListener('mouseup', end)
-    return () => window.removeEventListener('mouseup', end)
-  }, [])
-
-  const changes = useMemo(() => rows.filter(isChange), [rows])
-  const position = useMemo(() => new Map(changes.map((r, i) => [r.raw, i])), [changes])
-  const hunkLines = useMemo(() => {
-    const map = new Map<number, number[]>()
-    for (const r of changes) map.set(r.hunk, [...(map.get(r.hunk) ?? []), r.raw])
-    return map
-  }, [changes])
-
-  // Keep the cursor line visible.
-  useEffect(() => {
-    if (cursor === null) return
-    container.current?.querySelector(`[data-raw="${cursor}"]`)?.scrollIntoView({ block: 'nearest' })
-  }, [cursor])
-
-  if (!text) return <div className="diff empty">{empty}</div>
-
-  /** Changed lines between two raw indices, inclusive. */
-  const range = (a: number, b: number) => {
-    const [from, to] = [Math.min(a, b), Math.max(a, b)]
-    return changes.filter((r) => r.raw >= from && r.raw <= to).map((r) => r.raw)
-  }
-
-  const setAnchor = (raw: number, base: Set<number>) => (anchor.current = { raw, base: new Set(base) })
-
-  const describe = (raw: number, sel: Set<number>) => {
-    const r = changes[position.get(raw)!]
-    const what = r.kind === 'add' ? `Added line ${r.newNo}` : `Removed line ${r.oldNo}`
-    return `${what}${sel.has(raw) ? ', selected' : ''}: ${r.text.trim() || 'blank'}. ${sel.size} selected.`
-  }
-
-  const moveTo = (raw: number, extend: boolean) => {
-    let next = selected
-    if (extend) {
-      if (!anchor.current) setAnchor(cursor ?? raw, selected)
-      next = new Set([...anchor.current!.base, ...range(anchor.current!.raw, raw)])
-      setSelected(next)
-    } else {
-      setAnchor(raw, selected)
-    }
-    setCursor(raw)
-    setAnnouncement(describe(raw, next))
-  }
-
-  const toggle = (raw: number) => {
-    const next = new Set(selected)
-    if (next.has(raw)) next.delete(raw)
-    else next.add(raw)
-    setSelected(next)
-    setAnchor(raw, next)
-    return next
-  }
+  const host = useRef<HTMLDivElement>(null)
+  const editors = useRef<DiffEditors | null>(null)
 
   const run = (action: LineAction, lines: number[]) => {
     if (busy || lines.length === 0 || !onLineAction || !actions.includes(action)) return
@@ -115,206 +72,227 @@ export function DiffView({ text, empty, actions = [], onLineAction, busy = false
     }
     void onLineAction(action, lines)
   }
+  const primary: LineAction = actions.includes('stage') ? 'stage' : 'unstage'
 
-  /** Lines a keyboard action applies to: the selection, or else the cursor line. */
-  const target = () => (selected.size > 0 ? [...selected] : cursor !== null ? [cursor] : [])
+  // The editors call back into whatever this render's props are.
+  const latest = useRef({ run, targets, primary, doc })
+  latest.current = { run, targets, primary, doc }
 
-  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (!interactive || changes.length === 0 || e.target !== e.currentTarget) return
-    const i = cursor === null ? -1 : position.get(cursor)!
-    const at = (k: number) => changes[Math.max(0, Math.min(changes.length - 1, k))].raw
-    const hunkStart = (dir: 1 | -1) => {
-      const hunk = cursor === null ? (dir === 1 ? -1 : Infinity) : changes[i].hunk
-      const r = dir === 1 ? changes.find((c) => c.hunk > hunk) : [...changes].reverse().find((c) => c.hunk < hunk)
-      return r ? hunkLines.get(r.hunk)![0] : null
+  useEffect(() => {
+    if (!module || !host.current || !hasCode) return
+    const e = new DiffEditors(module, host.current, split, wrap, interactive, {
+      onTargets: setTargets,
+      onZones: setSlots,
+      onAnnounce: setAnnouncement,
+      onKey: (key) => {
+        const { run, targets, primary } = latest.current
+        run(key === 'primary' ? primary : 'discard', targets)
+      }
+    })
+    editors.current = e
+    e.setDoc(latest.current.doc)
+    return () => {
+      e.dispose()
+      editors.current = null
+      setSlots([])
+      setTargets([])
     }
-    const key = e.key
-    let handled = true
+    // wrap is applied below without recreating the editors.
+  }, [module, split, hasCode, interactive])
 
-    if (key === 'ArrowDown' || key === 'j') moveTo(at(i + 1), e.shiftKey)
-    else if (key === 'ArrowUp' || key === 'k') moveTo(at(i === -1 ? 0 : i - 1), e.shiftKey)
-    else if (key === 'Home') moveTo(at(0), e.shiftKey)
-    else if (key === 'End') moveTo(at(changes.length - 1), e.shiftKey)
-    else if (key === 'n' || key === 'p') {
-      const raw = hunkStart(key === 'n' ? 1 : -1)
-      if (raw !== null) moveTo(raw, false)
-    } else if (key === ' ') {
-      const raw = cursor ?? at(0)
-      setCursor(raw)
-      setAnnouncement(describe(raw, toggle(raw)))
-    } else if (key === 'a' && (e.ctrlKey || e.metaKey)) {
-      const all = new Set(changes.map((r) => r.raw))
-      setSelected(all)
-      setAnnouncement(`All ${all.size} changed lines selected.`)
-    } else if (key === 'Escape' && selected.size > 0) {
-      setSelected(new Set())
-      anchor.current = null
-      setAnnouncement('Selection cleared.')
-    } else if (key === 'Enter') run(actions.includes('stage') ? 'stage' : 'unstage', target())
-    else if (key === 'Delete' || key === 'Backspace') run('discard', target())
-    else handled = false
+  useEffect(() => editors.current?.setDoc(doc), [doc])
+  useEffect(() => editors.current?.setWrap(wrap), [wrap])
 
-    if (handled) e.preventDefault()
-  }
+  if (!text) return <div className="diff empty">{empty}</div>
 
-  const onRowMouseDown = (e: MouseEvent, raw: number) => {
-    if (e.button !== 0) return
-    e.preventDefault() // no text selection while selecting lines
-    container.current?.focus({ preventScroll: true })
-    if (e.shiftKey && anchor.current) {
-      setSelected(new Set([...anchor.current.base, ...range(anchor.current.raw, raw)]))
-    } else {
-      const mode = selected.has(raw) ? 'remove' : 'add'
-      drag.current = { anchor: raw, mode, base: new Set(selected) }
-      const next = new Set(selected)
-      if (mode === 'add') next.add(raw)
-      else next.delete(raw)
-      setSelected(next)
-      setAnchor(raw, next)
-    }
-    setCursor(raw)
-  }
-
-  const onRowMouseEnter = (raw: number) => {
-    const d = drag.current
-    if (!d) return
-    const next = new Set(d.base)
-    for (const r of range(d.anchor, raw)) {
-      if (d.mode === 'add') next.add(r)
-      else next.delete(r)
-    }
-    setSelected(next)
-    setCursor(raw)
-  }
-
-  const count = selected.size
-  const primary = actions.includes('stage') ? 'Enter stages' : 'Enter unstages'
+  const count = targets.length
+  const added = doc.files.reduce((s, f) => s + f.added, 0)
+  const removed = doc.files.reduce((s, f) => s + f.removed, 0)
 
   return (
     <div className="diff-pane">
-      {interactive && (
-        <div className="diff-toolbar" role="toolbar" aria-label="Line actions">
-          {count === 0 ? (
-            <span className="muted">
-              Click or drag to select changed lines.{' '}
-              <span className="keys">
-                <kbd>↑</kbd>
-                <kbd>↓</kbd> move · <kbd>Space</kbd> select · <kbd>Shift</kbd>+<kbd>↑↓</kbd> extend · {primary}
-                {actions.includes('discard') ? (
-                  <>
-                    {' '}
-                    · <kbd>Del</kbd> discards
-                  </>
-                ) : null}
+      {hasCode && (
+        <div className="diff-toolbar" role="toolbar" aria-label="Diff">
+          {interactive ? (
+            count === 0 ? (
+              <span className="muted diff-hint">
+                Select changed lines with the mouse or <kbd>Shift</kbd>+<kbd>↑↓</kbd>{' '}
+                <span className="keys">
+                  · <kbd>Enter</kbd> {primary === 'stage' ? 'stages' : 'unstages'}
+                  {actions.includes('discard') && (
+                    <>
+                      {' '}
+                      · <kbd>Del</kbd> discards
+                    </>
+                  )}{' '}
+                  · <kbd>N</kbd> / <kbd>P</kbd> hunks
+                </span>
               </span>
-            </span>
+            ) : (
+              <>
+                <span>{plural(count, 'line')} selected</span>
+                {actions.map((a) => (
+                  <button
+                    key={a}
+                    className={a === 'discard' ? 'small danger' : 'small primary'}
+                    disabled={busy}
+                    onClick={() => run(a, targets)}
+                  >
+                    {ACTION_LABELS[a]} {count === 1 ? 'line' : 'lines'}
+                  </button>
+                ))}
+              </>
+            )
           ) : (
-            <>
-              <span>
-                {count} line{count === 1 ? '' : 's'} selected
-              </span>
-              {actions.map((a) => (
-                <button
-                  key={a}
-                  className={a === 'discard' ? 'small danger' : 'small primary'}
-                  disabled={busy}
-                  onClick={() => run(a, [...selected])}
-                >
-                  {ACTION_LABELS[a]} {count === 1 ? 'line' : 'lines'}
-                </button>
+            <span className="muted diff-summary">
+              {doc.files.length > 1 && <>{plural(doc.files.length, 'file')} · </>}
+              <span className="diff-added">+{added.toLocaleString()}</span>{' '}
+              <span className="diff-removed">−{removed.toLocaleString()}</span>
+            </span>
+          )}
+          <span className="spacer" />
+          {doc.files.length > 1 && (
+            <select
+              className="diff-file-jump"
+              aria-label="Go to file"
+              value=""
+              onChange={(e) => editors.current?.revealFile(Number(e.target.value))}
+            >
+              <option value="" disabled>
+                Go to file…
+              </option>
+              {doc.files.map((f, i) => (
+                <option key={i} value={i}>
+                  {f.title}
+                </option>
               ))}
-              <button className="small ghost" onClick={() => setSelected(new Set())}>
-                Clear
-              </button>
-            </>
+            </select>
+          )}
+          <div className="segmented" role="group" aria-label="Diff layout">
+            <button className={`small ${split ? '' : 'active'}`} aria-pressed={!split} onClick={() => setDiffPrefs({ layout: 'inline' })}>
+              Inline
+            </button>
+            <button className={`small ${split ? 'active' : ''}`} aria-pressed={split} onClick={() => setDiffPrefs({ layout: 'split' })}>
+              Side by side
+            </button>
+          </div>
+          {!split && (
+            <button
+              className="small"
+              aria-pressed={wrap}
+              title="Wrap long lines"
+              onClick={() => setDiffPrefs({ wrap: !wrap })}
+            >
+              Wrap
+            </button>
           )}
         </div>
       )}
-      <div
-        ref={container}
-        className={`diff ${interactive ? 'interactive' : ''}`}
-        role={interactive ? 'listbox' : 'region'}
-        aria-label={interactive ? 'Changed lines: arrow keys to move, Space to select' : 'Diff'}
-        aria-multiselectable={interactive || undefined}
-        aria-activedescendant={interactive && cursor !== null ? `dl-${cursor}` : undefined}
-        tabIndex={interactive ? 0 : undefined}
-        onKeyDown={onKeyDown}
-        onFocus={(e) => {
-          // Entering with Tab puts the cursor on the first change.
-          if (interactive && e.target === e.currentTarget && cursor === null && changes.length > 0) {
-            setCursor(changes[0].raw)
-            setAnnouncement(describe(changes[0].raw, selected))
-          }
-        }}
-      >
-        {rows.map((r) => {
-          if (r.kind === 'hunk' && interactive && hunkLines.has(r.hunk)) {
-            return (
-              <div key={r.raw} className="dl hunk" role="presentation">
-                <span className="code">{r.text}</span>
-                <span className="hunk-actions">
-                  {actions.map((a) => (
-                    <button
-                      key={a}
-                      className={`small ${a === 'discard' ? 'danger' : ''}`}
-                      disabled={busy}
-                      onClick={() => run(a, hunkLines.get(r.hunk)!)}
-                    >
-                      {ACTION_LABELS[a]} hunk
-                    </button>
-                  ))}
-                </span>
-              </div>
-            )
-          }
-          if (r.kind === 'file' && onOpenFile && r.path) {
-            const path = r.path
-            return (
-              <div key={r.raw} className="dl file with-actions" role={interactive ? 'presentation' : undefined}>
-                <span className="ln" />
-                <span className="ln" />
-                <span className="code">{r.text}</span>
-                <span className="hunk-actions">
-                  <button className="small ghost" onClick={() => onOpenFile(path, 'history')} title={`History of ${path}`}>
-                    History
-                  </button>
-                  <button className="small ghost" onClick={() => onOpenFile(path, 'blame')} title={`Blame ${path}`}>
-                    Blame
-                  </button>
-                </span>
-              </div>
-            )
-          }
-          const selectable = interactive && isChange(r)
-          const classes = [
-            'dl',
-            r.kind,
-            selectable && 'selectable',
-            selected.has(r.raw) && 'selected',
-            selectable && cursor === r.raw && 'cursor'
-          ]
-          return (
-            <div
-              key={r.raw}
-              id={selectable ? `dl-${r.raw}` : undefined}
-              data-raw={selectable ? r.raw : undefined}
-              className={classes.filter(Boolean).join(' ')}
-              role={selectable ? 'option' : interactive ? 'presentation' : undefined}
-              aria-selected={selectable ? selected.has(r.raw) : undefined}
-              onMouseDown={selectable ? (e) => onRowMouseDown(e, r.raw) : undefined}
-              onMouseEnter={selectable ? () => onRowMouseEnter(r.raw) : undefined}
-            >
-              <span className="ln">{r.oldNo ?? ''}</span>
-              <span className="ln">{r.newNo ?? ''}</span>
-              <span className="code">{r.text || ' '}</span>
-            </div>
-          )
-        })}
+      {doc.preamble.length > 0 && (
+        <pre className={`diff-preamble ${hasCode ? '' : 'alone'}`} tabIndex={0} aria-label="Details">
+          {doc.preamble.join('\n')}
+        </pre>
+      )}
+      {hasCode &&
+        (error ? (
+          <div className="diff empty">Couldn’t load the diff viewer: {error}</div>
+        ) : (
+          <>
+            {!module && <div className="diff empty">Loading…</div>}
+            {/* Filled by DiffEditors, not React. */}
+            <div ref={host} className={`diff-editors ${split ? 'split' : 'inline'}`} hidden={!module} />
+          </>
+        ))}
+      {slots.map((s) =>
+        createPortal(
+          <ZoneContent
+            slot={s}
+            doc={doc}
+            split={split}
+            actions={interactive ? actions : []}
+            busy={busy}
+            run={run}
+            onOpenFile={onOpenFile}
+          />,
+          s.node,
+          s.key
+        )
+      )}
+      <div className="sr-only" aria-live="polite">
+        {announcement}
       </div>
-      {interactive && (
-        <div className="sr-only" aria-live="polite">
-          {announcement}
+    </div>
+  )
+}
+
+interface ZoneProps {
+  slot: ZoneSlot
+  doc: DiffDoc
+  split: boolean
+  actions: LineAction[]
+  busy: boolean
+  run(action: LineAction, lines: number[]): void
+  onOpenFile?(path: string, mode: 'history' | 'blame'): void
+}
+
+/** A file or hunk header inside the editor. In side by side, the text is on the left and the buttons on the right. */
+function ZoneContent({ slot, doc, split, actions, busy, run, onOpenFile }: ZoneProps) {
+  const { zone } = slot
+  // The doc can be newer than the zones for one render.
+  if (zone.kind === 'truncated') return <div className="md-zone-inner md-truncated">Diff truncated: too large to display</div>
+  const showText = !split || slot.editor === 0
+  const showButtons = !split || slot.editor === 1
+
+  if (zone.kind === 'file') {
+    const f = doc.files[zone.file]
+    if (!f) return null
+    return (
+      <div className="md-zone-inner">
+        <div className="md-file">
+          {showText && (
+            <>
+              <span className="md-file-title" title={f.title}>
+                {f.title}
+              </span>
+              <span className="diff-added">+{f.added}</span>
+              <span className="diff-removed">−{f.removed}</span>
+            </>
+          )}
+          {showButtons && onOpenFile && (
+            <span className="md-actions">
+              <button className="small ghost" onClick={() => onOpenFile(f.path, 'history')} title={`History of ${f.path}`}>
+                History
+              </button>
+              <button className="small ghost" onClick={() => onOpenFile(f.path, 'blame')} title={`Blame ${f.path}`}>
+                Blame
+              </button>
+            </span>
+          )}
         </div>
+        {showText && f.meta.map((m, i) => <div key={i} className="md-meta">{m}</div>)}
+        {!showText && f.meta.map((_, i) => <div key={i} className="md-meta" />)}
+      </div>
+    )
+  }
+
+  const h = doc.hunks[zone.hunk]
+  if (!h) return null
+  return (
+    <div className="md-zone-inner md-hunk">
+      {showText && <span className="md-hunk-text">{h.header}</span>}
+      {showButtons && actions.length > 0 && h.changes.length > 0 && (
+        <span className="md-actions">
+          {actions.map((a) => (
+            <button
+              key={a}
+              className={`small ${a === 'discard' ? 'danger' : ''}`}
+              disabled={busy}
+              onClick={() => run(a, h.changes)}
+            >
+              {ACTION_LABELS[a]} hunk
+            </button>
+          ))}
+        </span>
       )}
     </div>
   )

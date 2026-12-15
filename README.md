@@ -12,7 +12,7 @@ Built with Electron, React, TypeScript and [dugite](https://github.com/desktop/d
 
 - Add, clone and create repositories, with a repository switcher
 - Changes view: unstaged and staged lists, stage/unstage per file or all, discard (new files go to the Recycle Bin)
-- Diff viewer with line numbers
+- Diff viewer built on Monaco: inline or side by side, syntax highlighting, stage or discard single lines and hunks
 - Commit, and amend the last commit
 - History with a **commit graph** (all branches), ref badges and a commit diff
 - Local and remote branches: double-click to check out, create a branch

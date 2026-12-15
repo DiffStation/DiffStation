@@ -417,56 +417,6 @@ button.icon.danger:hover:not(:disabled) {
   font-family: inherit;
   color: var(--muted);
 }
-.dl {
-  display: flex;
-  min-width: max-content;
-}
-.dl .ln {
-  width: 48px;
-  flex-shrink: 0;
-  padding-right: 8px;
-  text-align: right;
-  color: var(--faint);
-  user-select: none;
-}
-.dl .code {
-  white-space: pre;
-  padding-left: 8px;
-  padding-right: 16px;
-}
-.dl.add {
-  background: var(--add-bg);
-}
-.dl.add .code::before {
-  content: '+';
-  margin-left: -8px;
-  color: var(--add);
-}
-.dl.del {
-  background: var(--del-bg);
-}
-.dl.del .code::before {
-  content: '-';
-  margin-left: -8px;
-  color: var(--del);
-}
-.dl.hunk {
-  background: var(--hunk-bg);
-  color: var(--accent);
-}
-.dl.meta {
-  color: var(--muted);
-}
-.dl.file {
-  position: sticky;
-  top: 0;
-  background: var(--bg-3);
-  border-top: 1px solid var(--line);
-  border-bottom: 1px solid var(--line);
-  font-weight: 700;
-  color: var(--strong);
-}
-
 /* History */
 .commit-list {
   overflow: auto;
@@ -844,39 +794,6 @@ button.danger {
 button.danger:hover:not(:disabled) {
   background: var(--danger-bg);
 }
-.dl.hunk {
-  align-items: center;
-}
-.dl.hunk .code {
-  flex: 1;
-  padding-left: 10px;
-}
-.hunk-actions {
-  display: flex;
-  gap: 4px;
-  padding: 2px 8px;
-  font-family: system-ui, sans-serif;
-}
-.hunk-actions button {
-  padding: 0 8px;
-  line-height: 18px;
-}
-.diff.interactive .dl.selectable {
-  cursor: pointer;
-}
-.diff.interactive .dl.selectable:hover {
-  filter: brightness(1.25);
-}
-.dl.selected {
-  box-shadow: inset 3px 0 0 var(--accent);
-}
-.dl.add.selected {
-  background: rgba(63, 185, 80, 0.32);
-}
-.dl.del.selected {
-  background: rgba(248, 81, 73, 0.32);
-}
-
 /* Merge / rebase in progress */
 .changes-root {
   flex: 1;
@@ -1205,15 +1122,6 @@ button.link:hover:not(:disabled) {
 }
 
 /* Keyboard line selection */
-.diff.interactive:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-}
-.diff.interactive:focus .dl.cursor,
-.diff.interactive:focus-within .dl.cursor {
-  outline: 1px solid var(--accent);
-  outline-offset: -1px;
-}
 .diff-toolbar .keys {
   margin-left: 6px;
   white-space: nowrap;
@@ -1443,16 +1351,6 @@ kbd {
   border-radius: 6px;
   background: var(--warn-bg);
 }
-.dl.file.with-actions {
-  align-items: center;
-}
-.dl.file.with-actions .code {
-  flex: 1;
-}
-.dl.file.with-actions .hunk-actions {
-  font-weight: 400;
-}
-
 /* ---- Files: picker, file history, blame ---- */
 .files-view {
   flex: 1;
@@ -2890,4 +2788,242 @@ kbd {
 }
 .commit-list-spacer {
   flex: none;
+}
+
+/* ---- Diff viewer (Monaco) ---- */
+:root {
+  --tk-comment: #7d8590;
+  --tk-string: #a5d6ff;
+  --tk-keyword: #ff7b72;
+  --tk-number: #79c0ff;
+  --tk-type: #ffa657;
+  --tk-tag: #7ee787;
+  --tk-constant: #d2a8ff;
+  --tk-variable: #ffa198;
+  --tk-regexp: #7ee787;
+  --md-target: rgba(79, 157, 255, 0.22);
+}
+:root[data-theme='light'] {
+  --tk-comment: #6e7781;
+  --tk-string: #0a3069;
+  --tk-keyword: #cf222e;
+  --tk-number: #0550ae;
+  --tk-type: #953800;
+  --tk-tag: #116329;
+  --tk-constant: #8250df;
+  --tk-variable: #953800;
+  --tk-regexp: #116329;
+  --md-target: rgba(31, 111, 214, 0.16);
+}
+.diff-toolbar .spacer {
+  flex: 1;
+}
+.diff-toolbar > * {
+  flex-shrink: 0;
+}
+.diff-toolbar > .diff-hint,
+.diff-toolbar > .diff-file-jump {
+  flex-shrink: 1;
+}
+.diff-toolbar button {
+  white-space: nowrap;
+}
+.diff-toolbar .segmented button {
+  padding: 0 8px;
+}
+.diff-hint {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.diff-added {
+  color: var(--add);
+}
+.diff-removed {
+  color: var(--del);
+}
+.diff-file-jump {
+  max-width: 260px;
+  font-size: 12px;
+}
+.diff-preamble {
+  margin: 0;
+  max-height: 30%;
+  overflow: auto;
+  flex-shrink: 0;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--muted);
+  white-space: pre;
+}
+.diff-preamble.alone {
+  flex: 1;
+  max-height: none;
+  border-bottom: 0;
+}
+.diff-editors {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.diff-editors[hidden] {
+  display: none;
+}
+.md-side {
+  flex: 1;
+  min-width: 0;
+  position: relative;
+}
+.diff-editors.split .md-side + .md-side {
+  border-left: 1px solid var(--line);
+}
+.md-side .monaco-editor {
+  --vscode-editor-font-family: var(--mono);
+}
+.md-add {
+  background: var(--add-bg);
+}
+.md-del {
+  background: var(--del-bg);
+}
+.md-margin-add {
+  background: var(--add-bg);
+}
+.md-margin-del {
+  background: var(--del-bg);
+}
+.md-sign::before {
+  display: block;
+  width: 100%;
+  text-align: center;
+  font-family: var(--mono);
+}
+.md-sign-add::before {
+  content: '+';
+  color: var(--add);
+}
+.md-sign-del::before {
+  content: '−';
+  color: var(--del);
+}
+.md-target {
+  background: var(--md-target);
+}
+.md-target-margin {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.md-noeol {
+  color: var(--faint);
+  font-style: italic;
+}
+/* Zones: positioned by Monaco inside the scrolled content, so their contents are moved back
+   by the horizontal scroll (--md-sl) and sized to the visible width (--md-w). */
+.md-zone {
+  overflow: hidden;
+}
+.md-zone-inner {
+  box-sizing: border-box;
+  width: var(--md-w, 100%);
+  height: 100%;
+  transform: translateX(var(--md-sl, 0));
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  font-size: 12px;
+}
+.md-zone-filler {
+  background: repeating-linear-gradient(-45deg, transparent 0 6px, var(--hover) 6px 12px);
+}
+.md-file {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 10px;
+  background: var(--bg-3);
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  box-sizing: border-box;
+}
+.md-file-title {
+  font-weight: 700;
+  color: var(--strong);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.md-actions {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.md-actions button {
+  padding: 0 8px;
+  line-height: 18px;
+}
+.md-meta {
+  height: 18px;
+  padding: 0 10px;
+  color: var(--muted);
+  font-family: var(--mono);
+  line-height: 18px;
+}
+.md-hunk {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  background: var(--hunk-bg);
+}
+.md-hunk-text {
+  color: var(--accent);
+  font-family: var(--mono);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.md-truncated {
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  color: var(--warn-text);
+  background: var(--warn-bg);
+}
+.md-side .tk-c {
+  color: var(--tk-comment);
+  font-style: italic;
+}
+.md-side .tk-s {
+  color: var(--tk-string);
+}
+.md-side .tk-k {
+  color: var(--tk-keyword);
+}
+.md-side .tk-n {
+  color: var(--tk-number);
+}
+.md-side .tk-t {
+  color: var(--tk-type);
+}
+.md-side .tk-g {
+  color: var(--tk-tag);
+}
+.md-side .tk-a {
+  color: var(--tk-constant);
+}
+.md-side .tk-v {
+  color: var(--tk-variable);
+}
+.md-side .tk-r {
+  color: var(--tk-regexp);
+}
+/* A hunk often starts inside a block, so a closing bracket without its opening one is normal here. */
+.md-side .monaco-editor .unexpected-closing-bracket {
+  color: inherit;
 }
