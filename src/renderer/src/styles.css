@@ -3027,3 +3027,36 @@ kbd {
 .md-side .monaco-editor .unexpected-closing-bracket {
   color: inherit;
 }
+/* Changed words inside a changed line, and the unchanged lines a diff leaves out. */
+:root {
+  --md-word-add: rgba(63, 185, 80, 0.38);
+  --md-word-del: rgba(248, 81, 73, 0.38);
+}
+:root[data-theme='light'] {
+  --md-word-add: rgba(26, 127, 55, 0.25);
+  --md-word-del: rgba(201, 37, 47, 0.22);
+}
+.md-side .md-word-add {
+  background: var(--md-word-add);
+  border-radius: 2px;
+}
+.md-side .md-word-del {
+  background: var(--md-word-del);
+  border-radius: 2px;
+}
+.md-actions + .md-actions {
+  margin-left: 0;
+}
+.md-expand {
+  flex-shrink: 0;
+  padding: 0 6px;
+  line-height: 18px;
+  color: var(--accent);
+  white-space: nowrap;
+}
+.md-more {
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  background: var(--hunk-bg);
+}

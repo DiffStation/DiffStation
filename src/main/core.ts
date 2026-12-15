@@ -16,6 +16,7 @@ import type {
   RepoInfo
 } from '../shared/api'
 import { repoNameFromUrl } from '../shared/repoName'
+import * as blobCmd from './git/blobs'
 import * as cmd from './git/commands'
 import * as compareCmd from './git/compare'
 import * as undoCmd from './git/undo'
@@ -229,6 +230,7 @@ export function createCore(host: Host) {
     log: inRepo(cmd.log),
     // Read-only and cheap: outside the queue, so refreshes can skip an unchanged history quickly.
     logSignature: async (repoId: string) => cmd.logSignature((await repos.getRepo(repoId)).path),
+    blobs: async (repoId: string, oids: string[]) => blobCmd.blobs((await repos.getRepo(repoId)).path, oids),
     showCommit: inRepo(cmd.showCommit),
     branches: inRepo(cmd.branches),
     // Read-only: outside the repository's queue, so comparing never waits behind a fetch.

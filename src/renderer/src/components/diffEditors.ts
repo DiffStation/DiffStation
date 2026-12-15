@@ -11,10 +11,12 @@ type Editor = Monaco.editor.IStandaloneCodeEditor
 
 export const LINE_HEIGHT = 19
 const TOKEN_MARGIN = 300
+/** Files longer than this (old + new lines) are highlighted from the diff's lines only. */
+const MAX_WHOLE_LINES = 40_000
 
 export function zoneHeight(z: Zone, doc: DiffDoc): number {
   if (z.kind === 'file') return 30 + 18 * doc.files[z.file].meta.length
-  if (z.kind === 'hunk') return 26
+  if (z.kind === 'hunk' || z.kind === 'more') return 26
   if (z.kind === 'filler') return z.lines * LINE_HEIGHT
   return 32
 }
@@ -302,6 +304,12 @@ export class DiffEditors {
             }
           })
         }
+        for (const [a, b] of l.words ?? []) {
+          decos.push({
+            range: new Range(n, a + 1, n, b + 1),
+            options: { inlineClassName: l.kind === 'add' ? 'md-word-add' : 'md-word-del' }
+          })
+        }
         if (l.noEol) {
           decos.push({
             range: new Range(n, Number.MAX_SAFE_INTEGER, n, Number.MAX_SAFE_INTEGER),
@@ -314,6 +322,12 @@ export class DiffEditors {
   }
 
   private tokensFor(l: DocLine): TokenSpan[] | null {
+    const f = this.doc!.files[l.file]
+    // Whole files highlight correctly (a hunk can start inside a comment); very long ones are
+    // too slow to tokenize at once, so they use only the lines in the diff.
+    const whole = !!f.fullOld && !!f.fullNew && f.fullOld.length + f.fullNew.length <= MAX_WHOLE_LINES
+    const index = whole ? (l.side === 'old' ? l.oldNo! : l.newNo!) - 1 : l.sideIndex
+    if (index < 0) return null
     const key = `${l.file}:${l.side}`
     let spans = this.tokens.get(key)
     if (!spans) {
@@ -325,11 +339,11 @@ export class DiffEditors {
         })
         return null
       }
-      const f = this.doc!.files[l.file]
-      spans = this.m.tokenizeLines(l.side === 'old' ? f.oldText : f.newText, lang)
+      const text = whole ? (l.side === 'old' ? f.fullOld! : f.fullNew!) : l.side === 'old' ? f.oldText : f.newText
+      spans = this.m.tokenizeLines(text, lang)
       this.tokens.set(key, spans)
     }
-    return spans[l.sideIndex] ?? null
+    return spans[index] ?? null
   }
 
   /** Syntax colors for the lines around the visible ones (decorating every line of a big diff is slow). */

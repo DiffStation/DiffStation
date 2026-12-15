@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import type { LineAction } from '../../../shared/patch'
 import { buildDiffDoc, type DiffDoc } from '../diffDoc'
 import { setDiffPrefs, useDiffPrefs } from '../diffPrefs'
+import { useStore } from '../store'
 import { DiffEditors, type ZoneSlot } from './diffEditors'
 
 const ACTION_LABELS: Record<LineAction, string> = {
@@ -51,9 +52,82 @@ function useMonaco(): { module: MonacoModule | null; error: string | null } {
 
 const plural = (n: number, one: string) => `${n.toLocaleString()} ${one}${n === 1 ? '' : 's'}`
 
+// Old file texts by blob id (a blob never changes), shared by every diff view.
+const blobCache = new Map<string, string>()
+const BLOB_CACHE_MAX = 600
+
+function cachedBlob(oid: string): string | undefined {
+  return blobCache.get(oid)
+}
+
+function remember(oid: string, text: string): void {
+  blobCache.delete(oid)
+  blobCache.set(oid, text)
+  // Oldest first in a Map: drop from the front.
+  while (blobCache.size > BLOB_CACHE_MAX) blobCache.delete(blobCache.keys().next().value!)
+}
+
 export function DiffView({ text, empty, actions = [], onLineAction, busy = false, onOpenFile }: Props) {
   const { module, error } = useMonaco()
-  const doc = useMemo(() => buildDiffDoc(text), [text])
+  const repoId = useStore((s) => s.repoId)
+  const base = useMemo(() => buildDiffDoc(text), [text])
+  /** Bumped when old file texts arrive. */
+  const [blobsLoaded, setBlobsLoaded] = useState(0)
+  /** Gaps shown in this diff ("file:gap"); forgotten when the diff text changes. */
+  const [gaps, setGaps] = useState<{ text: string; keys: Set<string> }>({ text: '', keys: new Set() })
+  /** Files shown whole, by path; kept while the diff changes (e.g. staging lines of that file). */
+  const [wholeFiles, setWholeFiles] = useState<Set<string>>(() => new Set())
+
+  // The old side of each file, for the unchanged lines the diff leaves out and whole-file highlighting.
+  useEffect(() => {
+    if (!repoId) return
+    const need = [
+      ...new Set(base.files.filter((f) => f.oldOid && f.hunkCount > 0 && cachedBlob(f.oldOid) === undefined).map((f) => f.oldOid!))
+    ].slice(0, 400)
+    if (need.length === 0) return
+    let live = true
+    window.api.blobs(repoId, need).then(
+      (texts) => {
+        texts.forEach((t, i) => t !== null && remember(need[i], t))
+        if (live) setBlobsLoaded((n) => n + 1)
+      },
+      () => undefined // Without them the diff still works, just without expanding.
+    )
+    return () => {
+      live = false
+    }
+  }, [base, repoId])
+
+  const doc = useMemo(() => {
+    const oldTexts = new Map<number, string>()
+    base.files.forEach((f, i) => {
+      const t = f.oldOid ? cachedBlob(f.oldOid) : undefined
+      if (t !== undefined) oldTexts.set(i, t)
+    })
+    if (oldTexts.size === 0) return base
+    const keys = gaps.text === text ? gaps.keys : new Set<string>()
+    return buildDiffDoc(text, {
+      oldTexts,
+      expanded: (file, gap) => wholeFiles.has(base.files[file].path) || keys.has(`${file}:${gap}`)
+    })
+    // blobsLoaded: the cache changed.
+  }, [base, text, gaps, wholeFiles, blobsLoaded])
+
+  const showGap = (file: number, gap: number) =>
+    setGaps((g) => ({ text, keys: new Set([...(g.text === text ? g.keys : []), `${file}:${gap}`]) }))
+  const setWhole = (path: string, whole: boolean) => {
+    setWholeFiles((w) => {
+      const next = new Set(w)
+      if (whole) next.add(path)
+      else next.delete(path)
+      return next
+    })
+    if (!whole) {
+      // Collapsing also hides the gaps opened one by one.
+      const file = doc.files.findIndex((f) => f.path === path)
+      setGaps((g) => ({ text, keys: new Set([...(g.text === text ? g.keys : [])].filter((k) => !k.startsWith(`${file}:`))) }))
+    }
+  }
   const { layout, wrap } = useDiffPrefs()
   const split = layout === 'split'
   const interactive = actions.length > 0 && !!onLineAction
@@ -213,6 +287,9 @@ export function DiffView({ text, empty, actions = [], onLineAction, busy = false
             busy={busy}
             run={run}
             onOpenFile={onOpenFile}
+            onShowGap={showGap}
+            whole={wholeFiles}
+            onWhole={setWhole}
           />,
           s.node,
           s.key
@@ -233,15 +310,34 @@ interface ZoneProps {
   busy: boolean
   run(action: LineAction, lines: number[]): void
   onOpenFile?(path: string, mode: 'history' | 'blame'): void
+  onShowGap(file: number, gap: number): void
+  whole: Set<string>
+  onWhole(path: string, whole: boolean): void
 }
 
 /** A file or hunk header inside the editor. In side by side, the text is on the left and the buttons on the right. */
-function ZoneContent({ slot, doc, split, actions, busy, run, onOpenFile }: ZoneProps) {
+const lines = (n: number) => `${n.toLocaleString()} unchanged line${n === 1 ? '' : 's'}`
+
+function ZoneContent({ slot, doc, split, actions, busy, run, onOpenFile, onShowGap, whole, onWhole }: ZoneProps) {
   const { zone } = slot
   // The doc can be newer than the zones for one render.
   if (zone.kind === 'truncated') return <div className="md-zone-inner md-truncated">Diff truncated: too large to display</div>
   const showText = !split || slot.editor === 0
   const showButtons = !split || slot.editor === 1
+
+  if (zone.kind === 'more') {
+    const f = doc.files[zone.file]
+    if (!f || f.hiddenBelow === 0) return null
+    return (
+      <div className="md-zone-inner md-more">
+        {showText && (
+          <button className="small ghost md-expand" onClick={() => onShowGap(zone.file, f.hunkCount)}>
+            ↓ Show {lines(f.hiddenBelow)}
+          </button>
+        )}
+      </div>
+    )
+  }
 
   if (zone.kind === 'file') {
     const f = doc.files[zone.file]
@@ -257,6 +353,19 @@ function ZoneContent({ slot, doc, split, actions, busy, run, onOpenFile }: ZoneP
               <span className="diff-added">+{f.added}</span>
               <span className="diff-removed">−{f.removed}</span>
             </>
+          )}
+          {showButtons && (f.hasHidden || whole.has(f.path)) && (
+            <span className="md-actions">
+              {f.hasHidden ? (
+                <button className="small ghost" onClick={() => onWhole(f.path, true)} title="Show the unchanged lines too">
+                  Whole file
+                </button>
+              ) : (
+                <button className="small ghost" onClick={() => onWhole(f.path, false)} title="Show only the changes">
+                  Changes only
+                </button>
+              )}
+            </span>
           )}
           {showButtons && onOpenFile && (
             <span className="md-actions">
@@ -279,6 +388,11 @@ function ZoneContent({ slot, doc, split, actions, busy, run, onOpenFile }: ZoneP
   if (!h) return null
   return (
     <div className="md-zone-inner md-hunk">
+      {showText && h.hiddenAbove > 0 && (
+        <button className="small ghost md-expand" title="Show the unchanged lines above" onClick={() => onShowGap(h.file, h.index)}>
+          ↑ {lines(h.hiddenAbove)}
+        </button>
+      )}
       {showText && <span className="md-hunk-text">{h.header}</span>}
       {showButtons && actions.length > 0 && h.changes.length > 0 && (
         <span className="md-actions">

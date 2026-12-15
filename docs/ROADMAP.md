@@ -27,7 +27,7 @@ Goal: everyday simplicity together with the power features of advanced Git clien
 ## Phase 2: Power staging
 - [x] Stage / unstage / discard **individual hunks and lines** (partial patch + `git apply`)
 - [x] Keyboard line selection in the diff (Shift+arrows, Ctrl+click for more), drag to select
-- [x] Monaco-based diff: inline and side by side (aligned, scrolling together), syntax highlighting for ~80 languages, line and hunk staging in both layouts, N / P to move between hunks, Find (Ctrl+F), go to file, only visible lines rendered
+- [x] Monaco-based diff: inline and side by side (aligned, scrolling together), syntax highlighting for ~80 languages (from the whole file, so a hunk starting inside a comment is still right), changed words marked within lines, unchanged lines between hunks can be shown (or the whole file), line and hunk staging in both layouts, N / P to move between hunks, Find (Ctrl+F), go to file, only visible lines rendered
 - [x] Stash: save (optionally with untracked files, or staged changes only), list, view, apply, pop, drop
 - [x] Cherry-pick and revert from History (context menu and buttons; conflicts go to the merge editor)
 - [x] Reset (soft / mixed / hard) from History, with a preview of what it changes and Undo

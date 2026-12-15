@@ -688,6 +688,8 @@ export interface GitDesktopApi {
   log(repoId: string, limit: number): Promise<Commit[]>
   /** Changes whenever a branch, tag or HEAD moves: the history to show is the same while it doesn't. */
   logSignature(repoId: string): Promise<string>
+  /** File contents by blob id (abbreviated ids work), at most 400; null for binary, missing or very large files. */
+  blobs(repoId: string, oids: string[]): Promise<(string | null)[]>
   showCommit(repoId: string, sha: string): Promise<string>
   branches(repoId: string): Promise<Branch[]>
   /** Branch, remote branch and tag names. */
@@ -825,6 +827,7 @@ export const API_METHODS = [
   'commit',
   'log',
   'logSignature',
+  'blobs',
   'showCommit',
   'branches',
   'refNames',

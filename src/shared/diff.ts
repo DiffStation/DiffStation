@@ -23,7 +23,15 @@ const HUNK_HEADER = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(.*)$/
 
 export function parseHunkHeader(line: string) {
   const m = HUNK_HEADER.exec(line)
-  return m ? { oldStart: Number(m[1]), newStart: Number(m[3]), context: m[5] } : null
+  return m
+    ? {
+        oldStart: Number(m[1]),
+        oldCount: m[2] === undefined ? 1 : Number(m[2]),
+        newStart: Number(m[3]),
+        newCount: m[4] === undefined ? 1 : Number(m[4]),
+        context: m[5]
+      }
+    : null
 }
 
 export function parseDiff(text: string): DiffRow[] {
