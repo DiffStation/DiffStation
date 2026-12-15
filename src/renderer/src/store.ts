@@ -40,6 +40,7 @@ import type {
   UpdateStatus
 } from '../../shared/api'
 import type { LineAction } from '../../shared/patch'
+import { accountFor, repoGitHubHost } from './githubHosts'
 import { repoNameFromUrl } from '../../shared/repoName'
 import { applyTheme } from './theme'
 
@@ -192,6 +193,13 @@ interface State {
   /** user.name / user.email for the current repository; null until loaded. */
   identity: IdentityInfo | null
   account: GitHubAccount | null
+  /** The section the settings dialog opens at next (then cleared). */
+  settingsSection: string | null
+  /** The GitHub Enterprise Server account (signed in with a token), if any. */
+  enterpriseAccount: GitHubAccount | null
+  /** Sign in to a GitHub Enterprise Server; throws with what to fix. */
+  enterpriseSignIn(server: string, token: string): Promise<void>
+  enterpriseSignOut(): Promise<void>
   /** null = no sign-in in progress; 'starting' = waiting for a code; otherwise the code to show. */
   signIn: null | 'starting' | DeviceCodeInfo
   /** The signed-in user's GitHub repositories; null until loaded. */
@@ -517,6 +525,19 @@ The repository changed since, so nothing was changed. The undo history was clear
       }
     },
     account: null,
+    enterpriseAccount: null,
+    settingsSection: null,
+    async enterpriseSignIn(server, token) {
+      const enterpriseAccount = await api.enterpriseSignIn(server, token)
+      // Remotes on the server count as GitHub remotes now; repository lists include its repositories.
+      set({ enterpriseAccount, githubRepos: null, githubReposError: null, pulls: NO_PULLS })
+      await get().refresh()
+    },
+    async enterpriseSignOut() {
+      await api.enterpriseSignOut()
+      set({ enterpriseAccount: null, githubRepos: null, githubReposError: null, pulls: NO_PULLS })
+      await get().refresh()
+    },
     signIn: null,
     githubRepos: null,
     githubReposLoading: false,
@@ -603,9 +624,9 @@ The repository changed since, so nothing was changed. The undo history was clear
       }
       api.onUpdateStatus((update) => set({ update }))
       void api.updateStatus().then((update) => set({ update }))
-      const [account, settings] = await Promise.all([api.githubAccount(), api.getSettings()])
+      const [account, enterpriseAccount, settings] = await Promise.all([api.githubAccount(), api.enterpriseAccount(), api.getSettings()])
       applyTheme(settings.theme)
-      set({ account, settings })
+      set({ account, enterpriseAccount, settings })
       const repos = await api.listRepos()
       const last = localStorage.getItem(LAST_REPO_KEY)
       const id = repos.find((r) => r.id === last)?.id ?? repos[0]?.id
@@ -638,6 +659,8 @@ The repository changed since, so nothing was changed. The undo history was clear
         ])
         if (get().repoId !== repoId) return
         set({ status, branches, stashes, remotes, ...(log ?? {}), selection: keepSelection(get().selection, status, stashes) })
+        // The pull requests wait for the remotes to know which GitHub host to ask.
+        if (get().view === 'pulls' && !get().pulls.list && !get().pulls.loading) void get().loadPulls()
         // Search results show branch and tag names too: keep them current.
         if (get().search.text.trim()) void get().runSearch()
         // Branches may have moved: compare again what the Compare view shows.
@@ -1056,10 +1079,12 @@ The repository changed since, so nothing was changed. The undo history was clear
     },
 
     async loadPulls(filter) {
-      const { repoId, account } = get()
+      const { repoId, remotes } = get()
       const f = filter ?? get().pulls.filter
       if (!repoId) return
-      if (!account) {
+      // Not signed in to the repository's GitHub host (before the remotes load: to any).
+      const signedIn = remotes ? !!accountFor(get(), repoGitHubHost(remotes)) : !!(get().account || get().enterpriseAccount)
+      if (!signedIn) {
         set((s) => ({ pulls: { ...s.pulls, filter: f, list: null, loading: false, error: null } }))
         return
       }

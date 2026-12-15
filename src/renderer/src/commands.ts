@@ -1,7 +1,8 @@
 // Everything the command palette offers, built from the app's current state.
 import type { Branch } from '../../shared/api'
 import { getDiffPrefs, setDiffPrefs } from './diffPrefs'
-import { forkBlocker, publishBlocker } from './remoteActions'
+import { forkBlocker, forkTitle, publishBlocker } from './remoteActions'
+import { accountFor, repoGitHubHost } from './githubHosts'
 import { moveUndo, useStore, type View } from './store'
 
 export interface Command {
@@ -173,12 +174,12 @@ export function buildCommands(s: State): Command[] {
     add({
       id: 'fork',
       group: 'GitHub',
-      title: 'Fork on GitHub…',
+      title: forkTitle(s.remotes),
       keywords: 'copy contribute upstream',
       disabled: forkBlocker(s.remotes) ?? busy,
       run: () => s.setDialog('fork')
     })
-    if (s.account) {
+    if (s.remotes?.some((r) => r.github) && accountFor(s, repoGitHubHost(s.remotes))) {
       add({
         id: 'new-pull',
         group: 'GitHub',

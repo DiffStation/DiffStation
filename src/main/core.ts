@@ -26,6 +26,7 @@ import * as identity from './git/identity'
 import * as branchOps from './git/branchOps'
 import * as files from './git/files'
 import type { GitHubClient } from './github/client'
+import { GITHUB_HOST } from './github/hosts'
 import * as pulls from './github/pulls'
 import * as publishCmd from './github/publish'
 import * as pick from './git/pick'
@@ -46,8 +47,8 @@ export interface Host {
   sendRepoChanged(change: RepoChange): void
   /** Move a file to the Recycle Bin / Trash. */
   trash(absolutePath: string): Promise<void>
-  /** The signed-in GitHub user's API client, or null when signed out. */
-  githubClient(): GitHubClient | null
+  /** The API client of the account signed in to a host (default github.com), or null. */
+  githubClient(host?: string): GitHubClient | null
 }
 
 /** The handlers in this file; the host adds the rest of GitDesktopApi. */
@@ -64,6 +65,9 @@ export type CoreHandlers = Omit<
   | 'githubSignInCancel'
   | 'githubSignOut'
   | 'githubRepos'
+  | 'enterpriseAccount'
+  | 'enterpriseSignIn'
+  | 'enterpriseSignOut'
   | 'updateStatus'
   | 'checkForUpdates'
   | 'installUpdate'
@@ -175,10 +179,27 @@ export function createCore(host: Host) {
     return repos.addRepo(target)
   }
 
-  function github(purpose = 'work with pull requests'): GitHubClient {
-    const client = host.githubClient()
-    if (!client) throw new Error(`Sign in to GitHub to ${purpose}.`)
+  function github(purpose = 'work with pull requests', server: string = GITHUB_HOST): GitHubClient {
+    const client = host.githubClient(server)
+    if (!client) {
+      throw new Error(
+        server === GITHUB_HOST
+          ? `Sign in to GitHub to ${purpose}.`
+          : `Sign in to ${server} (Settings → Accounts → GitHub Enterprise) to ${purpose}.`
+      )
+    }
     return client
+  }
+
+  /** The client for the GitHub host a repository's pull requests live on. */
+  async function repoClient(repoPath: string, purpose?: string): Promise<GitHubClient> {
+    return github(purpose, (await pulls.githubRemotes(repoPath))?.base.host ?? GITHUB_HOST)
+  }
+
+  /** The client for origin's GitHub host. */
+  async function originClient(repoPath: string, purpose: string): Promise<GitHubClient> {
+    const origin = (await publishCmd.remotes(repoPath)).find((r) => r.name === 'origin')
+    return github(purpose, origin?.github?.host ?? GITHUB_HOST)
   }
 
   const handlers: CoreHandlers = {
@@ -293,37 +314,42 @@ export function createCore(host: Host) {
     push: withProgress('push', cmd.push),
     // Pull requests: the GitHub API calls run outside the repository's queue; checkout changes files, so it queues.
     async pullRequests(repoId, state) {
-      return pulls.list((await repos.getRepo(repoId)).path, github(), state)
+      const path = (await repos.getRepo(repoId)).path
+      return pulls.list(path, await repoClient(path), state)
     },
     async pullRequest(repoId, number) {
-      return pulls.detail((await repos.getRepo(repoId)).path, github(), number)
+      const path = (await repos.getRepo(repoId)).path
+      return pulls.detail(path, await repoClient(path), number)
     },
     async checkoutPullRequest(repoId, number) {
       const repo = await repos.getRepo(repoId)
-      const client = github()
+      const client = await repoClient(repo.path)
       return enqueue(repo.path, () => pulls.checkout(repo.path, client, number))
     },
     async pullRequestDraft(repoId) {
-      return pulls.draft((await repos.getRepo(repoId)).path, github())
+      const path = (await repos.getRepo(repoId)).path
+      return pulls.draft(path, await repoClient(path))
     },
     async createPullRequest(repoId, pr) {
-      return pulls.create((await repos.getRepo(repoId)).path, github(), pr)
+      const path = (await repos.getRepo(repoId)).path
+      return pulls.create(path, await repoClient(path), pr)
     },
     // Publishing and forks: the GitHub calls and the remote changes run in the repository's queue.
-    githubOwners: () => publishCmd.owners(github('publish repositories')),
+    githubOwners: (server) => publishCmd.owners(github('publish repositories', server || GITHUB_HOST)),
     remotes: inRepo(publishCmd.remotes),
     async publishRepository(repoId, request) {
       const repo = await repos.getRepo(repoId)
-      const client = github('publish repositories')
+      const client = github('publish repositories', request?.host || GITHUB_HOST)
       const report = progressReporter('push', repoId)
       return enqueue(repo.path, () => publishCmd.publish(repo.path, client, request, report))
     },
     async forkInfo(repoId) {
-      return publishCmd.forkInfo((await repos.getRepo(repoId)).path, github('fork repositories'))
+      const path = (await repos.getRepo(repoId)).path
+      return publishCmd.forkInfo(path, await originClient(path, 'fork repositories'))
     },
     async forkRepository(repoId, organization) {
       const repo = await repos.getRepo(repoId)
-      const client = github('fork repositories')
+      const client = await originClient(repo.path, 'fork repositories')
       return enqueue(repo.path, () => publishCmd.fork(repo.path, client, organization))
     },
     forcePushPreview: inRepo(cmd.forcePushPreview),

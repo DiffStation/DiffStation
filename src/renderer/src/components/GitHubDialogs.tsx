@@ -2,9 +2,34 @@ import { useEffect, useRef, useState } from 'react'
 import type { ForkInfo, GitHubOwner, PublishResult } from '../../../shared/api'
 import { githubNameProblem, suggestGitHubName } from '../../../shared/repoName'
 import { errorMessage, useStore } from '../store'
+import { accountFor, GITHUB_HOST, hostLabel } from '../githubHosts'
 
 /** Both dialogs need a GitHub account first. */
-function SignInFirst({ what, onClose }: { what: string; onClose(): void }) {
+function SignInFirst({ what, host, onClose }: { what: string; host: string; onClose(): void }) {
+  if (host !== GITHUB_HOST) {
+    return (
+      <>
+        <p>
+          {what} happens on {host}, so sign in to that GitHub Enterprise server first, in Settings → Accounts.
+        </p>
+        <div className="dialog-actions">
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="primary"
+            onClick={() => {
+              useStore.setState({ settingsSection: 'accounts' })
+              useStore.getState().setDialog('settings')
+            }}
+          >
+            Open Settings
+          </button>
+        </div>
+      </>
+    )
+  }
   return (
     <>
       <p>{what} happens on GitHub, so sign in to your GitHub account first.</p>
@@ -27,20 +52,22 @@ function SignInFirst({ what, onClose }: { what: string; onClose(): void }) {
   )
 }
 
-function useOwners(enabled: boolean) {
+function useOwners(enabled: boolean, host: string) {
   const [owners, setOwners] = useState<GitHubOwner[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   useEffect(() => {
+    setOwners(null)
+    setError(null)
     if (!enabled) return
     let live = true
-    window.api.githubOwners().then(
+    window.api.githubOwners(host).then(
       (o) => live && setOwners(o),
       (e) => live && setError(errorMessage(e))
     )
     return () => {
       live = false
     }
-  }, [enabled])
+  }, [enabled, host])
   return { owners, error }
 }
 
@@ -71,14 +98,19 @@ function takeError(): string | null {
 
 /** Create a GitHub repository for a local one, add it as a remote, and push the current branch. */
 export function PublishDialog() {
-  const account = useStore((s) => s.account)
+  const githubAccount = useStore((s) => s.account)
+  const enterpriseAccount = useStore((s) => s.enterpriseAccount)
   const busy = useStore((s) => s.busy)
   const repoName = useStore((s) => s.repos.find((r) => r.id === s.repoId)?.name ?? '')
   const branch = useStore((s) => s.status?.branch)
   const remotes = useStore((s) => s.remotes)
   const { setDialog, run, setNotice, setError } = useStore.getState()
   const ref = useRef<HTMLDialogElement>(null)
-  const { owners, error: ownersError } = useOwners(!!account)
+  // github.com unless only an enterprise account is signed in.
+  const [host, setHost] = useState(() => (!githubAccount && enterpriseAccount?.host) || GITHUB_HOST)
+  const account = accountFor({ account: githubAccount, enterpriseAccount }, host)
+  const { owners, error: ownersError } = useOwners(!!account, host)
+  const hosts = [GITHUB_HOST, ...(enterpriseAccount?.host ? [enterpriseAccount.host] : [])]
 
   const [name, setName] = useState(() => suggestGitHubName(repoName))
   const [description, setDescription] = useState('')
@@ -90,7 +122,7 @@ export function PublishDialog() {
     ref.current?.showModal()
   }, [])
   useEffect(() => {
-    if (owners && !owner) setOwner(owners[0]?.login ?? '')
+    if (owners && !owners.some((o) => o.login === owner)) setOwner(owners[0]?.login ?? '')
   }, [owners, owner])
 
   const close = () => setDialog(null)
@@ -103,22 +135,43 @@ export function PublishDialog() {
     setProblem(null)
     let result: PublishResult | null = null
     const ok = await run('Publishing', async (id) => {
-      result = await window.api.publishRepository(id, { owner, name: name.trim(), description, private: isPrivate })
+      result = await window.api.publishRepository(id, {
+        host,
+        owner,
+        name: name.trim(),
+        description,
+        private: isPrivate
+      })
     })
     if (!ok || !result) return setProblem(takeError())
     const r: PublishResult = result
     close()
     if (r.pushError) {
-      setError(`Created ${r.fullName} on GitHub and added it as the remote “${r.remote}”, but the push failed: ${r.pushError}\n\nUse Push to try again.`)
+      setError(`Created ${r.fullName} on ${hostLabel(host)} and added it as the remote “${r.remote}”, but the push failed: ${r.pushError}\n\nUse Push to try again.`)
     } else {
       setNotice(
         r.pushed
           ? `Published to ${r.fullName} and pushed ${r.pushed}.`
-          : `Created ${r.fullName} on GitHub and added it as “${r.remote}”. Commit, then Push to send your work.`
+          : `Created ${r.fullName} on ${hostLabel(host)} and added it as “${r.remote}”. Commit, then Push to send your work.`
       )
-      useStore.setState({ noticeAction: { label: 'Open on GitHub', run: () => void window.open(r.url, '_blank') } })
+      useStore.setState({
+        noticeAction: { label: `Open on ${hostLabel(host)}`, run: () => void window.open(r.url, '_blank') }
+      })
     }
   }
+
+  const hostSelect = hosts.length > 1 && (
+    <label>
+      Publish to
+      <select value={host} onChange={(e) => setHost(e.target.value)} disabled={!!busy}>
+        {hosts.map((h) => (
+          <option key={h} value={h}>
+            {h === GITHUB_HOST ? 'GitHub.com' : `${h} (GitHub Enterprise)`}
+          </option>
+        ))}
+      </select>
+    </label>
+  )
 
   return (
     <dialog ref={ref} className="dialog publish-dialog" onCancel={close} aria-label="Publish repository">
@@ -129,12 +182,10 @@ export function PublishDialog() {
         }}
       >
         <h2>Publish repository</h2>
-        {!account ? (
-          <SignInFirst what="Publishing" onClose={close} />
-        ) : onGitHub ? (
+        {onGitHub ? (
           <>
             <p>
-              This repository is on GitHub already: the remote “{onGitHub.name}” is{' '}
+              This repository is on {hostLabel(onGitHub.github!.host)} already: the remote “{onGitHub.name}” is{' '}
               <strong>
                 {onGitHub.github!.owner}/{onGitHub.github!.name}
               </strong>
@@ -146,9 +197,17 @@ export function PublishDialog() {
               </button>
             </div>
           </>
+        ) : !account ? (
+          <>
+            {hostSelect}
+            <SignInFirst what="Publishing" host={host} onClose={close} />
+          </>
         ) : (
           <>
-            <p className="muted">Creates a repository on GitHub for this one and sends your work there.</p>
+            <p className="muted">
+              Creates a repository on {hostLabel(host)} for this one and sends your work there.
+            </p>
+            {hostSelect}
             <label>
               Name
               <input
@@ -205,12 +264,13 @@ export function PublishDialog() {
 
 /** Fork origin's GitHub repository and point origin at the fork (the original becomes upstream). */
 export function ForkDialog() {
-  const account = useStore((s) => s.account)
+  const host = useStore((s) => s.remotes?.find((r) => r.name === 'origin')?.github?.host ?? GITHUB_HOST)
+  const account = useStore((s) => accountFor(s, host))
   const busy = useStore((s) => s.busy)
   const repoId = useStore((s) => s.repoId)
   const { setDialog, run, setNotice } = useStore.getState()
   const ref = useRef<HTMLDialogElement>(null)
-  const { owners, error: ownersError } = useOwners(!!account)
+  const { owners, error: ownersError } = useOwners(!!account, host)
   const [info, setInfo] = useState<ForkInfo | null>(null)
   const [owner, setOwner] = useState('')
   const [problem, setProblem] = useState<string | null>(null)
@@ -249,9 +309,11 @@ export function ForkDialog() {
     close()
     setNotice(
       `Forked ${r.parent} to ${r.fullName}. origin is now your fork (Push goes there); ${r.parent} is upstream, where pull requests go.` +
-        (r.fetched ? '' : ' GitHub is still preparing the fork: use Fetch in a moment.')
+        (r.fetched ? '' : ` ${hostLabel(host)} is still preparing the fork: use Fetch in a moment.`)
     )
-    useStore.setState({ noticeAction: { label: 'Open on GitHub', run: () => void window.open(r.url, '_blank') } })
+    useStore.setState({
+      noticeAction: { label: `Open on ${hostLabel(host)}`, run: () => void window.open(r.url, '_blank') }
+    })
   }
 
   return (
@@ -262,12 +324,12 @@ export function ForkDialog() {
           if (info && !info.upstreamExists && owner && !busy) void submit()
         }}
       >
-        <h2>Fork on GitHub</h2>
+        <h2>Fork on {hostLabel(host)}</h2>
         {!account ? (
-          <SignInFirst what="Forking" onClose={close} />
+          <SignInFirst what="Forking" host={host} onClose={close} />
         ) : (
           <>
-            {!info && !problem && <p className="muted">Checking the repository on GitHub…</p>}
+            {!info && !problem && <p className="muted">Checking the repository on {hostLabel(host)}…</p>}
             {info && info.upstreamExists && (
               <p>
                 This repository already has a remote named “upstream”. Forking renames origin to upstream, so rename or
@@ -278,7 +340,7 @@ export function ForkDialog() {
               <>
                 {info.canPush === false ? (
                   <p>
-                    Your account can’t push to <strong>{parent}</strong>. A fork is your own copy of it on GitHub: push your
+                    Your account can’t push to <strong>{parent}</strong>. A fork is your own copy of it on {hostLabel(host)}: push your
                     branches there, then open pull requests to {parent}.
                   </p>
                 ) : info.canPush ? (
@@ -288,7 +350,7 @@ export function ForkDialog() {
                   </p>
                 ) : (
                   <p>
-                    A fork is your own copy of <strong>{parent}</strong> on GitHub: push your branches there, then open pull
+                    A fork is your own copy of <strong>{parent}</strong> on {hostLabel(host)}: push your branches there, then open pull
                     requests to {parent}.
                   </p>
                 )}

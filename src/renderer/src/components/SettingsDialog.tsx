@@ -3,6 +3,7 @@ import type { GitHubAccount, GitIdentity, IdentityInfo, ThemeSetting } from '../
 import { RELEASES_URL } from '../appInfo'
 import { relativeTime } from '../format'
 import { errorMessage, useStore } from '../store'
+import { newTokenUrl, typedHost } from '../githubHosts'
 
 type Section = 'git' | 'cloning' | 'appearance' | 'accounts' | 'updates'
 
@@ -18,7 +19,14 @@ const SECTIONS: { id: Section; label: string }[] = [
 export function SettingsDialog() {
   const { setDialog } = useStore.getState()
   const ref = useRef<HTMLDialogElement>(null)
-  const [section, setSection] = useState<Section>('git')
+  const [section, setSection] = useState<Section>(() => {
+    const wanted = useStore.getState().settingsSection
+    return SECTIONS.some((s) => s.id === wanted) ? (wanted as Section) : 'git'
+  })
+  // Asked-for section used: the next opening starts at Git again.
+  useEffect(() => {
+    useStore.setState({ settingsSection: null })
+  }, [])
 
   useEffect(() => {
     ref.current?.showModal()
@@ -472,7 +480,116 @@ function AccountsSection() {
           </button>
         </div>
       )}
+      <EnterpriseAccount />
     </>
+  )
+}
+
+/** Sign in to a GitHub Enterprise Server with its address and a personal access token. */
+function EnterpriseAccount() {
+  const account = useStore((s) => s.enterpriseAccount)
+  const { enterpriseSignIn, enterpriseSignOut } = useStore.getState()
+  const [server, setServer] = useState('')
+  const [token, setToken] = useState('')
+  const [working, setWorking] = useState(false)
+  const [problem, setProblem] = useState<string | null>(null)
+  const host = typedHost(server)
+
+  const submit = async () => {
+    setProblem(null)
+    setWorking(true)
+    try {
+      await enterpriseSignIn(server.trim(), token.trim())
+      setServer('')
+      setToken('')
+    } catch (e) {
+      setProblem(errorMessage(e))
+    } finally {
+      setWorking(false)
+    }
+  }
+
+  return (
+    <div className="settings-enterprise-block">
+      <SectionHead title="GitHub Enterprise Server">
+        For a company's own GitHub server. Sign in with a personal access token to list its repositories, work with
+        its pull requests, and fetch, pull and push over HTTPS.
+      </SectionHead>
+      {account ? (
+        <div className="settings-account" aria-label="GitHub Enterprise account">
+          <img src={account.avatarUrl} alt="" width={40} height={40} />
+          <div className="grow">
+            <div>{account.name ?? account.login}</div>
+            <div className="muted">
+              @{account.login} on {account.host}
+            </div>
+            {!account.remembered && (
+              <div className="warn small-print">
+                No secure storage is available, so you will need to sign in again next time.
+              </div>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              if (confirm(`Sign out of ${account.host} (${account.login})?`)) void enterpriseSignOut()
+            }}
+          >
+            Sign out
+          </button>
+        </div>
+      ) : (
+        <form
+          className="settings-enterprise"
+          aria-label="Sign in to GitHub Enterprise Server"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (server.trim() && token.trim() && !working) void submit()
+          }}
+        >
+          <label>
+            Server address
+            <input
+              value={server}
+              placeholder="https://github.example.com"
+              spellCheck={false}
+              onChange={(e) => setServer(e.target.value)}
+            />
+          </label>
+          <label>
+            Personal access token
+            <input
+              type="password"
+              value={token}
+              autoComplete="off"
+              spellCheck={false}
+              onChange={(e) => setToken(e.target.value)}
+            />
+          </label>
+          <p className="muted small-print">
+            The token needs the repo, workflow and read:org scopes.{' '}
+            {host ? (
+              <a href={newTokenUrl(host)} target="_blank" rel="noreferrer">
+                Create a token on {host}
+              </a>
+            ) : (
+              'Enter the server address to get a link for creating one.'
+            )}
+          </p>
+          {problem && (
+            <p className="field-error" role="alert">
+              {problem}
+            </p>
+          )}
+          <div className="settings-row">
+            <span />
+            <button type="submit" className="primary" disabled={!server.trim() || !token.trim() || working}>
+              {working ? 'Signing in…' : 'Sign in'}
+            </button>
+          </div>
+        </form>
+      )}
+    </div>
   )
 }
 

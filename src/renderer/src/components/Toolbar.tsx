@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { RemoteInfo } from '../../../shared/api'
 import { shortcut } from '../keys'
-import { forkBlocker, publishBlocker } from '../remoteActions'
+import { forkBlocker, forkTitle, publishBlocker } from '../remoteActions'
 import { moveUndo, useStore } from '../store'
 import { AccountButton } from './AccountButton'
 import { ContextMenu } from './ContextMenu'
@@ -17,7 +17,7 @@ function forkItem(remotes: Remotes, busy: boolean, open: () => void) {
   const blocker = forkBlocker(remotes)
   const origin = remotes?.find((r) => r.name === 'origin')?.github
   return {
-    label: 'Fork on GitHub…',
+    label: forkTitle(remotes),
     hint: blocker ?? `Your own copy of ${origin!.owner}/${origin!.name} to push to`,
     disabled: !!blocker || busy,
     onSelect: open

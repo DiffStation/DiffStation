@@ -22,7 +22,7 @@ Goal: everyday simplicity together with the power features of advanced Git clien
 - [x] **GitHub sign-in** (OAuth device flow, token stored with Electron `safeStorage`); HTTPS fetch/pull/push/clone to github.com use it automatically
 - [x] Clone dialog: pick from your GitHub repositories (filter, private/fork/archived tags) or paste a URL
 - [x] Git name / email setup: prompted when missing or when Git refuses; global or per-repo; GitHub email / no-reply suggestions
-- [ ] GitHub Enterprise Server (custom host)
+- [x] GitHub Enterprise Server (custom host): sign in with the server address and a personal access token (Settings → Accounts), alongside a github.com account; its remotes get pull requests, publish, fork, the clone list and HTTPS auth
 
 ## Phase 2: Power staging
 - [x] Stage / unstage / discard **individual hunks and lines** (partial patch + `git apply`)

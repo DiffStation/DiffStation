@@ -3,11 +3,13 @@ import type { GitHubRepo } from '../../../shared/api'
 import { repoNameFromUrl } from '../../../shared/repoName'
 import { relativeTime } from '../format'
 import { useStore } from '../store'
+import { GITHUB_HOST } from '../githubHosts'
 
 type Tab = 'github' | 'url'
 
 export function CloneDialog({ onClose }: { onClose(): void }) {
-  const account = useStore((s) => s.account)
+  const account = useStore((s) => s.account ?? s.enterpriseAccount)
+  const hasGitHubCom = useStore((s) => !!s.account)
   const signIn = useStore((s) => s.signIn)
   const repos = useStore((s) => s.githubRepos)
   const loading = useStore((s) => s.githubReposLoading)
@@ -95,11 +97,24 @@ export function CloneDialog({ onClose }: { onClose(): void }) {
 
         {tab === 'github' && !account && (
           <div className="clone-empty">
-            <p>Sign in to GitHub to see your repositories.</p>
+            <p>
+              Sign in to GitHub to see your repositories. For GitHub Enterprise Server, sign in under Settings →
+              Accounts.
+            </p>
             <button type="button" className="primary" disabled={signIn !== null} onClick={() => void startSignIn()}>
               Sign in to GitHub
             </button>
           </div>
+        )}
+
+        {tab === 'github' && account && !hasGitHubCom && (
+          <p className="muted clone-hint">
+            Showing {account.host}. To see GitHub.com repositories too,{' '}
+            <button type="button" className="link" disabled={signIn !== null} onClick={() => void startSignIn()}>
+              sign in to GitHub
+            </button>
+            .
+          </p>
         )}
 
         {tab === 'github' && account && (
@@ -136,10 +151,10 @@ export function CloneDialog({ onClose }: { onClose(): void }) {
                 <li className="clone-empty muted">{query ? 'No repositories match.' : 'No repositories found.'}</li>
               )}
               {filtered.map((r) => (
-                <li key={r.id} role="option" aria-selected={selected?.id === r.id}>
+                <li key={`${r.host}/${r.id}`} role="option" aria-selected={selected?.cloneUrl === r.cloneUrl}>
                   <button
                     type="button"
-                    className={`repo-item ${selected?.id === r.id ? 'selected' : ''}`}
+                    className={`repo-item ${selected?.cloneUrl === r.cloneUrl ? 'selected' : ''}`}
                     onClick={() => setSelected(r)}
                     onDoubleClick={() => clone(r.cloneUrl)}
                     title={r.description ?? r.fullName}
@@ -147,6 +162,7 @@ export function CloneDialog({ onClose }: { onClose(): void }) {
                     <span className="repo-title">
                       <span className="muted">{r.owner}/</span>
                       {r.name}
+                      {r.host !== GITHUB_HOST && <span className="tag">{r.host}</span>}
                       {r.private && <span className="tag">Private</span>}
                       {r.fork && <span className="tag">Fork</span>}
                       {r.archived && <span className="tag">Archived</span>}

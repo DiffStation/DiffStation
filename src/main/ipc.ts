@@ -4,7 +4,7 @@ import { BrowserWindow, dialog, ipcMain, nativeTheme, shell, type OpenDialogOpti
 import { API_METHODS, PROGRESS_CHANNEL, REPO_CHANGED_CHANNEL, UPDATE_CHANNEL, type GitDesktopApi, type UpdateStatus } from '../shared/api'
 import { createCore } from './core'
 import * as github from './github/auth'
-import { listGitHubRepos } from './github/repos'
+import { listAllRepos } from './github/repos'
 import * as repos from './repos'
 import * as settings from './settings'
 import * as updater from './updater'
@@ -25,7 +25,7 @@ const core = createCore({
     for (const win of BrowserWindow.getAllWindows()) win.webContents.send(REPO_CHANGED_CHANNEL, change)
   },
   trash: (path) => shell.trashItem(path),
-  githubClient: () => github.githubClient()
+  githubClient: (host) => github.githubClient(host)
 })
 
 /** Native parts (menus, scrollbars, file dialogs, prefers-color-scheme) follow the app's theme. */
@@ -83,10 +83,12 @@ const handlers: GitDesktopApi = {
   githubSignInCancel: async () => github.cancelSignIn(),
   githubSignOut: () => github.signOut(),
   async githubRepos() {
-    const client = github.githubClient()
-    if (!client) throw new Error('Sign in to GitHub first')
-    return listGitHubRepos(client)
+    const clients = [github.githubClient(), github.getEnterpriseAccount() ? github.githubClient(github.getEnterpriseAccount()!.host) : null]
+    return listAllRepos(clients)
   },
+  enterpriseAccount: async () => github.getEnterpriseAccount(),
+  enterpriseSignIn: (server, token) => github.signInEnterprise(server, token),
+  enterpriseSignOut: () => github.signOutEnterprise(),
 
   updateStatus: updater.updateStatus,
   checkForUpdates: updater.checkForUpdates,

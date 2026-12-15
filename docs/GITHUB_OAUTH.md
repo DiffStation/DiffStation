@@ -41,3 +41,20 @@ Scopes requested: `repo workflow read:org user:email`.
 ## Signing out
 
 **Sign out** deletes the stored token from this computer. To revoke the token on GitHub as well, the user goes to **Settings → Applications → Authorized OAuth Apps → GitDesk → Revoke**.
+
+## GitHub Enterprise Server
+
+A GitHub Enterprise Server has its own accounts, so the github.com OAuth App can't sign in to it. Users sign in under **Settings → Accounts → GitHub Enterprise Server** with:
+
+- the server's address (`github.example.com`, `https://github.example.com`, or with a port). Only `https://` is accepted, because the token goes with every request;
+- a **personal access token** with the `repo`, `workflow` and `read:org` scopes. The form links to `https://<server>/settings/tokens/new` with those scopes filled in.
+
+GitDesk checks the token against `https://<server>/api/v3/user` before saving it. It stores the token the same way as the github.com token, in `github-enterprise-account.json`, and Git gets it only for `https://<server>/`. One Enterprise server can be signed in at a time, next to the github.com account.
+
+To try it in the browser preview without a server, point the preview at a test double:
+
+```bash
+GITDESK_GHE_SERVER=github.example.com GITDESK_GHE_TOKEN=<token> GITDESK_GHE_API_URL=http://127.0.0.1:<port> npm run web
+```
+
+`GITDESK_GHE_API_URL` also works for `npm run dev`, but an installed app ignores it. Without it the API address is `https://<server>/api/v3`.

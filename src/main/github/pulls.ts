@@ -13,16 +13,9 @@ import type {
 import { status } from '../git/commands'
 import { git } from '../git/exec'
 import type { GitHubClient } from './client'
+import { parseGitHubUrl } from './hosts'
 
-/** owner/name from a GitHub remote URL (https, ssh or scp-like); null for other hosts. */
-export function parseGitHubUrl(url: string): { owner: string; name: string } | null {
-  const m =
-    /^(?:https?:\/\/(?:[^@/]+@)?|ssh:\/\/(?:[^@/]+@)?|git:\/\/|(?:[^@/]+@)?)github\.com[:/]([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+?)(?:\.git)?\/?$/i.exec(
-      url.trim()
-    )
-  if (!m || m[2] === '.' || m[2] === '..') return null
-  return { owner: m[1], name: m[2] }
-}
+export { parseGitHubUrl }
 
 const fullName = (r: { owner: string; name: string }) => `${r.owner}/${r.name}`
 const same = (a: string | null | undefined, b: string) => !!a && a.toLowerCase() === b.toLowerCase()

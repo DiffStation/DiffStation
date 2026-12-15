@@ -5,7 +5,7 @@ import type { ForkInfo, ForkResult, GitHubOwner, PublishRequest, PublishResult, 
 import { pushBranch, status, type OnProgress } from '../git/commands'
 import { git } from '../git/exec'
 import type { GitHubClient } from './client'
-import { parseGitHubUrl } from './pulls'
+import { parseGitHubUrl } from './hosts'
 
 /** The repository's remotes and the GitHub repositories they point to. */
 export async function remotes(repo: string): Promise<RemoteInfo[]> {

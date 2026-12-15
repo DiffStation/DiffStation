@@ -1,11 +1,14 @@
 // GitHub sign-in with the OAuth Device Flow, and secure storage of the token.
 // https://docs.github.com/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps#device-flow
+// A GitHub Enterprise Server account is added with a personal access token instead (Device Flow
+// there needs an OAuth App registered on that server); it is stored the same way, in its own file.
 import { app, net, safeStorage } from 'electron'
 import { promises as fs } from 'node:fs'
 import { join } from 'node:path'
 import type { DeviceCodeInfo, GitHubAccount } from '../../shared/api'
 import { setAuthEnv } from '../git/exec'
-import { createGitHubClient, fetchAccount, type GitHubClient } from './client'
+import { createGitHubClient, fetchAccount, verifyEnterpriseToken, type GitHubClient } from './client'
+import { GITHUB_HOST, setEnterpriseHost } from './hosts'
 import { GITHUB_CLIENT_ID, GITHUB_SCOPES } from './config'
 
 interface Session {
@@ -21,9 +24,14 @@ interface PendingSignIn {
 }
 
 let session: Session | null = null
+let enterprise: Session | null = null
 let pending: PendingSignIn | null = null
 
 const storeFile = () => join(app.getPath('userData'), 'github-account.json')
+const enterpriseFile = () => join(app.getPath('userData'), 'github-enterprise-account.json')
+/** For testing against a stand-in server: the enterprise API address to use instead of https://<host>/api/v3.
+ *  Development only: an installed app never sends the token anywhere but the server itself. */
+const enterpriseApiOverride = () => (app.isPackaged ? undefined : process.env.GITDESK_GHE_API_URL?.trim() || undefined)
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 function clientId(): string {
@@ -53,56 +61,93 @@ async function postForm(url: string, body: Record<string, string>): Promise<Reco
   return (await res.json()) as Record<string, unknown>
 }
 
-/** A GitHub API client for a token (Electron's network stack: system proxy and certificates). */
-const clientFor = (token: string, login: string) =>
-  createGitHubClient({ token, login, fetch: (url, init) => net.fetch(url, init) })
+// Electron's network stack: the system proxy and certificates (a company's own CA included).
+const netFetch = (url: string, init: Parameters<typeof net.fetch>[1]) => net.fetch(url, init)
 
-/** The signed-in user's API client, or null when signed out. */
-export function githubClient(): GitHubClient | null {
-  return session ? clientFor(session.token, session.account.login) : null
+/** A github.com API client for a token. */
+const clientFor = (token: string, login: string) => createGitHubClient({ token, login, fetch: netFetch })
+
+/** The API client of the account signed in to a host (default github.com), or null. */
+export function githubClient(host: string = GITHUB_HOST): GitHubClient | null {
+  if (host === GITHUB_HOST) return session ? clientFor(session.token, session.account.login) : null
+  if (enterprise && enterprise.account.host === host) {
+    return createGitHubClient({
+      token: enterprise.token,
+      login: enterprise.account.login,
+      fetch: netFetch,
+      host,
+      apiBase: enterpriseApiOverride()
+    })
+  }
+  return null
 }
 
-/** Give Git the token as an auth header for https://github.com/ only, via environment config. */
+/** Give Git each token as an auth header for its own host only (https://<host>/), via environment config. */
 function applyGitAuth(): void {
-  if (!session) {
-    setAuthEnv({})
-    return
-  }
-  const basic = Buffer.from(`${session.account.login}:${session.token}`).toString('base64')
-  setAuthEnv({
-    GIT_CONFIG_COUNT: '1',
-    GIT_CONFIG_KEY_0: 'http.https://github.com/.extraheader',
-    GIT_CONFIG_VALUE_0: `Authorization: Basic ${basic}`
+  const entries = [session, enterprise].filter((x): x is Session => !!x)
+  const env: Record<string, string> = {}
+  entries.forEach((s, i) => {
+    const basic = Buffer.from(`${s.account.login}:${s.token}`).toString('base64')
+    env[`GIT_CONFIG_KEY_${i}`] = `http.https://${s.account.host}/.extraheader`
+    env[`GIT_CONFIG_VALUE_${i}`] = `Authorization: Basic ${basic}`
   })
+  if (entries.length) env.GIT_CONFIG_COUNT = String(entries.length)
+  setAuthEnv(env)
+  setEnterpriseHost(enterprise?.account.host ?? null)
 }
 
-async function persist(): Promise<void> {
-  if (!session || !canStoreSecurely()) {
-    await fs.rm(storeFile(), { force: true })
+async function persistTo(file: string, s: Session | null): Promise<void> {
+  if (!s || !canStoreSecurely()) {
+    await fs.rm(file, { force: true })
     return
   }
-  const data = {
-    version: 1,
-    account: session.account,
-    token: safeStorage.encryptString(session.token).toString('base64')
-  }
+  const data = { version: 1, account: s.account, token: safeStorage.encryptString(s.token).toString('base64') }
   await fs.mkdir(app.getPath('userData'), { recursive: true })
-  await fs.writeFile(storeFile(), JSON.stringify(data, null, 2), { mode: 0o600 })
+  await fs.writeFile(file, JSON.stringify(data, null, 2), { mode: 0o600 })
 }
 
-/** Restore the saved account at startup. Never throws: a broken file just means "signed out". */
-export async function loadAccount(): Promise<void> {
+const persist = () => persistTo(storeFile(), session)
+
+async function loadFrom(file: string, host: string | null): Promise<Session | null> {
   try {
-    const data = JSON.parse(await fs.readFile(storeFile(), 'utf8'))
-    if (!canStoreSecurely() || !data?.account || typeof data.token !== 'string') return
-    session = {
-      account: data.account as GitHubAccount,
-      token: safeStorage.decryptString(Buffer.from(data.token, 'base64'))
-    }
+    const data = JSON.parse(await fs.readFile(file, 'utf8'))
+    if (!canStoreSecurely() || !data?.account || typeof data.token !== 'string') return null
+    const account = { ...(data.account as GitHubAccount) }
+    // Saved before accounts had a host: github.com.
+    account.host = typeof account.host === 'string' && account.host ? account.host : (host ?? GITHUB_HOST)
+    if (host === GITHUB_HOST && account.host !== GITHUB_HOST) return null
+    return { account, token: safeStorage.decryptString(Buffer.from(data.token, 'base64')) }
   } catch {
-    session = null
+    return null
   }
+}
+
+/** Restore the saved accounts at startup. Never throws: a broken file just means "signed out". */
+export async function loadAccount(): Promise<void> {
+  session = await loadFrom(storeFile(), GITHUB_HOST)
+  enterprise = await loadFrom(enterpriseFile(), null)
+  if (enterprise?.account.host === GITHUB_HOST) enterprise = null
   applyGitAuth()
+}
+
+export function getEnterpriseAccount(): GitHubAccount | null {
+  return enterprise?.account ?? null
+}
+
+/** Sign in to a GitHub Enterprise Server with a personal access token (replaces an earlier one). */
+export async function signInEnterprise(server: string, token: string): Promise<GitHubAccount> {
+  const found = await verifyEnterpriseToken(server, token, netFetch, enterpriseApiOverride())
+  const account: GitHubAccount = { ...found, remembered: canStoreSecurely() }
+  enterprise = { account, token: String(token).trim() }
+  applyGitAuth()
+  await persistTo(enterpriseFile(), enterprise)
+  return account
+}
+
+export async function signOutEnterprise(): Promise<void> {
+  enterprise = null
+  applyGitAuth()
+  await persistTo(enterpriseFile(), null)
 }
 
 export function getAccount(): GitHubAccount | null {

@@ -468,6 +468,8 @@ export interface DiscardRequest {
 }
 
 export interface GitHubAccount {
+  /** github.com, or a GitHub Enterprise Server host such as github.example.com. */
+  host: string
   id: number
   login: string
   name: string
@@ -480,6 +482,8 @@ export interface GitHubAccount {
 
 /** A GitHub repository a local repository's remote points to. */
 export interface GitHubRepoRef {
+  /** github.com or a GitHub Enterprise Server host. */
+  host: string
   owner: string
   name: string
   /** The local remote that points to it, e.g. origin or upstream. */
@@ -569,8 +573,8 @@ export interface RemoteInfo {
   name: string
   /** Fetch URL as configured. */
   url: string
-  /** The GitHub repository it points to, if it is on github.com. */
-  github: { owner: string; name: string } | null
+  /** The GitHub repository it points to, if it is on github.com or the signed-in GitHub Enterprise Server. */
+  github: { host: string; owner: string; name: string } | null
 }
 
 /** An account a repository can be created under: the signed-in user or one of their organizations. */
@@ -581,6 +585,8 @@ export interface GitHubOwner {
 }
 
 export interface PublishRequest {
+  /** github.com or the signed-in GitHub Enterprise Server host. */
+  host: string
   /** The signed-in user's login or an organization's. */
   owner: string
   name: string
@@ -631,6 +637,8 @@ export interface DeviceCodeInfo {
 }
 
 export interface GitHubRepo {
+  /** github.com or a GitHub Enterprise Server host. */
+  host: string
   id: number
   name: string
   /** `owner/name` */
@@ -866,9 +874,16 @@ export interface GitDesktopApi {
   githubSignInCancel(): Promise<void>
   githubSignOut(): Promise<void>
   /** Repositories the signed-in user can access (owned, collaborator, organization). */
+  /** Repositories of every signed-in account (github.com and GitHub Enterprise). */
   githubRepos(): Promise<GitHubRepo[]>
-  /** The signed-in user and the organizations they belong to. */
-  githubOwners(): Promise<GitHubOwner[]>
+  /** The signed-in user and the organizations they belong to, on a host (default github.com). */
+  githubOwners(host?: string): Promise<GitHubOwner[]>
+
+  // GitHub Enterprise Server (signed in with a personal access token)
+  enterpriseAccount(): Promise<GitHubAccount | null>
+  /** Check the token against the server and remember both; replaces an earlier enterprise account. */
+  enterpriseSignIn(server: string, token: string): Promise<GitHubAccount>
+  enterpriseSignOut(): Promise<void>
 
   // App updates (GitHub Releases)
   updateStatus(): Promise<UpdateStatus>
@@ -977,6 +992,9 @@ export const API_METHODS = [
   'githubSignOut',
   'githubRepos',
   'githubOwners',
+  'enterpriseAccount',
+  'enterpriseSignIn',
+  'enterpriseSignOut',
   'updateStatus',
   'checkForUpdates',
   'installUpdate',

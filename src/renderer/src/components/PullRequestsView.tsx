@@ -1,5 +1,6 @@
 import type { CheckState, PullRequest, PullRequestDetail } from '../../../shared/api'
 import { relativeTime } from '../format'
+import { accountFor, GITHUB_HOST, repoGitHubHost } from '../githubHosts'
 import { useStore } from '../store'
 
 const CHECK_ICON: Record<CheckState, string> = {
@@ -105,18 +106,31 @@ function Detail({ pr }: { pr: PullRequestDetail }) {
 }
 
 export function PullRequestsView() {
-  const account = useStore((s) => s.account)
+  const host = useStore((s) => repoGitHubHost(s.remotes))
+  const account = useStore((s) => accountFor(s, host))
+  const hasEnterprise = useStore((s) => !!s.enterpriseAccount)
   const signIn = useStore((s) => s.signIn)
   const pulls = useStore((s) => s.pulls)
   const branch = useStore((s) => s.status?.branch.head ?? null)
   const { loadPulls, selectPull, startSignIn, setDialog } = useStore.getState()
+  const openAccounts = () => {
+    useStore.setState({ settingsSection: 'accounts' })
+    setDialog('settings')
+  }
 
   if (!account) {
-    return (
+    return host === GITHUB_HOST ? (
       <div className="diff empty pr-empty">
         <p>Sign in to GitHub to see this repository’s pull requests.</p>
         <button className="primary" disabled={signIn !== null} onClick={() => void startSignIn()}>
           Sign in to GitHub
+        </button>
+      </div>
+    ) : (
+      <div className="diff empty pr-empty">
+        <p>This repository is on {host}. Sign in to it to see its pull requests.</p>
+        <button className="primary" onClick={openAccounts}>
+          Open Settings → Accounts
         </button>
       </div>
     )
@@ -125,6 +139,15 @@ export function PullRequestsView() {
     return (
       <div className="diff empty pr-empty">
         <p>None of this repository’s remotes is on GitHub, so it has no pull requests here.</p>
+        {!hasEnterprise && (
+          <p className="muted">
+            On a GitHub Enterprise Server?{' '}
+            <button type="button" className="link" onClick={openAccounts}>
+              Sign in to it in Settings → Accounts
+            </button>
+            .
+          </p>
+        )}
       </div>
     )
   }

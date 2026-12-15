@@ -19,8 +19,9 @@ import { createServer as createViteServer } from 'vite'
 import { API_METHODS, type GitDesktopApi, type GitHubAccount, type OperationProgress, type UpdateStatus } from '../shared/api'
 import { createCore } from '../main/core'
 import { setDataDir } from '../main/dataDir'
-import { createGitHubClient, fetchAccount, GITHUB_API, type GitHubClient } from '../main/github/client'
-import { listGitHubRepos } from '../main/github/repos'
+import { createGitHubClient, fetchAccount, GITHUB_API, verifyEnterpriseToken, type GitHubClient } from '../main/github/client'
+import { GITHUB_HOST, setEnterpriseHost } from '../main/github/hosts'
+import { listAllRepos } from '../main/github/repos'
 import * as repos from '../main/repos'
 
 const PORT = Number(process.env.PORT) || 5199
@@ -46,8 +47,39 @@ const previewUpdateStatus: UpdateStatus = {
 const githubToken = process.env.GITDESK_GITHUB_TOKEN?.trim() || null
 const githubApiBase = process.env.GITDESK_GITHUB_API_URL?.trim() || GITHUB_API
 let githubLogin = ''
-const githubClient = (): GitHubClient | null =>
-  githubToken ? createGitHubClient({ token: githubToken, login: githubLogin, fetch: (url, init) => fetch(url, init), apiBase: githubApiBase }) : null
+// GitHub Enterprise Server: signed in from Settings (kept in memory only), or from the environment:
+//   GITDESK_GHE_SERVER=github.example.com GITDESK_GHE_TOKEN=<token> npm run web
+// GITDESK_GHE_API_URL points it at another API address (e.g. a test double).
+const gheApiBase = process.env.GITDESK_GHE_API_URL?.trim() || undefined
+let enterprise: { account: GitHubAccount; token: string } | null = null
+const enterpriseReady = (async () => {
+  const server = process.env.GITDESK_GHE_SERVER?.trim()
+  const token = process.env.GITDESK_GHE_TOKEN?.trim()
+  if (!server || !token) return
+  try {
+    await enterpriseSignIn(server, token)
+  } catch (e) {
+    console.error(`GitHub Enterprise sign-in from the environment failed: ${e instanceof Error ? e.message : e}`)
+  }
+})()
+async function enterpriseSignIn(server: string, token: string): Promise<GitHubAccount> {
+  const account = { ...(await verifyEnterpriseToken(server, token, (url, init) => fetch(url, init), gheApiBase)), remembered: false }
+  enterprise = { account, token: String(token).trim() }
+  setEnterpriseHost(account.host)
+  return account
+}
+
+const githubClient = (host: string = GITHUB_HOST): GitHubClient | null => {
+  if (host === GITHUB_HOST) {
+    return githubToken
+      ? createGitHubClient({ token: githubToken, login: githubLogin, fetch: (url, init) => fetch(url, init), apiBase: githubApiBase })
+      : null
+  }
+  if (enterprise && enterprise.account.host === host) {
+    return createGitHubClient({ token: enterprise.token, login: enterprise.account.login, fetch: (url, init) => fetch(url, init), host, apiBase: gheApiBase })
+  }
+  return null
+}
 let githubAccountCache: Promise<GitHubAccount> | null = null
 function githubAccount() {
   const client = githubClient()
@@ -115,7 +147,11 @@ const handlers: Record<keyof GitDesktopApi, (...args: never[]) => Promise<unknow
     const opener = process.platform === 'win32' ? 'explorer' : process.platform === 'darwin' ? 'open' : 'xdg-open'
     spawn(opener, [repo.path], { detached: true, stdio: 'ignore' }).unref()
   },
-  githubAccount: () => githubAccount(),
+  githubAccount: async () => {
+    // The github.com account (githubAccount() resolves null without a token).
+    const a = await githubAccount()
+    return a ? { ...a, host: GITHUB_HOST } : null
+  },
   githubSignInStart: desktopOnly('GitHub sign-in'),
   githubSignInWait: desktopOnly('GitHub sign-in'),
   githubSignInCancel: async () => undefined,
@@ -123,10 +159,21 @@ const handlers: Record<keyof GitDesktopApi, (...args: never[]) => Promise<unknow
   updateStatus: async () => previewUpdateStatus,
   checkForUpdates: async () => previewUpdateStatus,
   installUpdate: desktopOnly('Installing updates'),
+  enterpriseAccount: async () => {
+    await enterpriseReady
+    return enterprise?.account ?? null
+  },
+  enterpriseSignIn: (server: string, token: string) => enterpriseSignIn(server, token),
+  async enterpriseSignOut() {
+    enterprise = null
+    setEnterpriseHost(null)
+  },
   async githubRepos() {
-    const client = githubClient()
-    if (!client) throw new Error('Listing your GitHub repositories needs GITDESK_GITHUB_TOKEN in the browser preview.')
-    return listGitHubRepos(client)
+    await enterpriseReady
+    if (!githubClient() && !enterprise) {
+      throw new Error('Listing your GitHub repositories needs GITDESK_GITHUB_TOKEN (or a GitHub Enterprise sign-in) in the browser preview.')
+    }
+    return listAllRepos([githubClient(), enterprise ? githubClient(enterprise.account.host) : null])
   }
 }
 
