@@ -1,12 +1,11 @@
 import { useState } from 'react'
 import type { RemoteInfo } from '../../../shared/api'
-import { pullTerms } from '../../../shared/hosting'
-import { capitalize, repoHost } from '../githubHosts'
 import { shortcut } from '../keys'
 import { forkBlocker, forkTitle, publishBlocker, publishTitle } from '../remoteActions'
 import { moveUndo, useStore } from '../store'
 import { AccountButton } from './AccountButton'
 import { ContextMenu } from './ContextMenu'
+import { Icon } from './Icon'
 
 type Remotes = RemoteInfo[] | null
 
@@ -39,15 +38,10 @@ export function Toolbar() {
   const status = useStore((s) => s.status)
   const busy = useStore((s) => s.busy)
   const progress = useStore((s) => s.progress)
-  const view = useStore((s) => s.view)
   const terminalOpen = useStore((s) => s.terminal.open)
-  const stashCount = useStore((s) => s.stashes.length)
-  const pullsTitle = useStore((s) => capitalize(pullTerms(repoHost(s.remotes).kind).many))
-  const openPulls = useStore((s) => (s.pulls.filter === 'open' ? (s.pulls.list?.pulls.length ?? 0) : 0))
-  const openIssues = useStore((s) => (s.issues.filter === 'open' ? (s.issues.list?.issues.length ?? 0) : 0))
   const history = useStore((s) => s.history)
   const remotes = useStore((s) => s.remotes)
-  const { selectRepo, addRepo, setDialog, run, setView, openCompare, removeCurrentRepo, undo, redo } = useStore.getState()
+  const { selectRepo, addRepo, setDialog, run, removeCurrentRepo, undo, redo } = useStore.getState()
   const nextUndo = history.undo.at(-1)
   const nextRedo = history.redo.at(-1)
   const api = window.api
@@ -58,9 +52,15 @@ export function Toolbar() {
   const branch = status?.branch
   const hasRepo = repoId !== null
 
+  const stashes = useStore((s) => s.stashes)
+  const latestStash = stashes[0]
+
   return (
     <header className="toolbar">
-      <div className="toolbar-group">
+      <div className="toolbar-group repo-crumbs">
+        <span className="crumb-icon" aria-hidden>
+          <Icon name="repo" />
+        </span>
         <select
           className="repo-select"
           value={repoId ?? ''}
@@ -77,7 +77,7 @@ export function Toolbar() {
         </select>
         {repoId && (
           <button
-            className="ghost repo-more"
+            className="ghost icon-only repo-more"
             aria-label="Repository actions"
             aria-haspopup="menu"
             aria-expanded={!!repoMenu}
@@ -87,45 +87,14 @@ export function Toolbar() {
               setRepoMenu({ x: r.left, y: r.bottom + 2, from: e.currentTarget })
             }}
           >
-            ⋯
+            <Icon name="more" />
           </button>
         )}
-        <button onClick={() => void addRepo('add')} title="Add an existing local repository">
-          Add
-        </button>
-        <button onClick={() => setDialog('clone')} title="Clone a remote repository">
-          Clone
-        </button>
-        <button onClick={() => void addRepo('init')} title="Create a new repository">
-          Create
-        </button>
-      </div>
-
-      {hasRepo && (
-        <>
-          <div className="toolbar-group undo-group">
-            <button
-              className="icon"
-              disabled={!!busy || !nextUndo}
-              onClick={() => void undo()}
-              aria-label={nextUndo ? `Undo ${nextUndo.label}` : 'Undo'}
-              title={nextUndo ? `Undo ${nextUndo.label} (${shortcut('Mod+Z')})` : 'Nothing to undo'}
-            >
-              ↶
-            </button>
-            <button
-              className="icon"
-              disabled={!!busy || !nextRedo}
-              onClick={() => void redo()}
-              aria-label={nextRedo ? `Redo ${nextRedo.label}` : 'Redo'}
-              title={nextRedo ? `Redo ${nextRedo.label} (${shortcut('Mod+Shift+Z')})` : 'Nothing to redo'}
-            >
-              ↷
-            </button>
-          </div>
-          <div className="toolbar-group">
+        {hasRepo && (
+          <>
+            <Icon name="chevron" size={12} className="crumb-sep" />
             <span className="branch-pill" title={branch?.upstream ? `Tracking ${branch.upstream}` : 'No upstream'}>
-              ⎇{' '}
+              <Icon name="branch" size={13} />
               {!branch
                 ? '…'
                 : (branch.head ??
@@ -133,72 +102,128 @@ export function Toolbar() {
                     ? `rebasing ${status.operation.branch}`
                     : `detached @ ${branch.oid?.slice(0, 7) ?? '?'}`))}
             </span>
-            <button disabled={!!busy} onClick={() => void run('Fetching', (id) => api.fetch(id))}>
-              Fetch
-            </button>
-            <button disabled={!!busy} onClick={() => void run('Pulling', (id) => api.pull(id), moveUndo(`pull into ${branch?.head ?? 'HEAD'}`, 'keep'))}>
-              Pull{branch?.behind ? <span className="count">↓{branch.behind}</span> : null}
-            </button>
-            {remotes && remotes.length === 0 ? (
-              <button disabled={!!busy} onClick={() => setDialog('publish')} title="Create a repository for this one on GitHub or another host you’re signed in to, and push to it">
-                Publish
-              </button>
-            ) : (
-              <button disabled={!!busy} onClick={() => void run('Pushing', (id) => api.push(id))}>
-                Push{branch?.ahead ? <span className="count">↑{branch.ahead}</span> : null}
-              </button>
-            )}
+          </>
+        )}
+        <span className="open-buttons">
+          <button className="ghost icon-only" onClick={() => void addRepo('add')} title="Add an existing local repository" aria-label="Add a local repository">
+            <Icon name="folder" />
+          </button>
+          <button className="ghost icon-only" onClick={() => setDialog('clone')} title="Clone a remote repository" aria-label="Clone a repository">
+            <Icon name="cloud" />
+          </button>
+          <button className="ghost icon-only" onClick={() => void addRepo('init')} title="Create a new repository" aria-label="Create a repository">
+            <Icon name="plus" />
+          </button>
+        </span>
+      </div>
+
+      {hasRepo && (
+        <div className="toolbar-group tool-strip" role="toolbar" aria-label="Git actions">
+          <button
+            className="tool undo-group"
+            disabled={!!busy || !nextUndo}
+            onClick={() => void undo()}
+            aria-label={nextUndo ? `Undo ${nextUndo.label}` : 'Undo'}
+            title={nextUndo ? `Undo ${nextUndo.label} (${shortcut('Mod+Z')})` : 'Nothing to undo'}
+          >
+            <Icon name="undo" size={18} />
+            <span className="tool-label">Undo</span>
+          </button>
+          <button
+            className="tool"
+            disabled={!!busy || !nextRedo}
+            onClick={() => void redo()}
+            aria-label={nextRedo ? `Redo ${nextRedo.label}` : 'Redo'}
+            title={nextRedo ? `Redo ${nextRedo.label} (${shortcut('Mod+Shift+Z')})` : 'Nothing to redo'}
+          >
+            <Icon name="redo" size={18} />
+            <span className="tool-label">Redo</span>
+          </button>
+          <span className="tool-sep" aria-hidden />
+          <button className="tool" disabled={!!busy} onClick={() => void run('Fetching', (id) => api.fetch(id))} title="Fetch: download what is new on the remotes, change nothing here">
+            <Icon name="fetch" size={18} />
+            <span className="tool-label">Fetch</span>
+          </button>
+          <button
+            className="tool"
+            disabled={!!busy}
+            onClick={() => void run('Pulling', (id) => api.pull(id), moveUndo(`pull into ${branch?.head ?? 'HEAD'}`, 'keep'))}
+            title={branch?.behind ? `Pull ${branch.behind} new ${branch.behind === 1 ? 'commit' : 'commits'}` : 'Pull'}
+          >
+            <Icon name="pull" size={18} />
+            <span className="tool-label">Pull</span>
+            {branch?.behind ? <span className="tool-badge">↓{branch.behind}</span> : null}
+          </button>
+          {remotes && remotes.length === 0 ? (
             <button
-              className="push-more"
+              className="tool"
               disabled={!!busy}
-              aria-label="More push options"
-              aria-haspopup="menu"
-              aria-expanded={!!pushMenu}
-              title={branch?.ahead && branch.behind ? 'Your branch and the remote have diverged' : 'More push options'}
-              onClick={(e) => {
-                const r = e.currentTarget.getBoundingClientRect()
-                setPushMenu({ x: r.left, y: r.bottom + 2, from: e.currentTarget })
-              }}
+              onClick={() => setDialog('publish')}
+              title="Create a repository for this one on GitHub or another host you’re signed in to, and push to it"
             >
-              ▾
+              <Icon name="push" size={18} />
+              <span className="tool-label">Publish</span>
             </button>
-            <button disabled={!!busy} onClick={() => setDialog('branch')} title={`New branch (${shortcut('Mod+Shift+N')})`}>
-              Branch
-            </button>
+          ) : (
             <button
-              disabled={!!busy || !status?.files.length}
-              onClick={() => setDialog('stash')}
-              title={status?.files.length ? 'Put your changes aside for later' : 'There are no changes to stash'}
+              className="tool"
+              disabled={!!busy}
+              onClick={() => void run('Pushing', (id) => api.push(id))}
+              title={branch?.ahead ? `Push ${branch.ahead} ${branch.ahead === 1 ? 'commit' : 'commits'}` : 'Push'}
             >
-              Stash
+              <Icon name="push" size={18} />
+              <span className="tool-label">Push</span>
+              {branch?.ahead ? <span className="tool-badge">↑{branch.ahead}</span> : null}
             </button>
-          </div>
-
-          <nav className="toolbar-group tabs" aria-label="View">
-            <button className={view === 'changes' ? 'active' : ''} title={shortcut('Mod+1')} onClick={() => setView('changes')}>
-              Changes{status?.files.length ? <span className="count">{status.files.length}</span> : null}
-            </button>
-            <button className={view === 'history' ? 'active' : ''} title={shortcut('Mod+2')} onClick={() => setView('history')}>
-              History
-            </button>
-            <button className={view === 'files' ? 'active' : ''} title={shortcut('Mod+3')} onClick={() => setView('files')}>
-              Files
-            </button>
-            <button className={view === 'stashes' ? 'active' : ''} title={shortcut('Mod+4')} onClick={() => setView('stashes')}>
-              Stashes{stashCount ? <span className="count">{stashCount}</span> : null}
-            </button>
-            <button className={view === 'compare' ? 'active' : ''} title={shortcut('Mod+5')} onClick={() => openCompare()}>
-              Compare
-            </button>
-            <button className={view === 'pulls' ? 'active' : ''} title={shortcut('Mod+6')} onClick={() => setView('pulls')}>
-              {pullsTitle}{openPulls ? <span className="count">{openPulls}</span> : null}
-            </button>
-            <button className={view === 'issues' ? 'active' : ''} title={shortcut('Mod+7')} onClick={() => setView('issues')}>
-              Issues{openIssues ? <span className="count">{openIssues}</span> : null}
-            </button>
-          </nav>
-
-        </>
+          )}
+          <button
+            className="tool tool-more push-more"
+            disabled={!!busy}
+            aria-label="More push options"
+            aria-haspopup="menu"
+            aria-expanded={!!pushMenu}
+            title={branch?.ahead && branch.behind ? 'Your branch and the remote have diverged' : 'More push options'}
+            onClick={(e) => {
+              const r = e.currentTarget.getBoundingClientRect()
+              setPushMenu({ x: r.left, y: r.bottom + 2, from: e.currentTarget })
+            }}
+          >
+            ▾
+          </button>
+          <span className="tool-sep" aria-hidden />
+          <button className="tool" disabled={!!busy} onClick={() => setDialog('branch')} title={`New branch (${shortcut('Mod+Shift+N')})`}>
+            <Icon name="branch" size={18} />
+            <span className="tool-label">Branch</span>
+          </button>
+          <button
+            className="tool"
+            disabled={!!busy || !status?.files.length}
+            onClick={() => setDialog('stash')}
+            title={status?.files.length ? 'Put your changes aside for later' : 'There are no changes to stash'}
+          >
+            <Icon name="stash" size={18} />
+            <span className="tool-label">Stash</span>
+          </button>
+          <button
+            className="tool"
+            disabled={!!busy || !latestStash}
+            onClick={() => latestStash && void useStore.getState().applyStash(latestStash, true)}
+            title={latestStash ? `Apply the newest stash (${latestStash.message || `stash@{${latestStash.index}}`}) and remove it from the list` : 'No stashes'}
+          >
+            <Icon name="pop" size={18} />
+            <span className="tool-label">Pop</span>
+          </button>
+          <span className="tool-sep" aria-hidden />
+          <button
+            className={`tool terminal-button ${terminalOpen ? 'active' : ''}`}
+            onClick={() => void useStore.getState().toggleTerminal()}
+            aria-pressed={terminalOpen}
+            title={`Terminal (${shortcut('Ctrl+`')})`}
+          >
+            <Icon name="terminal" size={18} />
+            <span className="tool-label">Terminal</span>
+          </button>
+        </div>
       )}
 
       {busy && progress && (
@@ -222,29 +247,33 @@ export function Toolbar() {
           </span>
         )}
         <AccountButton />
-        <button
-          className={`ghost terminal-button ${terminalOpen ? 'active' : ''}`}
-          onClick={() => void useStore.getState().toggleTerminal()}
-          aria-pressed={terminalOpen}
-          title={`Terminal (${shortcut('Ctrl+`')})`}
-        >
-          Terminal
-        </button>
+        {!hasRepo && (
+          <button
+            className={`ghost icon-only terminal-button ${terminalOpen ? 'active' : ''}`}
+            onClick={() => void useStore.getState().toggleTerminal()}
+            aria-pressed={terminalOpen}
+            aria-label="Terminal"
+            title={`Terminal (${shortcut('Ctrl+`')})`}
+          >
+            <Icon name="terminal" />
+          </button>
+        )}
         <button
           className="ghost palette-button"
           onClick={() => setDialog('palette')}
           aria-label="Command palette"
           title={`Command palette (${shortcut('Mod+Shift+P')})`}
         >
-          Commands
+          <Icon name="command" />
+          <span className="palette-hint">{shortcut('Mod+Shift+P')}</span>
         </button>
         <button
-          className="ghost settings-button"
+          className="ghost icon-only settings-button"
           onClick={() => setDialog('settings')}
           aria-label="Settings"
           title={`Settings (${shortcut('Mod+,')})`}
         >
-          ⚙
+          <Icon name="settings" />
         </button>
       </div>
 

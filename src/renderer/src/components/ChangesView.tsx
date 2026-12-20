@@ -7,18 +7,49 @@ import { moveUndo, useStore } from '../store'
 import { ContextMenu } from './ContextMenu'
 import { DiffView } from './DiffView'
 import { MergeEditor } from './MergeEditor'
-import { OperationBanner } from './OperationBanner'
+import { Icon } from './Icon'
 import { Splitter } from './Splitter'
 
-export function ChangesView() {
+/** The diff of the selected changed file (or the merge editor for a conflicted one), shown in the middle. */
+export function ChangesDiff() {
   const status = useStore((s) => s.status)
-  const commits = useStore((s) => s.commits)
   const selection = useStore((s) => s.selection)
   const diff = useStore((s) => s.diff)
   const busy = useStore((s) => s.busy)
   const repoId = useStore((s) => s.repoId)
+  const { applyLines, openFile } = useStore.getState()
+  const files = status?.files ?? []
+  const conflictedSelection =
+    selection?.kind === 'file' && !selection.staged && files.some((f) => f.conflicted && f.path === selection.path)
+      ? selection.path
+      : null
+  // Line actions for the selected file's diff (none for conflicts, binary files, deleted files…).
+  const lineActions = useMemo(
+    () => (selection?.kind === 'file' && diff ? supportedLineActions(diff, selection.staged ? 'staged' : 'unstaged') : []),
+    [selection, diff]
+  )
+  return conflictedSelection && repoId ? (
+    <MergeEditor repoId={repoId} path={conflictedSelection} />
+  ) : (
+    <DiffView
+      text={diff}
+      empty={files.length === 0 ? 'No local changes' : 'Select a file to see its changes'}
+      actions={lineActions}
+      onLineAction={applyLines}
+      busy={!!busy}
+      onOpenFile={(path, mode) => openFile(path, mode)}
+    />
+  )
+}
+
+/** The staging lists and the commit box: the right-hand panel while "uncommitted changes" is selected. */
+export function ChangesPanel() {
+  const status = useStore((s) => s.status)
+  const commits = useStore((s) => s.commits)
+  const selection = useStore((s) => s.selection)
+  const busy = useStore((s) => s.busy)
   const identity = useStore((s) => s.identity)
-  const { select, run, applyLines, setDialog, openFile } = useStore.getState()
+  const { select, run, setDialog, openFile } = useStore.getState()
   const [fileMenu, setFileMenu] = useState<{ file: FileStatus; x: number; y: number; from: HTMLElement } | null>(null)
   const api = window.api
 
@@ -45,10 +76,6 @@ export function ChangesView() {
   const conflicts = files.filter((f) => f.conflicted).length
   const headCommit = commits.find((c) => c.sha === status?.branch.oid)
   const operation = status?.operation ?? null
-  const conflictedSelection =
-    selection?.kind === 'file' && !selection.staged && files.some((f) => f.conflicted && f.path === selection.path)
-      ? selection.path
-      : null
 
   // Prefill the commit message Git prepared for a merge / cherry-pick / revert.
   const preparedMessage = operation?.message ?? null
@@ -58,12 +85,6 @@ export function ChangesView() {
     setSummary((s) => s || first)
     setDescription((d) => d || rest.join('\n').trim())
   }, [preparedMessage])
-
-  // Line actions for the selected file's diff (none for conflicts, binary files, deleted files…).
-  const lineActions = useMemo(
-    () => (selection?.kind === 'file' && diff ? supportedLineActions(diff, selection.staged ? 'staged' : 'unstaged') : []),
-    [selection, diff]
-  )
 
   // Unstaging a rename must also restore the old path in the index.
   const withOldPaths = (list: FileStatus[]) => list.flatMap((f) => (f.oldPath ? [f.path, f.oldPath] : [f.path]))
@@ -174,13 +195,19 @@ export function ChangesView() {
   }
 
   return (
-    <div className="changes-root">
-      {operation && <OperationBanner operation={operation} conflicts={conflicts} />}
-      <div className="split">
+    <div className="changes-panel">
+        <div className="panel-head">
+          <h2>
+            <Icon name="changes" /> Uncommitted changes
+          </h2>
+          <span className="muted">
+            {files.length === 0 ? 'Nothing to commit' : `${files.length} ${files.length === 1 ? 'file' : 'files'} on ${status?.branch.head ?? 'HEAD'}`}
+          </span>
+        </div>
         <div className="changes-pane">
           <section className="file-section">
             <header>
-              <h3>Unstaged ({unstaged.length})</h3>
+              <h3>Unstaged <span className="pill">{unstaged.length}</span></h3>
               {unstaged.length > 0 && (
                 <button className="small" disabled={!!busy} onClick={() => stage(unstaged)}>
                   Stage all
@@ -192,7 +219,7 @@ export function ChangesView() {
 
           <section className="file-section">
             <header>
-              <h3>Staged ({staged.length})</h3>
+              <h3>Staged <span className="pill">{staged.length}</span></h3>
               {staged.length > 0 && (
                 <button className="small" disabled={!!busy} onClick={() => unstage(staged)}>
                   Unstage all
@@ -291,21 +318,6 @@ export function ChangesView() {
           )}
           <Splitter id="changes-lists" kind="height" min={70} minRest={150} label="Resize the unstaged and staged lists" />
         </div>
-
-        {conflictedSelection && repoId ? (
-          <MergeEditor repoId={repoId} path={conflictedSelection} />
-        ) : (
-          <DiffView
-            text={diff}
-            empty={files.length === 0 ? 'No local changes' : 'Select a file to see its changes'}
-            actions={lineActions}
-            onLineAction={applyLines}
-            busy={!!busy}
-            onOpenFile={(path, mode) => openFile(path, mode)}
-          />
-        )}
-        <Splitter id="changes" kind="grid" min={220} minRest={320} label="Resize the file lists" />
-      </div>
       {fileMenu && (
         <ContextMenu
           x={fileMenu.x}

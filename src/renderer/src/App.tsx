@@ -2,7 +2,6 @@ import { useEffect } from 'react'
 import { CreateRefDialog } from './components/CreateRefDialog'
 import { DeleteBranchDialog, RebaseDialog, RenameBranchDialog } from './components/BranchDialogs'
 import { ForcePushDialog } from './components/ForcePushDialog'
-import { ChangesView } from './components/ChangesView'
 import { BranchDropMenu } from './components/BranchDrop'
 import { CommandPalette } from './components/CommandPalette'
 import { CompareView } from './components/CompareView'
@@ -15,7 +14,7 @@ import { IssuesView } from './components/IssuesView'
 import { CloneDialog } from './components/CloneDialog'
 import { CloneProgressDialog } from './components/CloneProgressDialog'
 import { FileView } from './components/FileView'
-import { HistoryView } from './components/HistoryView'
+import { GraphView } from './components/HistoryView'
 import { IdentityDialog } from './components/IdentityDialog'
 import { InteractiveRebaseDialog } from './components/InteractiveRebaseDialog'
 import { ResetDialog } from './components/ResetDialog'
@@ -108,7 +107,7 @@ export function App() {
         return
       }
       // Ctrl+F in another view: go to History and search (History handles it itself when open).
-      if (key === 'f' && !e.shiftKey && s.view !== 'history') {
+      if (key === 'f' && !e.shiftKey && s.view !== 'history' && s.view !== 'changes') {
         done()
         s.setView('history')
         focusSoon('.history-search input', true)
@@ -161,10 +160,8 @@ export function App() {
         <div className="workspace">
           <Sidebar />
           <main className="main">
-            {view === 'changes' ? (
-              <ChangesView />
-            ) : view === 'history' ? (
-              <HistoryView />
+            {view === 'changes' || view === 'history' ? (
+              <GraphView />
             ) : view === 'files' ? (
               <FileView />
             ) : view === 'pulls' ? (
@@ -177,7 +174,7 @@ export function App() {
               <StashView />
             )}
           </main>
-          <Splitter id="sidebar" kind="width" min={160} minRest={560} label="Resize the sidebar" />
+          <Splitter id="sidebar" kind="width" min={180} minRest={640} label="Resize the sidebar" />
         </div>
       ) : (
         <Welcome />

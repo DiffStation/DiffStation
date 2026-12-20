@@ -19,6 +19,9 @@ export interface SplitterProps {
   minRest: number
   /** For screen readers, e.g. "Resize the sidebar". */
   label: string
+  /** Which pane it sizes: the container's first child (default), or the one just before the handle
+   *  (a panel on the right; the handle sits on its left edge). */
+  pane?: 'first' | 'last'
 }
 
 const KEY = (id: string) => `gitdesk.size.${id}`
@@ -28,7 +31,7 @@ function saved(id: string): number | null {
   return Number.isFinite(n) && n > 0 ? n : null
 }
 
-export function Splitter({ id, kind, min, minRest, label }: SplitterProps) {
+export function Splitter({ id, kind, min, minRest, label, pane: which = 'first' }: SplitterProps) {
   const ref = useRef<HTMLDivElement>(null)
   const vertical = kind !== 'height'
   const [pos, setPos] = useState<number | null>(null)
@@ -36,7 +39,7 @@ export function Splitter({ id, kind, min, minRest, label }: SplitterProps) {
 
   const parts = () => {
     const container = ref.current?.parentElement ?? null
-    const pane = container?.firstElementChild as HTMLElement | null
+    const pane = (which === 'last' ? ref.current?.previousElementSibling : container?.firstElementChild) as HTMLElement | null
     return { container, pane: pane === ref.current ? null : pane }
   }
 
@@ -58,15 +61,16 @@ export function Splitter({ id, kind, min, minRest, label }: SplitterProps) {
       else pane.style.flex = v === null ? '' : `0 0 ${v}px`
       setSize(v)
     },
-    [kind, min, maxSize]
+    [kind, min, maxSize, which]
   )
 
   /** Keep the handle on the pane's edge. */
   const place = useCallback(() => {
     const { pane } = parts()
     if (!pane) return
-    setPos(vertical ? pane.offsetLeft + pane.offsetWidth : pane.offsetTop + pane.offsetHeight)
-  }, [vertical])
+    if (which === 'last') setPos(vertical ? pane.offsetLeft : pane.offsetTop)
+    else setPos(vertical ? pane.offsetLeft + pane.offsetWidth : pane.offsetTop + pane.offsetHeight)
+  }, [vertical, which])
 
   useLayoutEffect(() => {
     const { container, pane } = parts()
@@ -74,14 +78,22 @@ export function Splitter({ id, kind, min, minRest, label }: SplitterProps) {
     apply(saved(id))
     place()
     // Window or panel resized: keep the remembered size where it still fits.
+    // (On the next frame: changing sizes inside the callback would trigger it again in the same frame.)
+    let frame = 0
     const observer = new ResizeObserver(() => {
-      const want = saved(id)
-      if (want !== null) apply(want)
-      place()
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => {
+        const want = saved(id)
+        if (want !== null) apply(want)
+        place()
+      })
     })
     observer.observe(container)
     observer.observe(pane)
-    return () => observer.disconnect()
+    return () => {
+      cancelAnimationFrame(frame)
+      observer.disconnect()
+    }
   }, [id, apply, place])
 
   const commit = (px: number | null) => {
@@ -96,12 +108,14 @@ export function Splitter({ id, kind, min, minRest, label }: SplitterProps) {
     if (!pane || e.button !== 0) return
     e.preventDefault()
     const start = vertical ? e.clientX : e.clientY
+    // A pane on the right grows as the handle moves left.
+    const sign = which === 'last' ? -1 : 1
     const from = vertical ? pane.getBoundingClientRect().width : pane.getBoundingClientRect().height
     const handle = ref.current!
     handle.setPointerCapture(e.pointerId)
     document.body.classList.add(vertical ? 'resizing-x' : 'resizing-y')
     const move = (ev: PointerEvent) => {
-      apply(from + (vertical ? ev.clientX : ev.clientY) - start)
+      apply(from + sign * ((vertical ? ev.clientX : ev.clientY) - start))
       place()
     }
     const up = (ev: PointerEvent) => {
@@ -109,7 +123,7 @@ export function Splitter({ id, kind, min, minRest, label }: SplitterProps) {
       handle.removeEventListener('pointerup', up)
       handle.removeEventListener('pointercancel', up)
       document.body.classList.remove('resizing-x', 'resizing-y')
-      commit(from + (vertical ? ev.clientX : ev.clientY) - start)
+      commit(from + sign * ((vertical ? ev.clientX : ev.clientY) - start))
     }
     handle.addEventListener('pointermove', move)
     handle.addEventListener('pointerup', up)
@@ -122,8 +136,9 @@ export function Splitter({ id, kind, min, minRest, label }: SplitterProps) {
     const keys = vertical ? ['ArrowLeft', 'ArrowRight'] : ['ArrowUp', 'ArrowDown']
     const current = vertical ? pane.getBoundingClientRect().width : pane.getBoundingClientRect().height
     let next: number | null | undefined
-    if (e.key === keys[0]) next = current - (e.shiftKey ? 64 : 16)
-    else if (e.key === keys[1]) next = current + (e.shiftKey ? 64 : 16)
+    const step = (e.shiftKey ? 64 : 16) * (which === 'last' ? -1 : 1)
+    if (e.key === keys[0]) next = current - step
+    else if (e.key === keys[1]) next = current + step
     else if (e.key === 'Home') next = min
     else if (e.key === 'End') next = maxSize()
     else if (e.key === 'Enter') next = null

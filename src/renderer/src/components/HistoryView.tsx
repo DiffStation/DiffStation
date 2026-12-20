@@ -9,6 +9,11 @@ import { dragBranch, dropOnBranch } from './BranchDrop'
 import { ContextMenu, type MenuItem } from './ContextMenu'
 import { DiffView } from './DiffView'
 import { Splitter } from './Splitter'
+import { ChangesDiff, ChangesPanel } from './ChangesView'
+import { Icon } from './Icon'
+import { OperationBanner } from './OperationBanner'
+import { commitFiles, initials, nameHue, type CommitFile } from '../commitFiles'
+import { CHANGE_LABELS } from '../format'
 
 const ROW_H = 30
 const LANE_W = 16
@@ -62,7 +67,13 @@ function RefBadge({ name, branch }: { name: string; branch?: Branch }) {
   const tag = name.startsWith('tag: ')
   const label = head ? name.slice(8) : tag ? name.slice(5) : name
   const cls = head ? 'head' : tag ? 'tag' : (branch ? branch.remote : name.includes('/')) ? 'remote' : 'local'
-  if (!branch) return <span className={`ref ${cls}`}>{tag ? `🏷 ${label}` : label}</span>
+  if (!branch)
+    return (
+      <span className={`ref ${cls}`}>
+        {tag && <Icon name="tag" size={10} />}
+        {label}
+      </span>
+    )
   return (
     <span className={`ref ${cls}`} {...dragBranch(branch)} {...dropOnBranch(branch)} title={`${label}: drag onto another branch to merge or rebase`}>
       {label}
@@ -109,7 +120,13 @@ function branchesOn(c: Commit, branches: Branch[]): { local: Branch[]; remote: B
 
 const tagsOn = (c: Commit) => c.refs.filter((r) => r.startsWith('tag: ')).map((r) => r.slice(5))
 
-export function HistoryView() {
+/**
+ * The main workspace, graph first: the commit graph in the middle (with a row for uncommitted
+ * changes on top), and beside it either the staging panel (Changes) or the selected commit's
+ * details (History). Choosing a file shows its diff in the middle until you go back to the graph.
+ */
+export function GraphView() {
+  const view = useStore((s) => s.view)
   const commits = useStore((s) => s.commits)
   const branches = useStore((s) => s.branches)
   const selection = useStore((s) => s.selection)
@@ -119,6 +136,10 @@ export function HistoryView() {
   const status = useStore((s) => s.status)
   const busy = useStore((s) => s.busy)
   const search = useStore((s) => s.search)
+  const changes = view === 'changes'
+  const draft = useStore((s) => (s.repoId && s.commitDrafts[s.repoId]?.summary) || '')
+  // A file of the selected commit shown in the middle ('*': all of them).
+  const [commitFile, setCommitFile] = useState<string | null>(null)
   const logMore = useStore((s) => s.logMore)
   const logLoadingMore = useStore((s) => s.logLoadingMore)
   const { loadMoreCommits, revealCommit } = useStore.getState()
@@ -154,13 +175,33 @@ export function HistoryView() {
   const searching = search.text.trim() !== ''
   const results = search.result?.commits ?? []
 
+  // Esc in the middle diff goes back to the graph (not from a text field or the editor, which use Esc themselves).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || useStore.getState().dialog) return
+      const t = e.target as HTMLElement
+      if (t.closest('input, textarea, select, .monaco-editor, .context-menu, .terminal-panel')) return
+      const s = useStore.getState()
+      if (s.view === 'changes' && s.selection?.kind === 'file') s.select(null)
+      else setCommitFile(null)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
   // Ctrl+F (Cmd+F) searches History.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key.toLowerCase() === 'f' && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && !useStore.getState().dialog) {
         e.preventDefault()
-        searchRef.current?.focus()
-        searchRef.current?.select()
+        // A diff in the middle hides the graph: go back to it first.
+        const s = useStore.getState()
+        if (s.view === 'changes' && s.selection?.kind === 'file') s.select(null)
+        setCommitFile(null)
+        setTimeout(() => {
+          searchRef.current?.focus()
+          searchRef.current?.select()
+        })
       }
     }
     window.addEventListener('keydown', onKey)
@@ -262,10 +303,16 @@ export function HistoryView() {
   }
   const showInGraph = async (c: Commit) => {
     setSearch('', search.field)
-    select({ kind: 'commit', sha: c.sha })
+    pick(c.sha)
     // Older than what is loaded: load more history until it is there.
     if (await revealCommit(c.sha)) setReveal(c.sha)
     else setNotice(`${c.sha.slice(0, 7)} is older than the ${useStore.getState().commits.length.toLocaleString()} newest commits History can show.`)
+  }
+
+  /** Select a commit (leaving Changes for History). */
+  const pick = (sha: string) => {
+    if (useStore.getState().view !== 'history') useStore.getState().setView('history')
+    select({ kind: 'commit', sha })
   }
 
   /** ↑ ↓ Page Up / Down, Home / End: move the selection through the list. */
@@ -280,7 +327,7 @@ export function HistoryView() {
     const next =
       step === 'home' ? 0 : step === 'end' ? list.length - 1 : step === 'page' ? at + page : step === '-page' ? at - page : at + (step as number)
     const i = Math.max(0, Math.min(list.length - 1, next))
-    select({ kind: 'commit', sha: list[i].sha })
+    pick(list[i].sha)
     if (!searching) scrollToRow(i, false)
     setFocusSha(list[i].sha)
   }
@@ -413,12 +460,11 @@ export function HistoryView() {
     return items
   }
 
-  const selectedSha = selection?.kind === 'commit' ? selection.sha : null
+  const selectedSha = !changes && selection?.kind === 'commit' ? selection.sha : null
   const selected = selectedSha
     ? (commits.find((c) => c.sha === selectedSha) ?? results.find((c) => c.sha === selectedSha))
     : undefined
 
-  if (commits.length === 0 && !searching) return <div className="diff empty">No commits yet</div>
 
   // A commit with a branch on it is a drop target for that branch.
   const rowDrop = (c: Commit) => {
@@ -433,7 +479,7 @@ export function HistoryView() {
         className={`commit ${selectedSha === c.sha ? 'selected' : ''}`}
         style={{ height: ROW_H }}
         {...rowDrop(c)}
-        onClick={() => select({ kind: 'commit', sha: c.sha })}
+        onClick={() => pick(c.sha)}
         onDoubleClick={() => searching && showInGraph(c)}
         onContextMenu={(e) => {
           e.preventDefault()
@@ -482,99 +528,180 @@ export function HistoryView() {
           : `${search.result?.truncated ? `First ${results.length}` : results.length} ${results.length === 1 ? 'commit' : 'commits'}` +
             ` on all branches${search.result?.truncated ? ': refine the search to see more' : ''}`
 
+  const files = status?.files ?? []
+  const operation = status?.operation ?? null
+  const conflicts = files.filter((f) => f.conflicted).length
+  const fileOpen = changes ? selection?.kind === 'file' : !!(selected && commitFile)
+  const headIndex = head ? layout.indexOf(head) : -1
+  const headCol = headIndex >= 0 ? (layout.rows(headIndex, headIndex + 1)[0]?.col ?? 0) : 0
+
   return (
-    <div className="split history">
-      <div className="history-left">
-        <form
-          className="history-search"
-          role="search"
-          onSubmit={(e) => {
-            e.preventDefault()
-            void runSearch()
-          }}
-        >
-          <input
-            ref={searchRef}
-            type="search"
-            value={search.text}
-            onChange={(e) => setSearch(e.target.value, search.field)}
-            onKeyDown={(e) => {
-              if (e.key === 'Escape' && search.text) {
-                e.preventDefault()
-                setSearch('', search.field)
-              }
-            }}
-            placeholder="Search commits (Ctrl+F)"
-            aria-label="Search commits"
-            spellCheck={false}
-          />
-          <select
-            value={search.field}
-            onChange={(e) => setSearch(search.text, e.target.value as CommitSearchField)}
-            aria-label="Search in"
-          >
-            {FIELDS.map((f) => (
-              <option key={f.id} value={f.id}>
-                {f.label}
-              </option>
-            ))}
-          </select>
-        </form>
-        {summary && (
-          <div className={`search-summary ${search.error ? 'warn' : 'muted'}`} role="status">
-            {summary}
-            {search.loading && search.result ? ' · updating…' : ''}
-          </div>
-        )}
-        <ul
-          className="commit-list"
-          ref={listRef}
-          aria-label={searching ? 'Search results' : 'Commits'}
-          onScroll={(e) => setViewport({ top: e.currentTarget.scrollTop, height: e.currentTarget.clientHeight })}
-          onKeyDown={onListKey}
-        >
-          {/* Rows above and below the rendered ones are empty space of the same height. (Not
-              padding: a flex item's padding doesn't shrink, so the list would stop scrolling.) */}
-          {!searching && first > 0 && <li className="commit-list-spacer" aria-hidden style={{ height: first * ROW_H }} />}
-          {searching
-            ? results.map((c) => row(c, <span className="search-dot" aria-hidden />, search.text))
-            : visible.map((r, k) => row(commits[first + k], <GraphCell row={r} width={layout.width} />, '', first + k))}
-          {!searching && last < total && <li className="commit-list-spacer" aria-hidden style={{ height: (total - last) * ROW_H }} />}
-          {!searching && last === total && (logMore || logLoadingMore || total >= LOG_MAX) && (
-            <li className="commit-list-end muted" style={{ height: ROW_H }}>
-              {logMore || logLoadingMore ? 'Loading more commits…' : `Showing the newest ${total.toLocaleString()} commits.`}
-            </li>
-          )}
-        </ul>
-      </div>
-      <div className="commit-detail">
-        {selected && (
-          <div className="commit-actions">
-            <div className="commit-actions-title">
-              <strong>{selected.subject}</strong>
-              <span className="muted"> · {selected.sha.slice(0, 7)}</span>
+    <div className="graph-root">
+      {operation && <OperationBanner operation={operation} conflicts={conflicts} />}
+      <div className="graph-ws">
+        <section className="graph-center" aria-label="Commit graph">
+          {fileOpen && (
+            <div className="center-diff">
+              <div className="center-diff-bar">
+                <button
+                  className="ghost back-button"
+                  onClick={() => (changes ? select(null) : setCommitFile(null))}
+                  title="Back to the graph (Esc)"
+                >
+                  <Icon name="back" /> Graph
+                </button>
+                <span className="center-diff-path">
+                  {changes && selection?.kind === 'file'
+                    ? `${selection.path}${selection.staged ? ' · staged' : ''}`
+                    : commitFile === '*'
+                      ? `All changes in ${selected?.sha.slice(0, 7)}`
+                      : `${commitFile} · ${selected?.sha.slice(0, 7)}`}
+                </span>
+              </div>
+              {changes ? (
+                <ChangesDiff />
+              ) : (
+                <CommitFileDiff
+                  show={diff}
+                  sha={selected!.sha}
+                  file={commitFile!}
+                  onOpenFile={(path, mode) => openFile(path, mode, mode === 'blame' ? (selected?.sha ?? null) : null)}
+                />
+              )}
             </div>
-            <button disabled={!canCherryPick(selected)} title={cherryPickHint(selected)} onClick={() => cherryPick(selected)}>
-              Cherry-pick
-            </button>
-            <button disabled={!canRevert(selected)} title={revertHint(selected)} onClick={() => revert(selected)}>
-              Revert
-            </button>
-            <button
-              disabled={!!busy || !!blocked || !head}
-              title={blocked ?? `Move ${branch} to this commit (choose soft, mixed or hard next)`}
-              onClick={() => openReset(selected)}
+          )}
+          <div className="history-left" hidden={fileOpen}>
+            <form
+              className="history-search"
+              role="search"
+              onSubmit={(e) => {
+                e.preventDefault()
+                void runSearch()
+              }}
             >
-              Reset…
-            </button>
+              <input
+                ref={searchRef}
+                type="search"
+                value={search.text}
+                onChange={(e) => setSearch(e.target.value, search.field)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape' && search.text) {
+                    e.preventDefault()
+                    setSearch('', search.field)
+                  }
+                }}
+                placeholder="Search commits (Ctrl+F)"
+                aria-label="Search commits"
+                spellCheck={false}
+              />
+              <select value={search.field} onChange={(e) => setSearch(search.text, e.target.value as CommitSearchField)} aria-label="Search in">
+                {FIELDS.map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {f.label}
+                  </option>
+                ))}
+              </select>
+            </form>
+            {summary && (
+              <div className={`search-summary ${search.error ? 'warn' : 'muted'}`} role="status">
+                {summary}
+                {search.loading && search.result ? ' · updating…' : ''}
+              </div>
+            )}
+            {!searching && (
+              <button
+                className={`commit wip-row ${changes ? 'selected' : ''}`}
+                style={{ height: ROW_H }}
+                onClick={() => useStore.getState().setView('changes')}
+                aria-pressed={changes}
+                title="Your uncommitted changes: stage and commit them"
+              >
+                <svg className="graph" width={Math.max(1, Math.min(layout.width, MAX_LANES)) * LANE_W} height={ROW_H} aria-hidden>
+                  {headIndex === 0 && (
+                    <path d={`M${LANE_W / 2 + headCol * LANE_W} ${ROW_H / 2 + 5} V${ROW_H}`} className="wip-line" strokeWidth={2} fill="none" />
+                  )}
+                  <circle cx={LANE_W / 2 + headCol * LANE_W} cy={ROW_H / 2} r={5} className="wip-dot" strokeWidth={2} />
+                </svg>
+                <span className="commit-subject">
+                  <span className="wip-label">WIP</span>
+                  {files.length === 0 ? (
+                    <span className="muted">No uncommitted changes</span>
+                  ) : (
+                    <>
+                      {draft.trim() || 'Uncommitted changes'}
+                      <span className="wip-count" title={`${files.length} changed ${files.length === 1 ? 'file' : 'files'}`}>
+                        <Icon name="changes" size={12} /> {files.length}
+                      </span>
+                    </>
+                  )}
+                </span>
+              </button>
+            )}
+            {commits.length === 0 && !searching ? (
+              <div className="diff empty">No commits yet</div>
+            ) : (
+              <ul
+                className="commit-list"
+                ref={listRef}
+                aria-label={searching ? 'Search results' : 'Commits'}
+                onScroll={(e) => setViewport({ top: e.currentTarget.scrollTop, height: e.currentTarget.clientHeight })}
+                onKeyDown={onListKey}
+              >
+                {/* Rows above and below the rendered ones are empty space of the same height. (Not
+                    padding: a flex item's padding doesn't shrink, so the list would stop scrolling.) */}
+                {!searching && first > 0 && <li className="commit-list-spacer" aria-hidden style={{ height: first * ROW_H }} />}
+                {searching
+                  ? results.map((c) => row(c, <span className="search-dot" aria-hidden />, search.text))
+                  : visible.map((r, k) => row(commits[first + k], <GraphCell row={r} width={layout.width} />, '', first + k))}
+                {!searching && last < total && <li className="commit-list-spacer" aria-hidden style={{ height: (total - last) * ROW_H }} />}
+                {!searching && last === total && (logMore || logLoadingMore || total >= LOG_MAX) && (
+                  <li className="commit-list-end muted" style={{ height: ROW_H }}>
+                    {logMore || logLoadingMore ? 'Loading more commits…' : `Showing the newest ${total.toLocaleString()} commits.`}
+                  </li>
+                )}
+              </ul>
+            )}
           </div>
-        )}
-        {selected && onGitHub && <IssueChips show={diff} sha={selected.sha} site={site} />}
-        <DiffView
-          text={diff}
-          empty="Select a commit to see its changes"
-          onOpenFile={(path, mode) => openFile(path, mode, mode === 'blame' ? (selected?.sha ?? null) : null)}
-        />
+        </section>
+
+        <aside className="graph-side" aria-label={changes ? 'Uncommitted changes' : 'Commit details'}>
+          {changes ? (
+            <ChangesPanel />
+          ) : selected ? (
+            <CommitPanel
+              commit={selected}
+              show={diff}
+              openFile={commitFile}
+              onOpenFile={setCommitFile}
+              actions={
+                <>
+                  <button disabled={!canCherryPick(selected)} title={cherryPickHint(selected)} onClick={() => cherryPick(selected)}>
+                    <Icon name="cherry" /> Cherry-pick
+                  </button>
+                  <button disabled={!canRevert(selected)} title={revertHint(selected)} onClick={() => revert(selected)}>
+                    <Icon name="revert" /> Revert
+                  </button>
+                  <button
+                    disabled={!!busy || !!blocked || !head}
+                    title={blocked ?? `Move ${branch} to this commit (choose soft, mixed or hard next)`}
+                    onClick={() => openReset(selected)}
+                  >
+                    <Icon name="reset" /> Reset…
+                  </button>
+                </>
+              }
+              issues={onGitHub ? <IssueChips show={diff} sha={selected.sha} site={site} /> : null}
+              onCopy={() => copySha(selected)}
+            />
+          ) : (
+            <div className="side-empty">
+              <Icon name="graph" size={28} />
+              <p>Select a commit to see who made it, what it changed and what you can do with it.</p>
+              <p className="muted">Or pick the WIP row to stage and commit your changes.</p>
+            </div>
+          )}
+        </aside>
+        <Splitter id="graph-side" kind="width" pane="last" min={280} minRest={420} label="Resize the side panel" />
       </div>
 
       {menu && (
@@ -589,7 +716,140 @@ export function HistoryView() {
           items={menuItems(menu.commit)}
         />
       )}
-      <Splitter id="history" kind="grid" min={320} minRest={300} label="Resize the commit list" />
+    </div>
+  )
+}
+
+/** One file of a commit's diff (or all of it), shown in the middle. */
+function CommitFileDiff({
+  show,
+  sha,
+  file,
+  onOpenFile
+}: {
+  show: string
+  sha: string
+  file: string
+  onOpenFile: (path: string, mode: 'history' | 'blame') => void
+}) {
+  const ready = show.startsWith(`commit ${sha}`)
+  const text = useMemo(() => {
+    if (!ready) return ''
+    if (file === '*') return show
+    return commitFiles(show).find((f) => f.path === file)?.text ?? ''
+  }, [show, file, ready])
+  return <DiffView text={text} empty={ready ? 'This file has no changes to show' : 'Loading…'} onOpenFile={onOpenFile} />
+}
+
+/** The selected commit: message, author, IDs, actions and the files it changed. */
+function CommitPanel({
+  commit,
+  show,
+  openFile,
+  onOpenFile,
+  actions,
+  issues,
+  onCopy
+}: {
+  commit: Commit
+  show: string
+  openFile: string | null
+  onOpenFile: (file: string | null) => void
+  actions: ReactNode
+  issues: ReactNode
+  onCopy: () => void
+}) {
+  const ready = show.startsWith(`commit ${commit.sha}`)
+  const files = useMemo<CommitFile[]>(() => (ready ? commitFiles(show) : []), [show, ready])
+  const body = useMemo(() => {
+    if (!ready) return ''
+    const message = commitMessage(show)
+    const nl = message.indexOf('\n')
+    return nl < 0 ? '' : message.slice(nl + 1).trim()
+  }, [show, ready])
+  // A different commit: back to the graph.
+  useEffect(() => onOpenFile(null), [commit.sha])
+
+  const added = files.reduce((n, f) => n + f.added, 0)
+  const removed = files.reduce((n, f) => n + f.removed, 0)
+  const hue = nameHue(commit.email || commit.author)
+
+  return (
+    <div className="commit-panel">
+      <div className="commit-panel-head">
+        <h2 className="commit-panel-subject">{commit.subject}</h2>
+        {body && <pre className="commit-panel-body">{body}</pre>}
+        <div className="commit-panel-author">
+          <span className="avatar" style={{ background: `hsl(${hue} 45% 38%)` }} aria-hidden>
+            {initials(commit.author)}
+          </span>
+          <span className="commit-panel-who">
+            <strong title={commit.email}>{commit.author}</strong>
+            <span className="muted" title={new Date(commit.timestamp).toLocaleString()}>
+              {relativeTime(commit.timestamp)} · {new Date(commit.timestamp).toLocaleString()}
+            </span>
+          </span>
+        </div>
+        <div className="commit-panel-ids">
+          <button className="sha-chip" onClick={onCopy} title="Copy the full commit ID">
+            <Icon name="copy" size={12} /> {commit.sha.slice(0, 10)}
+          </button>
+          {commit.parents.length > 0 && (
+            <span className="muted">
+              {commit.parents.length > 1 ? 'parents' : 'parent'} {commit.parents.map((p) => p.slice(0, 7)).join(', ')}
+            </span>
+          )}
+        </div>
+        <div className="commit-actions">{actions}</div>
+        {issues}
+      </div>
+      <div className="commit-panel-files">
+        <header>
+          <h3>
+            {ready ? `${files.length} ${files.length === 1 ? 'file' : 'files'} changed` : 'Loading files…'}
+            {ready && files.length > 0 && (
+              <span className="file-stats">
+                <span className="diff-added">+{added}</span> <span className="diff-removed">−{removed}</span>
+              </span>
+            )}
+          </h3>
+          <button className={`small ${openFile === '*' ? 'active' : ''}`} disabled={!ready || files.length === 0} onClick={() => onOpenFile('*')}>
+            View all
+          </button>
+        </header>
+        <ul className="file-list" aria-label="Changed files">
+          {files.map((f) => {
+            const info = CHANGE_LABELS[f.change]
+            const slash = f.path.lastIndexOf('/')
+            return (
+              <li key={f.path} className={`file ${openFile === f.path ? 'selected' : ''}`}>
+                <button
+                  className="file-main"
+                  onClick={() => onOpenFile(f.path)}
+                  title={f.oldPath ? `${f.oldPath} → ${f.path}` : f.path}
+                  aria-current={openFile === f.path ? 'true' : undefined}
+                >
+                  <span className={`badge ${info?.cls ?? 'mod'}`} title={info?.label}>
+                    {f.change}
+                  </span>
+                  <span className="file-name">{f.path.slice(slash + 1)}</span>
+                  {slash > 0 && <span className="file-dir">{f.path.slice(0, slash)}</span>}
+                  <span className="file-delta">
+                    {f.binary ? (
+                      <span className="muted">bin</span>
+                    ) : (
+                      <>
+                        {f.added > 0 && <span className="diff-added">+{f.added}</span>}
+                        {f.removed > 0 && <span className="diff-removed">−{f.removed}</span>}
+                      </>
+                    )}
+                  </span>
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+      </div>
     </div>
   )
 }

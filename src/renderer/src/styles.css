@@ -1,45 +1,47 @@
 :root {
-  --bg: #16181d;
-  --bg-2: #1d2027;
-  --bg-3: #252932;
-  --line: #2f3440;
-  --text: #d7dae0;
-  --muted: #8a919e;
-  --accent: #4f9dff;
-  --accent-2: #2f6fd0;
-  --add: #3fb950;
-  --del: #f85149;
-  --mod: #e3b341;
-  --ren: #a371f7;
-  --add-bg: rgba(63, 185, 80, 0.12);
-  --del-bg: rgba(248, 81, 73, 0.12);
-  --hunk-bg: rgba(79, 157, 255, 0.1);
+  /* "Ink": GitDesk's dark theme. The middle (graph, diffs) is the darkest layer; panels and
+     chrome sit a step lighter, controls a step lighter again. */
+  --bg: #111318;
+  --bg-2: #171a21;
+  --bg-3: #1f232c;
+  --line: #262b35;
+  --text: #dfe3ea;
+  --muted: #8a92a3;
+  --accent: #8d9cff;
+  --accent-2: #5868e8;
+  --add: #4fd18b;
+  --del: #ff6b7a;
+  --mod: #f2c14e;
+  --ren: #c49bff;
+  --add-bg: rgba(79, 209, 139, 0.12);
+  --del-bg: rgba(255, 107, 122, 0.12);
+  --hunk-bg: rgba(141, 156, 255, 0.1);
   --strong: #fff;
-  --faint: #5c6370;
-  --hover: rgba(255, 255, 255, 0.04);
-  --hover-bg: #2c313c;
-  --hover-line: #475063;
-  --selected: #233149;
-  --highlight: #1d2c44;
-  --danger-bg: #3a1d20;
-  --danger-line: #6e2b2f;
-  --danger-text: #ff9b95;
-  --warn-bg: #2a2113;
-  --warn-line: #6e4b1f;
-  --warn-text: #d29922;
-  --info-bg: #16273d;
-  --info-line: #24476e;
-  --ok-line: #2f6b3a;
-  --backdrop: rgba(0, 0, 0, 0.5);
-  --shadow: rgba(0, 0, 0, 0.45);
-  --lane-0: #4f9dff;
-  --lane-1: #f0883e;
-  --lane-2: #3fb950;
-  --lane-3: #d2a8ff;
-  --lane-4: #ff7b72;
-  --lane-5: #e3b341;
-  --lane-6: #39c5cf;
-  --lane-7: #f778ba;
+  --faint: #5a6170;
+  --hover: rgba(255, 255, 255, 0.035);
+  --hover-bg: #272c37;
+  --hover-line: #3b4252;
+  --selected: #262c4b;
+  --highlight: #1d2240;
+  --danger-bg: #3a1c24;
+  --danger-line: #6e2b38;
+  --danger-text: #ff9ba6;
+  --warn-bg: #2b2314;
+  --warn-line: #6b5020;
+  --warn-text: #f2c14e;
+  --info-bg: #1a1f3a;
+  --info-line: #343d78;
+  --ok-line: #2c6b4a;
+  --backdrop: rgba(4, 6, 10, 0.6);
+  --shadow: rgba(0, 0, 0, 0.5);
+  --lane-0: #8d9cff;
+  --lane-1: #2ec4b6;
+  --lane-2: #ff9f43;
+  --lane-3: #f472d0;
+  --lane-4: #4fd18b;
+  --lane-5: #f2c14e;
+  --lane-6: #4cc9f0;
+  --lane-7: #ff6b7a;
   --focus: var(--accent);
   --mono: 'Cascadia Code', 'JetBrains Mono', Consolas, 'SF Mono', Menlo, monospace;
   color-scheme: dark;
@@ -3746,4 +3748,732 @@ body.resizing-y * {
   .splitter:focus-visible::after {
     background: Highlight;
   }
+}
+
+
+/* ==== Graph-first workspace (the "Ink" layout) ==== */
+
+/* Toolbar: repository breadcrumb on the left, the Git actions as icons in the middle. */
+.toolbar {
+  gap: 6px 14px;
+  padding: 6px 12px;
+  min-height: 56px;
+  background: var(--bg-2);
+  box-shadow: 0 1px 0 var(--line), 0 4px 14px -10px var(--shadow);
+  z-index: 6;
+}
+.repo-crumbs {
+  gap: 4px;
+  min-width: 0;
+}
+.crumb-icon {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: var(--selected);
+  color: var(--accent);
+}
+.repo-select {
+  min-width: 120px;
+  max-width: 220px;
+  background: transparent;
+  border-color: transparent;
+  font-size: 14px;
+}
+.repo-select:hover:not(:disabled) {
+  background: var(--bg-3);
+}
+.crumb-sep {
+  color: var(--faint);
+}
+.branch-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border-radius: 999px;
+  padding: 4px 12px 4px 10px;
+  background: var(--bg-3);
+  color: var(--strong);
+}
+.branch-pill .icon-svg {
+  color: var(--accent);
+  flex: none;
+}
+.open-buttons {
+  display: flex;
+  gap: 2px;
+  margin-left: 6px;
+  padding-left: 8px;
+  border-left: 1px solid var(--line);
+}
+.open-buttons button,
+button.icon-only,
+.palette-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+}
+.open-buttons button:hover:not(:disabled),
+button.icon-only:hover:not(:disabled),
+.palette-button:hover:not(:disabled) {
+  color: var(--text);
+}
+button.icon-only {
+  padding: 6px;
+}
+.palette-hint {
+  font-size: 11px;
+  font-family: var(--mono);
+  color: var(--faint);
+}
+.tool-strip {
+  gap: 2px;
+  margin: 0 auto;
+}
+button.tool {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 52px;
+  height: 44px;
+  padding: 4px 6px;
+  background: transparent;
+  border-color: transparent;
+  border-radius: 8px;
+  color: var(--muted);
+}
+button.tool:hover:not(:disabled) {
+  background: var(--bg-3);
+  border-color: transparent;
+  color: var(--strong);
+}
+button.tool.active {
+  background: var(--selected);
+  color: var(--strong);
+}
+button.tool .icon-svg {
+  color: var(--text);
+}
+button.tool:hover:not(:disabled) .icon-svg,
+button.tool.active .icon-svg {
+  color: var(--accent);
+}
+.tool-label {
+  font-size: 11px;
+  line-height: 1;
+}
+.tool-badge {
+  position: absolute;
+  top: 1px;
+  right: 3px;
+  padding: 0 5px;
+  border-radius: 8px;
+  background: var(--accent-2);
+  color: #fff;
+  font-size: 10px;
+  line-height: 15px;
+}
+button.tool-more {
+  min-width: 18px;
+  width: 18px;
+  margin-left: -4px;
+  padding: 0;
+  font-size: 10px;
+}
+.tool-sep {
+  width: 1px;
+  height: 28px;
+  margin: 0 6px;
+  background: var(--line);
+}
+.toolbar-group.right {
+  gap: 2px;
+}
+.toolbar-group.right .account img {
+  border-radius: 50%;
+}
+
+/* Left panel: views, then folding sections for branches, remotes, stashes and tags. */
+.sidebar {
+  width: 250px;
+  padding: 8px 0 12px;
+  background: var(--bg-2);
+}
+.side-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 0 8px 8px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--line);
+}
+.side-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 6px 10px;
+  background: none;
+  border: none;
+  border-radius: 7px;
+  text-align: left;
+  color: var(--muted);
+}
+.side-nav-item:hover:not(:disabled) {
+  background: var(--bg-3);
+  color: var(--text);
+}
+.side-nav-item.active {
+  background: var(--selected);
+  color: var(--strong);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.side-nav-item.active .icon-svg {
+  color: var(--accent);
+}
+.side-nav-item > span:not(.side-count) {
+  flex: 1;
+}
+.side-count {
+  margin-left: auto;
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 9px;
+  background: var(--bg-3);
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 17px;
+  text-align: center;
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 600;
+}
+.side-nav-item.active .side-count {
+  background: var(--accent-2);
+  color: #fff;
+}
+.sidebar section.side-section {
+  margin-bottom: 2px;
+}
+.sidebar .side-section h3 {
+  padding: 0 8px;
+}
+.side-section-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 6px 6px;
+  background: none;
+  border: none;
+  border-radius: 6px;
+  color: var(--muted);
+  font: inherit;
+  text-transform: inherit;
+  letter-spacing: inherit;
+}
+.side-section-head:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--text);
+}
+.side-section-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.side-chevron {
+  transition: transform 0.12s;
+  transform: rotate(90deg);
+  flex: none;
+}
+.side-section.folded .side-chevron {
+  transform: none;
+}
+.sidebar .branch {
+  padding: 4px 12px 4px 30px;
+  border-radius: 0;
+  color: var(--text);
+}
+.sidebar .branch:hover:not(:disabled) {
+  background: var(--hover-bg);
+}
+.sidebar .branch.current {
+  background: var(--highlight);
+}
+.side-item .icon-svg {
+  flex: none;
+  color: var(--muted);
+}
+
+/* The workspace: graph in the middle, a panel on the right. */
+.graph-root {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.graph-ws {
+  position: relative;
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+.graph-center {
+  flex: 1;
+  min-width: 300px;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+.graph-center > .history-left {
+  flex: 1;
+  border-right: none;
+}
+.history-left[hidden],
+.graph-center [hidden] {
+  display: none;
+}
+.history-search {
+  background: var(--bg);
+}
+.history-search input {
+  background: var(--bg-2);
+  border-radius: 8px;
+}
+.center-diff {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+.center-diff > .diff-pane,
+.center-diff > .diff,
+.center-diff > .merge-editor {
+  flex: 1;
+  min-height: 0;
+}
+.center-diff-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg);
+}
+.back-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--accent);
+}
+.center-diff-path {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--muted);
+}
+.graph-side {
+  /* Gives way (down to 260px) before the graph gets too narrow to read. */
+  flex: 0 1 auto;
+  width: 380px;
+  min-width: 260px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+  background: var(--bg-2);
+  border-left: 1px solid var(--line);
+}
+
+/* Commit rows */
+.commit {
+  gap: 12px;
+}
+.commit:hover:not(:disabled) {
+  background: var(--hover-bg);
+}
+.commit.selected {
+  background: var(--selected);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.commit-subject {
+  color: var(--text);
+}
+.commit.selected .commit-subject {
+  color: var(--strong);
+}
+.ref {
+  border: none;
+  border-radius: 999px;
+  padding: 0 8px;
+  line-height: 18px;
+  font-weight: 600;
+}
+.ref.head {
+  background: var(--accent-2);
+  color: #fff;
+}
+.ref.local {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--accent);
+}
+.ref.remote {
+  background: color-mix(in srgb, var(--lane-1) 16%, transparent);
+  color: var(--lane-1);
+}
+.ref.tag {
+  background: color-mix(in srgb, var(--mod) 16%, transparent);
+  color: var(--mod);
+}
+.wip-row {
+  flex: none;
+  border-bottom: 1px dashed var(--line);
+}
+.wip-dot {
+  fill: var(--bg);
+  stroke: var(--muted);
+  stroke-dasharray: 3 2;
+}
+.wip-line {
+  stroke: var(--muted);
+  stroke-dasharray: 3 3;
+}
+.wip-row.selected .wip-dot,
+.wip-row.selected .wip-line {
+  stroke: var(--accent);
+}
+.wip-label {
+  display: inline-block;
+  margin-right: 8px;
+  padding: 0 7px;
+  border-radius: 999px;
+  border: 1px dashed var(--muted);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+.wip-row.selected .wip-label {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.wip-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 8px;
+  color: var(--mod);
+  font-size: 12px;
+}
+
+/* Right panel: uncommitted changes */
+.changes-panel {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.panel-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 14px 10px;
+  border-bottom: 1px solid var(--line);
+}
+.panel-head h2,
+.commit-panel-subject {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--strong);
+}
+.panel-head h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.panel-head h2 .icon-svg {
+  color: var(--accent);
+}
+.panel-head > .muted {
+  font-size: 12px;
+}
+.changes-panel > .changes-pane {
+  flex: 1;
+  border-right: none;
+}
+.file-section header {
+  background: transparent;
+  padding: 8px 12px 4px;
+}
+.file-section h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.pill {
+  padding: 0 6px;
+  border-radius: 8px;
+  background: var(--bg-3);
+  font-size: 10px;
+  line-height: 16px;
+  letter-spacing: 0;
+}
+.file {
+  margin: 0 6px;
+  border-radius: 6px;
+}
+.file.selected {
+  background: var(--selected);
+}
+.file:hover:not(.selected) {
+  background: var(--hover-bg);
+}
+.changes-panel .commit-box {
+  padding: 12px;
+  border-top: 1px solid var(--line);
+  background: var(--bg-2);
+}
+.changes-panel .commit-box button.primary {
+  padding: 6px 14px;
+}
+
+/* Right panel: commit details */
+.commit-panel {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.commit-panel-head {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-bottom: 1px solid var(--line);
+}
+.commit-panel-subject {
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.commit-panel-body {
+  margin: 0;
+  max-height: 160px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+  color: var(--muted);
+}
+.commit-panel-author {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.avatar {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border-radius: 50%;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.commit-panel-who {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.commit-panel-who > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.commit-panel-who .muted {
+  font-size: 12px;
+}
+.commit-panel-ids {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 12px;
+}
+.sha-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-family: var(--mono);
+  font-size: 11px;
+}
+.commit-panel .commit-actions {
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0;
+  border: none;
+}
+.commit-panel .commit-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.commit-panel .issue-chips {
+  padding: 0;
+  border: none;
+}
+.commit-panel-files {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 120px;
+}
+.commit-panel-files header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px 6px;
+}
+.commit-panel-files h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.file-stats {
+  font-family: var(--mono);
+  text-transform: none;
+  letter-spacing: 0;
+}
+.commit-panel-files button.active {
+  border-color: var(--accent);
+  color: var(--strong);
+}
+.commit-panel-files .file-list {
+  padding-bottom: 8px;
+}
+.file-delta {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+  padding-left: 8px;
+  flex: none;
+  font-family: var(--mono);
+  font-size: 11px;
+}
+.side-empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 24px;
+  text-align: center;
+  color: var(--text);
+}
+.side-empty .icon-svg {
+  color: var(--accent);
+  margin-bottom: 6px;
+}
+.side-empty p {
+  margin: 0;
+  max-width: 260px;
+  line-height: 1.5;
+}
+.side-empty p.muted {
+  font-size: 12px;
+}
+
+/* Dialogs and menus get a little more depth on the dark theme. */
+.context-menu {
+  border-radius: 8px;
+  box-shadow: 0 10px 30px var(--shadow);
+}
+
+@media (forced-colors: active) {
+  .side-nav-item.active,
+  .commit.selected {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  .wip-dot,
+  .wip-line {
+    stroke: CanvasText;
+  }
+}
+:root[data-theme^='hc-'] .side-nav-item.active,
+:root[data-theme^='hc-'] .commit.selected {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.ref .icon-svg {
+  margin-right: 3px;
+  vertical-align: -1px;
+}
+.sidebar .branch-row:has(> .branch.current) {
+  background: var(--highlight);
+}
+.sidebar .branch.current {
+  background: transparent;
+}
+.sidebar .branch.current .branch-label {
+  color: var(--strong);
+}
+.open-buttons button.icon-only {
+  padding: 6px 7px;
+}
+/* A narrow graph keeps the commit message: the date, then the author, give way first. */
+.graph-center {
+  container-type: inline-size;
+}
+@container (max-width: 640px) {
+  .history-left .commit-date {
+    display: none;
+  }
+}
+@container (max-width: 500px) {
+  .history-left .commit-author {
+    display: none;
+  }
+}
+.history-left .commit-subject {
+  min-width: 120px;
+}
+/* Slim scrollbars that sit back until you use them. */
+:root:not([data-theme^='hc-']) ::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+:root:not([data-theme^='hc-']) ::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 6px;
+  background: var(--hover-line) padding-box;
+}
+:root:not([data-theme^='hc-']) ::-webkit-scrollbar-thumb:hover {
+  background: var(--muted) padding-box;
+  border-width: 2px;
+}
+:root:not([data-theme^='hc-']) ::-webkit-scrollbar-track,
+:root:not([data-theme^='hc-']) ::-webkit-scrollbar-corner {
+  background: transparent;
 }
