@@ -27,6 +27,7 @@ import type {
   PullRequestDetail,
   PullRequestList,
   Issue,
+  LaunchResult,
   IssueDetail,
   IssueList,
   OperationProgress,
@@ -399,6 +400,8 @@ const MAX_UNDO = 100
 let logKey: string | null = null
 let identityPrompted = false
 let changesSubscribed = false
+// What GitDesk was started with: taken once, even when init() runs twice (StrictMode).
+let launches: Promise<LaunchResult[]> | null = null
 const LAST_REPO_KEY = 'gitdesk.lastRepo'
 
 export function errorMessage(e: unknown): string {
@@ -518,6 +521,14 @@ The repository changed since, so nothing was changed. The undo history was clear
     if (!repo) return
     set({ repos: await api.listRepos() })
     await get().selectRepo(repo.id)
+  }
+
+  /** A folder or task GitDesk was started with (File Explorer, the jump list, a command line). */
+  async function handleLaunch(result: LaunchResult): Promise<void> {
+    if (result.kind === 'open') await openRepo(result.repo)
+    else if (result.kind === 'error') set({ error: result.message })
+    else if (result.kind === 'clone') get().setDialog('clone')
+    else await get().addRepo('add')
   }
 
   return {
@@ -695,6 +706,7 @@ The repository changed since, so nothing was changed. The undo history was clear
       // Subscribe once: init() can run twice (React StrictMode in development).
       if (!changesSubscribed) {
         changesSubscribed = true
+        api.onLaunch((result) => void handleLaunch(result))
         api.onRepoChanged((change) => {
           if (change.repoId !== get().repoId) return
           // The app's own actions refresh when they finish; skip the echo of their changes.
@@ -712,11 +724,17 @@ The repository changed since, so nothing was changed. The undo history was clear
       ])
       applyTheme(settings.theme)
       set({ account, enterpriseAccount, hostAccounts, settings })
+      const first = !launches
+      launches ??= api.takeLaunchRequests().catch(() => [])
+      const started = await launches
       const repos = await api.listRepos()
+      // A folder GitDesk was started with wins over the one open last time.
+      const opened = started.filter((r) => r.kind === 'open').pop()
       const last = localStorage.getItem(LAST_REPO_KEY)
-      const id = repos.find((r) => r.id === last)?.id ?? repos[0]?.id
+      const id = opened?.repo.id ?? repos.find((r) => r.id === last)?.id ?? repos[0]?.id
       set({ repos })
       if (id) await get().selectRepo(id)
+      if (first) for (const r of started) if (r.kind !== 'open') await handleLaunch(r)
     },
 
     async selectRepo(id) {

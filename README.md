@@ -23,6 +23,7 @@ Built with Electron, React, TypeScript and [dugite](https://github.com/desktop/d
 - **Issues**: browse the repository's issues; type `#` in the commit message to link one, or start a branch from it. History shows the issues each commit refers to.
 - **GitHub Enterprise Server**: sign in with your server's address and a personal access token (Settings → Accounts). Its repositories get the same pull requests, publishing, forking, clone list and HTTPS sign-in as github.com.
 - **GitLab, Gitea / Forgejo and Bitbucket Cloud**: sign in with an access token (Settings → Accounts). Merge and pull requests, issues, publishing, forking, the clone list and HTTPS sign-in work there too, on gitlab.com, Codeberg, bitbucket.org or a company's own GitLab or Gitea server. See [docs/OTHER_HOSTS.md](docs/OTHER_HOSTS.md).
+- **Windows**: right-click a folder in File Explorer → "Open in GitDesk" (on Windows 11 under "Show more options"; switch it in Settings → Windows), recent repositories in the taskbar jump list, and `GitDesk.exe <folder>` from a terminal. Paths longer than 260 characters work.
 - **Themes**: dark, light, and high-contrast dark and light (Settings → Appearance, or the command palette). "System" follows Windows' light or dark setting, and switches to high contrast when a Windows contrast theme is on.
 
 See [docs/ROADMAP.md](docs/ROADMAP.md) for what comes next.

@@ -24,11 +24,16 @@ win:
   target:
     - nsis
     - portable
-  artifactName: ${productName}-${version}-${arch}-${target}.${ext}
+# Per target: electron-builder has no ${target} macro for file names.
 nsis:
+  artifactName: ${productName}-${version}-${arch}-nsis.${ext}
   oneClick: false
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
+  # File Explorer's "Open in GitDesk" (removed again on uninstall).
+  include: build/installer.nsh
+portable:
+  artifactName: ${productName}-${version}-${arch}-portable.${ext}
 linux:
   target:
     - AppImage

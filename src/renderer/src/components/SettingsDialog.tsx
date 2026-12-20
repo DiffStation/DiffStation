@@ -1,18 +1,19 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import type { GitHubAccount, GitIdentity, HostKind, IdentityInfo, ThemeSetting } from '../../../shared/api'
+import type { GitHubAccount, GitIdentity, HostKind, IdentityInfo, ThemeSetting, WindowsIntegration } from '../../../shared/api'
 import { KIND_LABEL, newTokenUrl as hostTokenUrl, siteLabel, TOKEN_SCOPES } from '../../../shared/hosting'
 import { RELEASES_URL } from '../appInfo'
 import { relativeTime } from '../format'
 import { errorMessage, useStore } from '../store'
 import { newTokenUrl, typedHost } from '../githubHosts'
 
-type Section = 'git' | 'cloning' | 'appearance' | 'accounts' | 'updates'
+type Section = 'git' | 'cloning' | 'appearance' | 'accounts' | 'windows' | 'updates'
 
 const SECTIONS: { id: Section; label: string }[] = [
   { id: 'git', label: 'Git' },
   { id: 'cloning', label: 'Cloning' },
   { id: 'appearance', label: 'Appearance' },
   { id: 'accounts', label: 'Accounts' },
+  { id: 'windows', label: 'Windows' },
   { id: 'updates', label: 'Updates' }
 ]
 
@@ -35,12 +36,19 @@ export function SettingsDialog() {
 
   const close = () => setDialog(null)
 
+  // The Windows section only where there is a Windows to integrate with.
+  const [windows, setWindows] = useState<WindowsIntegration | null>(null)
+  useEffect(() => {
+    void window.api.windowsIntegration().then(setWindows, () => setWindows({ supported: false, explorerMenu: false }))
+  }, [])
+  const sections = SECTIONS.filter((s) => s.id !== 'windows' || windows?.supported)
+
   return (
     <dialog ref={ref} className="dialog settings-dialog" onCancel={close} aria-labelledby="settings-title">
       <div className="settings-layout">
         <nav className="settings-nav" aria-label="Settings sections">
           <h2 id="settings-title">Settings</h2>
-          {SECTIONS.map((s) => (
+          {sections.map((s) => (
             <button
               key={s.id}
               type="button"
@@ -57,6 +65,7 @@ export function SettingsDialog() {
           {section === 'cloning' && <CloningSection />}
           {section === 'appearance' && <AppearanceSection />}
           {section === 'accounts' && <AccountsSection />}
+          {section === 'windows' && windows?.supported && <WindowsSection integration={windows} onChange={setWindows} />}
           {section === 'updates' && <UpdatesSection />}
         </div>
       </div>
@@ -744,6 +753,44 @@ function HostAccounts() {
         </form>
       )}
     </div>
+  )
+}
+
+function WindowsSection({ integration, onChange }: { integration: WindowsIntegration; onChange: (w: WindowsIntegration) => void }) {
+  const [problem, setProblem] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+  return (
+    <>
+      <SectionHead title="Windows">Open repositories from File Explorer and the taskbar.</SectionHead>
+      <label className="check settings-check">
+        <input
+          type="checkbox"
+          checked={integration.explorerMenu}
+          disabled={saving}
+          onChange={async (e) => {
+            setProblem(null)
+            setSaving(true)
+            try {
+              onChange(await window.api.setExplorerMenu(e.target.checked))
+            } catch (err) {
+              setProblem(errorMessage(err))
+            } finally {
+              setSaving(false)
+            }
+          }}
+        />
+        Show “Open in GitDesk” when you right-click a folder in File Explorer
+      </label>
+      <p className="muted settings-hint">
+        On Windows 11 it is under “Show more options”. Only your Windows account is changed; no administrator rights
+        needed.
+      </p>
+      <p className="muted settings-hint">
+        Right-click GitDesk on the taskbar for your recent repositories, and to clone or add one. Git can use paths longer
+        than 260 characters in every repository.
+      </p>
+      <Feedback saved={false} problem={problem} />
+    </>
   )
 }
 

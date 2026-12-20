@@ -24,12 +24,20 @@ export interface GitOptions {
   processCallback?: (process: ChildProcess) => void
 }
 
-const ENV = {
-  // Never block on an interactive username/password prompt.
-  GIT_TERMINAL_PROMPT: '0',
-  // Paths from the UI are file names, never pathspec magic like `:(glob)`.
-  GIT_LITERAL_PATHSPECS: '1'
+/** The environment every Git command gets. */
+export function baseEnv(platform: NodeJS.Platform = process.platform): Record<string, string> {
+  return {
+    // Never block on an interactive username/password prompt.
+    GIT_TERMINAL_PROMPT: '0',
+    // Paths from the UI are file names, never pathspec magic like `:(glob)`.
+    GIT_LITERAL_PATHSPECS: '1',
+    // Windows: allow paths longer than 260 characters (deep node_modules and the like), as
+    // `git -c core.longpaths=true` would. Other systems have no such limit.
+    ...(platform === 'win32' ? { GIT_CONFIG_PARAMETERS: "'core.longpaths=true'" } : {})
+  }
 }
+
+const ENV = baseEnv()
 
 // Extra environment for authentication (set by github/auth.ts when signed in).
 let authEnv: Record<string, string> = {}

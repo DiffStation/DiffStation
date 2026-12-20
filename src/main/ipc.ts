@@ -1,7 +1,7 @@
 // Desktop (Electron) API: the shared core plus native folder pickers, the file manager,
 // the system trash, and signing in to GitHub, GitLab, Gitea and Bitbucket.
 import { BrowserWindow, dialog, ipcMain, nativeTheme, shell, type OpenDialogOptions } from 'electron'
-import { API_METHODS, PROGRESS_CHANNEL, REPO_CHANGED_CHANNEL, UPDATE_CHANNEL, type GitDesktopApi, type UpdateStatus, type ThemeSetting } from '../shared/api'
+import { API_METHODS, LAUNCH_CHANNEL, PROGRESS_CHANNEL, REPO_CHANGED_CHANNEL, UPDATE_CHANNEL, type GitDesktopApi, type UpdateStatus, type ThemeSetting } from '../shared/api'
 import { createCore } from './core'
 import * as github from './github/auth'
 import { listAllRepos } from './github/repos'
@@ -9,6 +9,8 @@ import * as hosting from './hosting/store'
 import * as repos from './repos'
 import * as settings from './settings'
 import * as updater from './updater'
+import { Launcher } from './launch'
+import * as windows from './windows/integration'
 
 async function pickFolder(title: string, buttonLabel: string, defaultPath?: string | null): Promise<string | null> {
   const win = BrowserWindow.getFocusedWindow()
@@ -29,6 +31,14 @@ const core = createCore({
   githubClient: (host) => github.githubClient(host),
   hostProvider: (kind, host) => hosting.hostProvider(kind, host)
 })
+
+/** Folders and tasks GitDesk is started with (see launch.ts and index.ts). */
+export const launcher = new Launcher(
+  (path) => core.addRepoAt(path),
+  (result) => {
+    for (const win of BrowserWindow.getAllWindows()) win.webContents.send(LAUNCH_CHANNEL, result)
+  }
+)
 
 /** Native parts (menus, scrollbars, file dialogs, prefers-color-scheme) follow the app's theme. */
 export function applyNativeTheme(theme: ThemeSetting): void {
@@ -94,6 +104,10 @@ const handlers: GitDesktopApi = {
   hostAccounts: async () => hosting.hostAccounts(),
   hostSignIn: (request) => hosting.hostSignIn(request),
   hostSignOut: (kind, host) => hosting.hostSignOut(kind, host),
+
+  takeLaunchRequests: () => launcher.take(),
+  windowsIntegration: () => windows.windowsIntegration(),
+  setExplorerMenu: (enabled) => windows.setExplorerMenu(enabled),
 
   updateStatus: updater.updateStatus,
   checkForUpdates: updater.checkForUpdates,

@@ -7,6 +7,22 @@ export interface RepoInfo {
   id: string
   name: string
   path: string
+  /** When it was last opened in GitDesk (ms since 1970); feeds the Windows jump list. */
+  openedAt?: number
+}
+
+/** What GitDesk was started (or started again) to do: see src/main/launch.ts. */
+export type LaunchResult =
+  | { kind: 'open'; repo: RepoInfo }
+  | { kind: 'error'; message: string }
+  | { kind: 'clone' }
+  | { kind: 'add' }
+
+/** Windows shell integration. supported is false on other systems and in the browser preview. */
+export interface WindowsIntegration {
+  supported: boolean
+  /** "Open in GitDesk" is in File Explorer's right-click menu for folders. */
+  explorerMenu: boolean
 }
 
 /** Single-letter codes from `git status --porcelain=v2`. `?` = untracked, `U` = conflict. */
@@ -969,6 +985,12 @@ export interface GitDesktopApi {
   hostSignIn(request: HostSignInRequest): Promise<HostAccount>
   hostSignOut(kind: HostKind, host: string): Promise<void>
 
+  // Starting GitDesk with a folder or a task (command line, File Explorer, jump list)
+  /** Requests made before the window was ready; later ones arrive through onLaunch. */
+  takeLaunchRequests(): Promise<LaunchResult[]>
+  windowsIntegration(): Promise<WindowsIntegration>
+  setExplorerMenu(enabled: boolean): Promise<WindowsIntegration>
+
   // App updates (GitHub Releases)
   updateStatus(): Promise<UpdateStatus>
   /** Check now (and download a newer version); resolves to the status once the check is done. */
@@ -1088,6 +1110,9 @@ export const API_METHODS = [
   'hostAccounts',
   'hostSignIn',
   'hostSignOut',
+  'takeLaunchRequests',
+  'windowsIntegration',
+  'setExplorerMenu',
   'updateStatus',
   'checkForUpdates',
   'installUpdate',
@@ -1113,6 +1138,7 @@ void allMethodsListed
 export const PROGRESS_CHANNEL = 'event:progress'
 export const REPO_CHANGED_CHANNEL = 'event:repo-changed'
 export const UPDATE_CHANNEL = 'event:update'
+export const LAUNCH_CHANNEL = 'event:launch'
 
 export interface GitDesktopEvents {
   /** Subscribe to clone/fetch/pull/push progress; returns an unsubscribe function. */
@@ -1121,6 +1147,8 @@ export interface GitDesktopEvents {
   onRepoChanged(listener: (change: RepoChange) => void): () => void
   /** Subscribe to app update status changes; returns an unsubscribe function. */
   onUpdateStatus(listener: (status: UpdateStatus) => void): () => void
+  /** Subscribe to launch requests made while GitDesk runs (a second start); returns an unsubscribe function. */
+  onLaunch(listener: (result: LaunchResult) => void): () => void
 }
 
 /** What the preload script exposes as `window.api`. */

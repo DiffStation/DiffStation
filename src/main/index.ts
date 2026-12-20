@@ -2,7 +2,10 @@ import { app, BrowserWindow, nativeTheme, shell } from 'electron'
 import { join } from 'node:path'
 import { loadAccount } from './github/auth'
 import { loadHostAccounts } from './hosting/store'
-import { applyNativeTheme, registerIpc, sendUpdateStatus, stopWatching } from './ipc'
+import { applyNativeTheme, launcher, registerIpc, sendUpdateStatus, stopWatching } from './ipc'
+import { parseLaunchArgs } from './launch'
+import { listRepos, onReposChanged } from './repos'
+import { appCommand, updateJumpList } from './windows/integration'
 import { initUpdater } from './updater'
 import { setDataDir } from './dataDir'
 import { getSettings } from './settings'
@@ -16,6 +19,24 @@ if (app.isPackaged) {
     'dugite',
     'git'
   )
+}
+
+// One GitDesk at a time: starting it again (from File Explorer, the jump list or a command
+// line) hands the folder or task to the running one.
+const { exe, baseArgs } = appCommand()
+const launchSkip = [exe, ...baseArgs]
+const firstInstance = app.requestSingleInstanceLock()
+if (!firstInstance) app.quit()
+else {
+  launcher.request(parseLaunchArgs(process.argv, process.cwd(), launchSkip))
+  app.on('second-instance', (_event, argv, workingDirectory) => {
+    const win = BrowserWindow.getAllWindows()[0]
+    if (win) {
+      if (win.isMinimized()) win.restore()
+      win.focus()
+    }
+    launcher.request(parseLaunchArgs(argv, workingDirectory, launchSkip))
+  })
 }
 
 function createWindow(): void {
@@ -56,6 +77,7 @@ function createWindow(): void {
 app.on('will-quit', () => void stopWatching())
 
 app.whenReady().then(async () => {
+  if (!firstInstance) return
   setDataDir(app.getPath('userData'))
   const appSettings = await getSettings()
   applyNativeTheme(appSettings.theme)
@@ -64,6 +86,8 @@ app.whenReady().then(async () => {
   registerIpc()
   createWindow()
   initUpdater(sendUpdateStatus, appSettings.autoUpdate)
+  updateJumpList(await listRepos())
+  onReposChanged(updateJumpList)
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
   })

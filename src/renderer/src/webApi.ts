@@ -1,7 +1,7 @@
 // Browser preview only: when the page isn't running inside Electron (no preload script),
 // install a `window.api` that talks to src/web/server.ts over HTTP. In the desktop app this does nothing.
 // Must be imported before anything that reads window.api.
-import { API_METHODS, type OperationProgress, type RepoChange, type WindowApi } from '../../shared/api'
+import { API_METHODS, type LaunchResult, type OperationProgress, type RepoChange, type WindowApi } from '../../shared/api'
 
 async function call(method: string, args: unknown[]): Promise<unknown> {
   const res = await fetch(`/api/${method}`, {
@@ -24,6 +24,11 @@ if (!('api' in window)) {
     const progress = JSON.parse(e.data) as OperationProgress
     for (const listener of listeners) listener(progress)
   }
+  const launchListeners = new Set<(r: LaunchResult) => void>()
+  events.addEventListener('launch', (e) => {
+    const result = JSON.parse((e as MessageEvent).data) as LaunchResult
+    for (const listener of launchListeners) listener(result)
+  })
   events.addEventListener('repo-changed', (e) => {
     const change = JSON.parse((e as MessageEvent).data) as RepoChange
     for (const listener of changeListeners) listener(change)
@@ -68,6 +73,12 @@ if (!('api' in window)) {
     // The preview never updates itself (its status says why).
     onUpdateStatus() {
       return () => undefined
+    },
+    onLaunch(listener) {
+      launchListeners.add(listener)
+      return () => {
+        launchListeners.delete(listener)
+      }
     }
   }
   ;(window as unknown as { api: WindowApi }).api = api

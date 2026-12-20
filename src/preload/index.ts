@@ -4,6 +4,8 @@ import {
   PROGRESS_CHANNEL,
   REPO_CHANGED_CHANNEL,
   UPDATE_CHANNEL,
+  LAUNCH_CHANNEL,
+  type LaunchResult,
   type OperationProgress,
   type RepoChange,
   type UpdateStatus,
@@ -16,7 +18,7 @@ const methods = Object.fromEntries(
 )
 
 const api: WindowApi = {
-  ...(methods as unknown as Omit<WindowApi, 'onProgress' | 'onRepoChanged' | 'onUpdateStatus'>),
+  ...(methods as unknown as Omit<WindowApi, 'onProgress' | 'onRepoChanged' | 'onUpdateStatus' | 'onLaunch'>),
 
   onProgress(listener) {
     const handler = (_event: IpcRendererEvent, progress: OperationProgress) => listener(progress)
@@ -39,6 +41,14 @@ const api: WindowApi = {
     ipcRenderer.on(UPDATE_CHANNEL, handler)
     return () => {
       ipcRenderer.removeListener(UPDATE_CHANNEL, handler)
+    }
+  },
+
+  onLaunch(listener) {
+    const handler = (_event: IpcRendererEvent, result: LaunchResult) => listener(result)
+    ipcRenderer.on(LAUNCH_CHANNEL, handler)
+    return () => {
+      ipcRenderer.removeListener(LAUNCH_CHANNEL, handler)
     }
   }
 }

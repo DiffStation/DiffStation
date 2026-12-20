@@ -25,6 +25,8 @@ import { listAllRepos } from '../main/github/repos'
 import { isOtherKind, providerFor, verifyHostToken, type HostSession } from '../main/hosting/accounts'
 import { setSignedInHosts } from '../main/hosting/hosts'
 import * as repos from '../main/repos'
+import { Launcher, parseLaunchArgs } from '../main/launch'
+import { explorerMenuEnabled, setExplorerMenu, type RegRunner } from '../main/windows/explorerMenu'
 
 const PORT = Number(process.env.PORT) || 5199
 const ROOT = resolve(__dirname, '../..')
@@ -135,6 +137,39 @@ const core = createCore({
   }
 })
 
+// Starting with a folder: GITDESK_PREVIEW_OPEN=<folder> plays `GitDesk <folder>` (for testing).
+const launcher = new Launcher(
+  (path) => core.addRepoAt(path),
+  (result) => {
+    const data = `event: launch\ndata: ${JSON.stringify(result)}\n\n`
+    for (const client of eventClients) client.write(data)
+  }
+)
+if (process.env.GITDESK_PREVIEW_OPEN) launcher.request(parseLaunchArgs(['gitdesk', process.env.GITDESK_PREVIEW_OPEN], process.cwd()))
+
+// GITDESK_PREVIEW_WINDOWS=1 pretends to be Windows with an in-memory registry, so the Windows
+// settings can be tried here (for testing). The commands reg.exe would get are logged.
+const pretendWindows = process.env.GITDESK_PREVIEW_WINDOWS === '1'
+const pretendRegistry = new Map<string, string>()
+const regLog: string[][] = []
+const pretendReg: RegRunner = async (args) => {
+  regLog.push(args)
+  const [op, key] = args
+  const name = args.includes('/ve') ? '' : args[args.indexOf('/v') + 1]
+  const id = `${key.toLowerCase()}|${name}`
+  if (op === 'query') return pretendRegistry.has(id) ? 0 : 1
+  if (op === 'add') return pretendRegistry.set(id, args[args.indexOf('/d') + 1]), 0
+  if (op === 'delete') {
+    const prefix = key.toLowerCase()
+    const found = [...pretendRegistry.keys()].filter((k) => k.startsWith(prefix + '|') || k.startsWith(prefix + '\\'))
+    found.forEach((k) => pretendRegistry.delete(k))
+    return found.length ? 0 : 1
+  }
+  return 2
+}
+const previewIntegration = async () =>
+  pretendWindows ? { supported: true, explorerMenu: await explorerMenuEnabled(pretendReg) } : { supported: false, explorerMenu: false }
+
 /** Folders typed in the browser: allow ~ for the home folder. */
 function folder(input: unknown): string {
   if (typeof input !== 'string' || !input.trim()) throw new Error('Enter a folder path')
@@ -172,6 +207,14 @@ const handlers: Record<keyof GitDesktopApi, (...args: never[]) => Promise<unknow
   updateStatus: async () => previewUpdateStatus,
   checkForUpdates: async () => previewUpdateStatus,
   installUpdate: desktopOnly('Installing updates'),
+  takeLaunchRequests: () => launcher.take(),
+  windowsIntegration: previewIntegration,
+  async setExplorerMenu(enabled: boolean) {
+    if (!pretendWindows) throw new Error('The File Explorer menu is only on Windows.')
+    if (typeof enabled !== 'boolean') throw new Error('Invalid setting')
+    await setExplorerMenu(pretendReg, enabled, 'C:\\Program Files\\GitDesk\\GitDesk.exe', [])
+    return previewIntegration()
+  },
   enterpriseAccount: async () => {
     await enterpriseReady
     return enterprise?.account ?? null
@@ -230,6 +273,10 @@ function sendJson(res: ServerResponse, status: number, body: unknown): void {
 }
 
 async function handleApi(req: IncomingMessage, res: ServerResponse, method: string): Promise<void> {
+  if (method === '_registry' && pretendWindows && req.method === 'GET') {
+    sendJson(res, 200, { registry: Object.fromEntries(pretendRegistry), log: regLog })
+    return
+  }
   if (method === 'events' && req.method === 'GET') {
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' })
     res.write(': connected\n\n')

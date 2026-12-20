@@ -64,6 +64,9 @@ export interface Host {
 export type CoreHandlers = Omit<
   GitDesktopApi,
   | 'addRepo'
+  | 'takeLaunchRequests'
+  | 'windowsIntegration'
+  | 'setExplorerMenu'
   | 'initRepo'
   | 'cloneRepo'
   | 'chooseFolder'
@@ -255,6 +258,7 @@ export function createCore(host: Host) {
     async watchRepo(repoId) {
       if (repoId === null) return repoWatcher.watch(null, null)
       const repo = await repos.getRepo(repoId)
+      void repos.markOpened(repoId).catch(() => undefined)
       return repoWatcher.watch(repoId, repo.path)
     },
 

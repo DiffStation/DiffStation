@@ -23,8 +23,25 @@ export async function listRepos(): Promise<RepoInfo[]> {
   return cache!
 }
 
+const changeListeners = new Set<(repos: RepoInfo[]) => void>()
+
+/** Called after every change to the list (added, removed, opened). */
+export function onReposChanged(listener: (repos: RepoInfo[]) => void): () => void {
+  changeListeners.add(listener)
+  return () => changeListeners.delete(listener)
+}
+
 async function save(): Promise<void> {
   await writeDataFile(FILE, { version: 1, repos: cache })
+  for (const listener of changeListeners) listener(cache ?? [])
+}
+
+/** Remember that the repository was just opened (most recent first in the jump list). */
+export async function markOpened(id: string): Promise<void> {
+  const repo = (await listRepos()).find((r) => r.id === id)
+  if (!repo) return
+  repo.openedAt = Date.now()
+  await save()
 }
 
 export async function addRepo(path: string): Promise<RepoInfo> {

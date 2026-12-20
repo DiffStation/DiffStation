@@ -58,6 +58,6 @@ Goal: everyday simplicity together with the power features of advanced Git clien
 - [ ] i18n: translatable UI strings, language setting, right-to-left layout
 - [x] Auto-update (electron-updater + GitHub Releases): Windows installer and Linux AppImage; background download, "Restart to update"; release workflow on version tags (see docs/RELEASING.md)
 - [ ] Code signing (SignPath.io for OSS) to avoid SmartScreen warnings
-- [ ] Windows extras: Explorer context menu, jump lists, `core.longpaths`
+- [x] Windows extras: "Open in GitDesk" in File Explorer's right-click menu (installer + Settings → Windows), taskbar jump list (recent repositories, Clone / Add tasks), one GitDesk at a time (`GitDesk <folder>` hands the folder to the running one), `core.longpaths` for every Git command
 - [ ] Workspaces (groups of repos), worktrees, submodules, LFS
 - [ ] Built-in terminal (xterm.js + node-pty)
