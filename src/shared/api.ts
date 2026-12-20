@@ -165,6 +165,21 @@ export interface StashSaveOptions {
 export type StashApplyResult = 'applied' | 'conflicts'
 
 /** One commit in a file's history. */
+/** What the Files view shows about a file in the working copy. */
+export interface FileInfo {
+  /** Bytes on disk; null if the file isn't there (deleted). */
+  size: number | null
+  /** Lines of text; null for binary, missing or very large files. */
+  lines: number | null
+  binary: boolean
+  /** Tracked as executable (mode 100755). */
+  executable: boolean
+  symlink: boolean
+  /** A Git LFS pointer rather than the content. */
+  lfs: boolean
+  tracked: boolean
+}
+
 export interface FileHistoryEntry {
   sha: string
   parents: string[]
@@ -1033,6 +1048,8 @@ export interface GitDesktopApi {
   listFiles(repoId: string): Promise<{ files: string[]; truncated: boolean }>
   /** Commits that changed the file, newest first, following renames. */
   fileHistory(repoId: string, path: string): Promise<FileHistoryEntry[]>
+  /** Size, line count and kind of a working-copy file. */
+  fileInfo(repoId: string, path: string): Promise<FileInfo>
   /** One commit's change to one file. Pass oldPath for a rename. */
   fileDiff(repoId: string, sha: string, path: string, oldPath: string | null): Promise<string>
   /** Blame the working-copy file (rev null) or the file as of a commit. */
@@ -1197,6 +1214,7 @@ export const API_METHODS = [
   'applyUndoSteps',
   'listFiles',
   'fileHistory',
+  'fileInfo',
   'fileDiff',
   'blame',
   'stashes',

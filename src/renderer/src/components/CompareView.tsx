@@ -6,6 +6,9 @@ import { DiffView } from './DiffView'
 import { Splitter } from './Splitter'
 import { ContextMenu } from './ContextMenu'
 import { Icon } from './Icon'
+import { FileTree, FileViewSwitch, type FileRowOptions } from './FileTree'
+
+const comparePath = (f: CompareFile) => f.path
 
 const MODES: { id: CompareMode; label: string; hint: string }[] = [
   {
@@ -183,20 +186,20 @@ export function CompareView() {
     </section>
   )
 
-  const fileRow = (f: CompareFile) => {
+  const fileRow = (f: CompareFile, o: FileRowOptions) => {
     const sel: CompareSelection = { kind: 'file', path: f.path, oldPath: f.oldPath }
     const on = sameSelection(c.selected, sel)
     const info = CHANGE_LABELS[f.status]
     const slash = f.path.lastIndexOf('/')
     return (
-      <li key={f.path}>
+      <li>
         <button className={`compare-file ${on ? 'selected' : ''}`} aria-current={on || undefined} onClick={() => void selectCompare(sel)} title={f.oldPath ? `${f.oldPath} → ${f.path}` : f.path}>
           <span className={`badge ${info.cls}`} title={info.label}>
             {f.status}
           </span>
           <span className="compare-file-name">
             {f.path.slice(slash + 1)}
-            {slash > 0 && <span className="muted"> {f.path.slice(0, slash)}</span>}
+            {slash > 0 && !o.tree && <span className="muted"> {f.path.slice(0, slash)}</span>}
             {f.oldPath && <span className="muted"> (from {f.oldPath})</span>}
           </span>
           <span className="pr-stats">
@@ -234,6 +237,7 @@ export function CompareView() {
               Files <span className="count">{r.files.length.toLocaleString()}</span>
             </button>
           </div>
+          {c.tab === 'files' && <FileViewSwitch trees={[{ id: 'compare', items: r.files, pathOf: comparePath }]} />}
         </div>
         <div className="compare-list">
           {c.tab === 'commits' ? (
@@ -242,17 +246,19 @@ export function CompareView() {
               {commitSection(<>Only on {r.base.ref}</>, r.behind, r.behindCount, `Nothing on ${r.base.ref} that ${r.head.ref} doesn't have.`)}
             </>
           ) : r.files.length ? (
-            <ul>
-              <li>
-                <button className={`compare-file all ${sameSelection(c.selected, all) ? 'selected' : ''}`} onClick={() => void selectCompare(all)}>
-                  <span className="compare-file-name">All files</span>
-                  <span className="pr-stats">
-                    <span className="add">+{totals.additions}</span> <span className="del">−{totals.deletions}</span>
-                  </span>
-                </button>
-              </li>
-              {r.files.map(fileRow)}
-            </ul>
+            <>
+              <ul>
+                <li>
+                  <button className={`compare-file all ${sameSelection(c.selected, all) ? 'selected' : ''}`} onClick={() => void selectCompare(all)}>
+                    <span className="compare-file-name">All files</span>
+                    <span className="pr-stats">
+                      <span className="add">+{totals.additions}</span> <span className="del">−{totals.deletions}</span>
+                    </span>
+                  </button>
+                </li>
+              </ul>
+              <FileTree id="compare" label="Changed files" items={r.files} pathOf={comparePath} renderFile={fileRow} className="compare-tree" />
+            </>
           ) : (
             <p className="muted compare-none">
               {r.mode === 'since-split' ? `${r.head.ref} changed no files since it split from ${r.base.ref}.` : 'The two have the same files.'}

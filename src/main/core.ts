@@ -406,6 +406,7 @@ export function createCore(host: Host) {
     applyUndoSteps: inRepo(undoCmd.applySteps),
     listFiles: inRepo(files.listFiles),
     fileHistory: inRepo(files.fileHistory),
+    fileInfo: inRepo(files.fileInfo),
     fileDiff: inRepo(files.fileDiff),
     blame: inRepo(files.blame),
     stashes: inRepo(stash.list),

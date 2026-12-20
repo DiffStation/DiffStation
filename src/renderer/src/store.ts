@@ -60,7 +60,7 @@ import { applyTheme } from './theme'
 import { disposeTerminal, focusTerminal, setTerminalHooks, terminalExited, writeTerminal } from './terminals'
 
 export type View = 'changes' | 'history' | 'stashes' | 'files' | 'pulls' | 'issues' | 'compare'
-export type FileMode = 'history' | 'blame'
+export type FileMode = 'changes' | 'history' | 'blame'
 export type Dialog = null | 'applyPatch' | 'filesPatch' | 'clone' | 'branch' | 'identity' | 'stash' | 'reset' | 'renameBranch' | 'deleteBranch' | 'rebase' | 'forcePush' | 'settings' | 'createRef' | 'interactiveRebase' | 'createPull' | 'palette' | 'shortcuts' | 'publish' | 'fork'
 
 /** Git's errors when it doesn't know who you are (no user.name / user.email). */

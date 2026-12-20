@@ -1,7 +1,7 @@
 // Tracked files, a file's history (following renames) and blame.
 import { promises as fs } from 'node:fs'
 import { resolve, sep } from 'node:path'
-import type { BlameCommit, BlameLine, BlameResult, FileHistoryEntry } from '../../shared/api'
+import type { BlameCommit, BlameLine, BlameResult, FileHistoryEntry, FileInfo } from '../../shared/api'
 import { git } from './exec'
 
 const MAX_FILES = 200_000
@@ -36,6 +36,42 @@ export async function listFiles(repo: string): Promise<{ files: string[]; trunca
   // ls-files lists a conflicted file once per stage.
   const files = [...new Set(all)]
   return { files: files.slice(0, MAX_FILES), truncated: files.length > MAX_FILES }
+}
+
+const MAX_COUNT_BYTES = 20_000_000
+
+/** Size, line count and kind of a working-copy file (and its mode in the index). */
+export async function fileInfo(repo: string, path: string): Promise<FileInfo> {
+  assertFilePath(repo, path)
+  const staged = (await git(['ls-files', '-s', '-z', '--', path], repo)).split('\0').find((l) => l.endsWith(`\t${path}`))
+  const mode = staged?.split(' ')[0] ?? null
+  const full = resolve(repo, path)
+  let stat: import('node:fs').Stats | null = null
+  try {
+    stat = await fs.lstat(full)
+  } catch {
+    stat = null
+  }
+  const symlink = stat ? stat.isSymbolicLink() : mode === '120000'
+  const info: FileInfo = {
+    size: stat ? stat.size : null,
+    lines: null,
+    binary: false,
+    executable: mode === '100755' || (!mode && !!stat && (stat.mode & 0o111) !== 0 && process.platform !== 'win32'),
+    symlink,
+    lfs: false,
+    tracked: mode !== null
+  }
+  if (!stat || !stat.isFile() || stat.size > MAX_COUNT_BYTES) return info
+  const buf = await fs.readFile(full)
+  info.binary = buf.subarray(0, 8000).includes(0)
+  info.lfs = !info.binary && buf.length < 1024 && buf.subarray(0, 40).toString('latin1').startsWith('version https://git-lfs.github.com/spec/')
+  if (!info.binary) {
+    let n = 0
+    for (let i = buf.indexOf(10); i >= 0; i = buf.indexOf(10, i + 1)) n++
+    info.lines = buf.length && buf[buf.length - 1] !== 10 ? n + 1 : n
+  }
+  return info
 }
 
 /** Commits that changed the file, newest first, following renames. */

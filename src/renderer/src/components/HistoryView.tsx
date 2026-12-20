@@ -9,6 +9,7 @@ import { dragBranch, dropOnBranch } from './BranchDrop'
 import { ContextMenu, type MenuItem } from './ContextMenu'
 import { DiffView } from './DiffView'
 import { Splitter } from './Splitter'
+import { FileTree, FileViewSwitch } from './FileTree'
 import { ChangesDiff, ChangesPanel } from './ChangesView'
 import { Avatar } from './Avatar'
 import { Icon } from './Icon'
@@ -17,6 +18,7 @@ import { commitFiles, type CommitFile } from '../commitFiles'
 import { CHANGE_LABELS } from '../format'
 
 const ROW_H = 30
+const commitFilePath = (f: CommitFile) => f.path
 const LANE_W = 24
 /** The author's picture on a commit's dot. */
 const AVATAR = 20
@@ -836,16 +838,21 @@ function CommitPanel({
               </span>
             )}
           </h3>
+          <FileViewSwitch trees={[{ id: 'commit', items: files, pathOf: commitFilePath }]} />
           <button className={`small ${openFile === '*' ? 'active' : ''}`} disabled={!ready || files.length === 0} onClick={() => onOpenFile('*')}>
             View all
           </button>
         </header>
-        <ul className="file-list" aria-label="Changed files">
-          {files.map((f) => {
+        <FileTree
+          id="commit"
+          label="Changed files"
+          items={files}
+          pathOf={commitFilePath}
+          renderFile={(f, o) => {
             const info = CHANGE_LABELS[f.change]
             const slash = f.path.lastIndexOf('/')
             return (
-              <li key={f.path} className={`file ${openFile === f.path ? 'selected' : ''}`}>
+              <li className={`file ${openFile === f.path ? 'selected' : ''}`}>
                 <button
                   className="file-main"
                   onClick={() => onOpenFile(f.path)}
@@ -856,7 +863,7 @@ function CommitPanel({
                     {f.change}
                   </span>
                   <span className="file-name">{f.path.slice(slash + 1)}</span>
-                  {slash > 0 && <span className="file-dir">{f.path.slice(0, slash)}</span>}
+                  {slash > 0 && !o.tree && <span className="file-dir">{f.path.slice(0, slash)}</span>}
                   <span className="file-delta">
                     {f.binary ? (
                       <span className="muted">bin</span>
@@ -870,8 +877,8 @@ function CommitPanel({
                 </button>
               </li>
             )
-          })}
-        </ul>
+          }}
+        />
       </div>
     </div>
   )

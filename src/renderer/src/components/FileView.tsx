@@ -1,62 +1,209 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { BlameCommit, BlameResult, FileHistoryEntry } from '../../../shared/api'
-import { relativeTime } from '../format'
+import type { BlameCommit, BlameResult, ChangeCode, FileHistoryEntry, FileInfo, FileStatus } from '../../../shared/api'
+import { CHANGE_LABELS, relativeTime } from '../format'
+import { fileType, formatSize } from '../fileType'
 import { errorMessage, useStore, type FileMode } from '../store'
 import { DiffView } from './DiffView'
+import { FileTree, FileViewSwitch } from './FileTree'
 import { Splitter } from './Splitter'
 
 const MAX_SHOWN = 500
+const MAX_TREE_ROWS = 3000
+const same = (p: string) => p
+const MODES: { id: FileMode; label: string }[] = [
+  { id: 'changes', label: 'Changes' },
+  { id: 'history', label: 'History' },
+  { id: 'blame', label: 'Blame' }
+]
 
-/** Files tab: pick a tracked file, then see its history or blame. */
+/** One letter for a file's uncommitted change: M, N (new), A, D, R or U (conflicted). */
+export function changeCode(f: FileStatus): ChangeCode {
+  if (f.conflicted) return 'U'
+  if (f.worktree === '?') return '?'
+  if (f.worktree === 'D' || f.index === 'D') return 'D'
+  if (f.index === 'A') return 'A'
+  if (f.index === 'R' || f.index === 'C') return f.index
+  return 'M'
+}
+
+/** The type badge: a short label in the file type's colour. */
+export function TypeBadge({ path }: { path: string }) {
+  const t = fileType(path)
+  return (
+    <span className={`type-badge ${t.label ? '' : 'plain'}`} style={{ '--type-hue': t.hue } as React.CSSProperties} title={t.name} aria-hidden>
+      {t.label || '·'}
+    </span>
+  )
+}
+
+/** Files tab: pick a file (list or folder tree), then see its uncommitted changes, history or blame. */
 export function FileView() {
   const file = useStore((s) => s.file)
+  const status = useStore((s) => s.status)
   const { openFile } = useStore.getState()
+  const changed = useMemo(() => new Map((status?.files ?? []).map((f) => [f.path, f])), [status])
+  const change = file ? changed.get(file.path) : undefined
+  // "Changes" needs uncommitted changes: without them (e.g. just committed) show the history.
+  const mode: FileMode = file?.mode === 'changes' && !change ? 'history' : (file?.mode ?? 'history')
 
   return (
     <div className="files-view">
-      <FilePicker selected={file?.path ?? null} onPick={(path) => openFile(path, file?.mode ?? 'history')} />
+      <FilePicker
+        selected={file?.path ?? null}
+        changed={changed}
+        // The chosen tab stays chosen: Changes shows History for files without changes, and comes back for the next changed one.
+        onPick={(path) => openFile(path, file?.mode ?? (changed.has(path) ? 'changes' : 'history'))}
+      />
       {file ? (
         <section className="file-detail" aria-label={file.path}>
           <header className="file-detail-head">
+            <TypeBadge path={file.path} />
             <h2 className="file-detail-path" title={file.path}>
               {file.path}
             </h2>
             <div className="segmented" role="tablist" aria-label="Show">
-              {(['history', 'blame'] as FileMode[]).map((m) => (
+              {MODES.map((m) => (
                 <button
-                  key={m}
+                  key={m.id}
                   role="tab"
-                  aria-selected={file.mode === m}
-                  className={file.mode === m ? 'active' : ''}
-                  onClick={() => openFile(file.path, m, file.rev)}
+                  aria-selected={mode === m.id}
+                  className={mode === m.id ? 'active' : ''}
+                  disabled={m.id === 'changes' && !change}
+                  title={m.id === 'changes' ? (change ? 'What you changed and haven’t committed yet' : 'No uncommitted changes in this file') : undefined}
+                  onClick={() => openFile(file.path, m.id, m.id === 'blame' ? file.rev : null)}
                 >
-                  {m === 'history' ? 'History' : 'Blame'}
+                  {m.label}
+                  {m.id === 'changes' && change && <span className={`change-dot ${CHANGE_LABELS[changeCode(change)]?.cls ?? 'mod'}`} aria-hidden />}
                 </button>
               ))}
             </div>
           </header>
-          {file.mode === 'history' ? (
+          <FileInfoBar path={file.path} change={change} />
+          {mode === 'changes' && change ? (
+            <FileChangesPane key={file.path} file={change} />
+          ) : mode === 'history' ? (
             <FileHistoryPane key={file.path} path={file.path} />
           ) : (
             <BlamePane key={`${file.path}@${file.rev ?? ''}`} path={file.path} rev={file.rev} />
           )}
         </section>
       ) : (
-        <div className="diff empty">Pick a file to see its history or who changed each line</div>
+        <div className="diff empty">Pick a file to see its changes, its history or who changed each line</div>
       )}
       <Splitter id="files" kind="grid" min={180} minRest={360} label="Resize the file list" />
     </div>
   )
 }
 
-function FilePicker({ selected, onPick }: { selected: string | null; onPick(path: string): void }) {
+/** Type, size, lines and state of the selected file. */
+function FileInfoBar({ path, change }: { path: string; change: FileStatus | undefined }) {
+  const repoId = useStore((s) => s.repoId)
+  const status = useStore((s) => s.status)
+  const [info, setInfo] = useState<FileInfo | null>(null)
+  useEffect(() => {
+    if (!repoId) return
+    let live = true
+    window.api.fileInfo(repoId, path).then(
+      (i) => live && setInfo(i),
+      () => live && setInfo(null)
+    )
+    return () => {
+      live = false
+    }
+  }, [repoId, path, status])
+  const type = fileType(path)
+  const code = change ? changeCode(change) : null
+  const parts: string[] = []
+  if (info) {
+    if (info.size === null) parts.push('Deleted from the working copy')
+    else parts.push(formatSize(info.size))
+    if (info.lines !== null) parts.push(`${info.lines.toLocaleString()} ${info.lines === 1 ? 'line' : 'lines'}`)
+    if (info.binary) parts.push('binary')
+    if (info.lfs) parts.push('Git LFS pointer')
+    if (info.symlink) parts.push('symbolic link')
+    if (info.executable) parts.push('executable')
+  }
+  return (
+    <div className="file-info" aria-label="About this file">
+      <span className="file-info-type">{type.name}</span>
+      {parts.map((p) => (
+        <span key={p}>{p}</span>
+      ))}
+      {code ? (
+        <span className={`file-info-state ${CHANGE_LABELS[code]?.cls ?? 'mod'}`}>
+          {change?.conflicted ? 'Conflicted' : code === '?' ? 'New, not tracked yet' : `${CHANGE_LABELS[code]?.label ?? 'Changed'}, not committed`}
+          {change && change.index !== null && !change.conflicted && change.worktree !== '?' ? (change.worktree ? ' (partly staged)' : ' (staged)') : ''}
+        </span>
+      ) : (
+        info?.tracked && <span className="muted">No uncommitted changes</span>
+      )}
+    </div>
+  )
+}
+
+/** The file's uncommitted diff: unstaged and staged (a switch when it has both). */
+function FileChangesPane({ file }: { file: FileStatus }) {
+  const repoId = useStore((s) => s.repoId)
+  const status = useStore((s) => s.status)
+  const { setView, select } = useStore.getState()
+  const hasUnstaged = file.worktree !== null || file.conflicted
+  const hasStaged = file.index !== null && !file.conflicted
+  const [side, setSide] = useState<'unstaged' | 'staged'>(hasUnstaged ? 'unstaged' : 'staged')
+  const staged = side === 'staged' ? hasStaged : !hasUnstaged
+  const [diff, setDiff] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => {
+    if (!repoId) return
+    let live = true
+    window.api.diff(repoId, { path: file.path, staged, untracked: !staged && file.worktree === '?' }).then(
+      (d) => {
+        if (!live) return
+        setDiff(d)
+        setError(null)
+      },
+      (e) => live && setError(errorMessage(e))
+    )
+    return () => {
+      live = false
+    }
+  }, [repoId, file.path, file.worktree, staged, status])
+  const openInChanges = () => {
+    setView('changes')
+    select({ kind: 'file', path: file.path, staged, untracked: !staged && file.worktree === '?' })
+  }
+  return (
+    <div className="file-changes">
+      <div className="blame-bar">
+        {hasUnstaged && hasStaged ? (
+          <div className="segmented" role="tablist" aria-label="Which changes">
+            <button role="tab" aria-selected={side === 'unstaged'} className={side === 'unstaged' ? 'active' : ''} onClick={() => setSide('unstaged')}>
+              Unstaged
+            </button>
+            <button role="tab" aria-selected={side === 'staged'} className={side === 'staged' ? 'active' : ''} onClick={() => setSide('staged')}>
+              Staged
+            </button>
+          </div>
+        ) : (
+          <span className="muted">{file.conflicted ? 'Has conflicts to resolve' : staged ? 'Staged changes' : file.worktree === '?' ? 'A new file' : 'Unstaged changes'}</span>
+        )}
+        <span className="grow" />
+        <button className="small" onClick={openInChanges} title="Stage, discard or commit it in Changes">
+          {file.conflicted ? 'Resolve in Changes' : 'Open in Changes'}
+        </button>
+      </div>
+      {error ? <p className="warn pad">{error}</p> : <DiffView text={diff ?? ''} empty={diff === null ? 'Loading…' : 'No differences'} />}
+    </div>
+  )
+}
+
+function FilePicker({ selected, changed, onPick }: { selected: string | null; changed: Map<string, FileStatus>; onPick(path: string): void }) {
   const repoId = useStore((s) => s.repoId)
   const commits = useStore((s) => s.commits)
-  const [files, setFiles] = useState<string[] | null>(null)
+  const [tracked, setTracked] = useState<string[] | null>(null)
   const [truncated, setTruncated] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [filter, setFilter] = useState('')
-  const list = useRef<HTMLUListElement>(null)
+  const box = useRef<HTMLDivElement>(null)
 
   // Reload when the repository or its commits change (a commit can add or remove files).
   useEffect(() => {
@@ -65,7 +212,7 @@ function FilePicker({ selected, onPick }: { selected: string | null; onPick(path
     window.api.listFiles(repoId).then(
       (r) => {
         if (!live) return
-        setFiles(r.files)
+        setTracked(r.files)
         setTruncated(r.truncated)
         setError(null)
       },
@@ -76,6 +223,14 @@ function FilePicker({ selected, onPick }: { selected: string | null; onPick(path
     }
   }, [repoId, commits])
 
+  // Tracked files plus changed ones Git doesn't list yet (new, or deleted and staged).
+  const files = useMemo(() => {
+    if (!tracked) return null
+    const have = new Set(tracked)
+    const extra = [...changed.keys()].filter((p) => !have.has(p))
+    return extra.length ? [...tracked, ...extra].sort() : tracked
+  }, [tracked, changed])
+
   const matches = useMemo(() => {
     if (!files) return []
     const words = filter.toLowerCase().split(/\s+/).filter(Boolean)
@@ -83,43 +238,69 @@ function FilePicker({ selected, onPick }: { selected: string | null; onPick(path
   }, [files, filter])
 
   useEffect(() => {
-    list.current?.querySelector('.selected')?.scrollIntoView({ block: 'nearest' })
+    box.current?.querySelector('.file.selected')?.scrollIntoView({ block: 'nearest' })
   }, [selected, files])
 
+  const changedCount = changed.size
   return (
-    <div className="file-picker">
-      <input
-        className="file-filter"
-        type="search"
-        placeholder={files ? `Filter ${files.length.toLocaleString()} files…` : 'Loading files…'}
-        aria-label="Filter files"
-        value={filter}
-        onChange={(e) => setFilter(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' && matches[0]) onPick(matches[0])
-        }}
-      />
+    <div className="file-picker" ref={box}>
+      <div className="file-picker-head">
+        <input
+          className="file-filter"
+          type="search"
+          placeholder={files ? `Filter ${files.length.toLocaleString()} files…` : 'Loading files…'}
+          aria-label="Filter files"
+          value={filter}
+          onChange={(e) => setFilter(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && matches[0]) onPick(matches[0])
+          }}
+        />
+        <FileViewSwitch trees={[{ id: 'files', items: matches, pathOf: same, startCollapsed: true }]} />
+      </div>
+      {changedCount > 0 && (
+        <p className="file-picker-note muted">
+          {changedCount.toLocaleString()} {changedCount === 1 ? 'file has' : 'files have'} uncommitted changes
+        </p>
+      )}
       {error && <p className="warn pad">{error}</p>}
-      <ul ref={list} className="file-picker-list" aria-label="Tracked files">
-        {matches.slice(0, MAX_SHOWN).map((f) => {
+      <FileTree
+        id="files"
+        label="Files"
+        className="file-picker-list"
+        items={matches}
+        pathOf={same}
+        startCollapsed
+        openAll={filter.trim() !== ''}
+        maxRows={filter.trim() ? MAX_TREE_ROWS : MAX_SHOWN * 6}
+        more={(n) => `${n.toLocaleString()} more: type to narrow the list`}
+        folderBadge={(items) => {
+          const n = items.reduce((k, p) => k + (changed.has(p) ? 1 : 0), 0)
+          return n > 0 ? <span className="tree-changed" title={`${n} changed ${n === 1 ? 'file' : 'files'} inside`} aria-label={`${n} changed`} /> : null
+        }}
+        renderFile={(f, o) => {
           const slash = f.lastIndexOf('/')
+          const c = changed.get(f)
+          const code = c ? changeCode(c) : null
+          const label = code ? CHANGE_LABELS[code] : null
           return (
-            <li key={f}>
-              <button className={`picker-file ${f === selected ? 'selected' : ''}`} onClick={() => onPick(f)} title={f}>
-                <span className="file-name">{f.slice(slash + 1)}</span>
-                {slash > 0 && <span className="file-dir">{f.slice(0, slash)}</span>}
+            <li className={`file ${f === selected ? 'selected' : ''}`}>
+              <button className="file-main" onClick={() => onPick(f)} title={c ? `${f} · ${label?.label ?? 'changed'}` : f} aria-current={f === selected || undefined}>
+                <TypeBadge path={f} />
+                <span className={`file-name ${code ? `changed ${label?.cls ?? ''}` : ''}`}>{f.slice(slash + 1)}</span>
+                {slash > 0 && !o.tree && <span className="file-dir">{f.slice(0, slash)}</span>}
+                {code && (
+                  <span className={`badge ${label?.cls ?? 'mod'} file-change`} title={label?.label}>
+                    {code === '?' ? 'N' : code}
+                  </span>
+                )}
               </button>
             </li>
           )
-        })}
-        {files && matches.length === 0 && <li className="muted pad">No files match</li>}
-        {matches.length > MAX_SHOWN && (
-          <li className="muted pad">
-            {(matches.length - MAX_SHOWN).toLocaleString()} more: type to narrow the list
-          </li>
-        )}
-        {truncated && <li className="muted pad">Very large repository: only the first 200,000 files are listed.</li>}
-      </ul>
+        }}
+      />
+      {files && matches.length === 0 && <p className="muted pad">No files match</p>}
+      {truncated && <p className="muted pad">Very large repository: only the first 200,000 files are listed.</p>}
     </div>
   )
 }

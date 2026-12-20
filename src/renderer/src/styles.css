@@ -1340,6 +1340,8 @@ kbd {
 }
 .commit-detail > .diff-pane,
 .commit-detail > .diff,
+.file-changes > .diff-pane,
+.file-changes > .diff,
 .stash-detail > .diff-pane,
 .stash-detail > .diff {
   flex: 1;
@@ -4914,4 +4916,272 @@ button.tool-more {
 .patch-dialog p.warn {
   margin: 0;
   color: var(--warn-text);
+}
+
+/* File lists as a folder tree */
+.file-view-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+}
+.file-view-switch button.icon-only {
+  padding: 3px;
+  color: var(--muted);
+}
+.file-view-switch button.icon-only:hover:not(:disabled) {
+  color: var(--strong);
+}
+.seg.file-view-seg {
+  margin: 0 0 0 2px;
+  border-radius: 6px;
+}
+.seg.file-view-seg button {
+  padding: 3px 5px;
+}
+.seg.file-view-seg button.active {
+  background: var(--selected);
+  color: var(--strong);
+}
+.panel-head h2 .file-view-switch {
+  margin-left: auto;
+}
+.panel-head h2 .file-view-switch + .panel-more {
+  margin-left: 0;
+}
+.commit-panel-files header .file-view-switch {
+  margin-left: auto;
+}
+.compare-tabs .file-view-switch {
+  margin-left: auto;
+}
+.file-list.tree {
+  --tree-pad: 10px;
+  --tree-step: 16px;
+}
+.file-list.tree > li {
+  position: relative;
+}
+.file-list.tree > li > button:first-child {
+  padding-left: calc(var(--tree-pad) + var(--depth, 0) * var(--tree-step));
+}
+/* Guide lines: one under each enclosing folder's +/− box. */
+.file-list.tree > li::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--tree-pad);
+  width: calc(var(--depth, 0) * var(--tree-step));
+  background: repeating-linear-gradient(to right, transparent 0 7.5px, var(--line) 7.5px 8.5px, transparent 8.5px var(--tree-step));
+  pointer-events: none;
+}
+.tree-folder > .file-main {
+  gap: 6px;
+}
+.tree-box {
+  flex: none;
+  color: var(--muted);
+}
+.tree-folder > .file-main:hover .tree-box,
+.tree-folder > .file-main:focus-visible .tree-box {
+  color: var(--strong);
+}
+.tree-folder-icon {
+  flex: none;
+  color: var(--accent);
+}
+.tree-folder .file-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--strong);
+}
+.tree-count {
+  margin-left: auto;
+  padding: 0 6px;
+  border-radius: 8px;
+  font-size: 11px;
+  color: var(--muted);
+  background: var(--bg-3);
+  flex: none;
+}
+.file-list.compare-tree {
+  --tree-pad: 12px;
+  flex: none;
+  overflow: visible;
+}
+.compare-tree > .tree-folder {
+  margin: 0;
+  border-radius: 0;
+  border-bottom: 1px solid var(--line);
+}
+.compare-tree > .tree-folder > .file-main {
+  padding-top: 7px;
+  padding-bottom: 7px;
+}
+
+/* Files view: tree, type badges, changes and file info */
+.file-picker-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 8px 6px;
+}
+.file-picker-head .file-filter {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  width: auto;
+}
+.file-picker-note {
+  margin: 0;
+  padding: 0 12px 6px;
+  font-size: 11px;
+}
+.file-picker .file-list {
+  padding-bottom: 8px;
+}
+.file-picker .file-main {
+  padding-top: 3px;
+  padding-bottom: 3px;
+  gap: 6px;
+}
+.type-badge {
+  --type-hue: 0;
+  flex: none;
+  min-width: 26px;
+  padding: 0 3px;
+  border-radius: 4px;
+  font-family: var(--mono);
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 15px;
+  letter-spacing: 0.02em;
+  text-align: center;
+  color: hsl(var(--type-hue) 75% 72%);
+  background: hsl(var(--type-hue) 55% 50% / 0.16);
+}
+.type-badge.plain {
+  color: var(--faint);
+  background: var(--bg-3);
+}
+:root[data-theme='light'] .type-badge:not(.plain) {
+  color: hsl(var(--type-hue) 70% 32%);
+  background: hsl(var(--type-hue) 70% 45% / 0.13);
+}
+[data-theme^='hc-'] .type-badge {
+  color: var(--text);
+  background: none;
+  outline: 1px solid currentColor;
+}
+.file-detail-head > .type-badge {
+  font-size: 10px;
+  line-height: 18px;
+  min-width: 32px;
+}
+.file-name.changed.mod {
+  color: var(--mod);
+}
+.file-name.changed.add {
+  color: var(--add);
+}
+.file-name.changed.del {
+  color: var(--del);
+  text-decoration: line-through;
+}
+.file-name.changed.ren {
+  color: var(--ren);
+}
+.file-name.changed.conf {
+  color: var(--del);
+}
+.file-main .file-change {
+  margin-left: auto;
+}
+.file-main .file-dir + .file-change,
+.file-main .file-name + .file-change {
+  margin-left: auto;
+}
+.tree-changed {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--mod);
+}
+.file-picker .tree-folder .tree-count {
+  margin-left: auto;
+}
+.tree-more {
+  list-style: none;
+  font-size: 12px;
+}
+.segmented button + button {
+  margin-left: -1px;
+}
+.segmented button:disabled {
+  opacity: 0.5;
+}
+.change-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 6px;
+  border-radius: 50%;
+  vertical-align: middle;
+  background: var(--mod);
+}
+.change-dot.add {
+  background: var(--add);
+}
+.change-dot.del,
+.change-dot.conf {
+  background: var(--del);
+}
+.change-dot.ren {
+  background: var(--ren);
+}
+.file-info {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--muted);
+}
+.file-info-type {
+  color: var(--text);
+  font-weight: 600;
+}
+.file-info-state {
+  font-weight: 600;
+}
+.file-info-state.mod {
+  color: var(--mod);
+}
+.file-info-state.add {
+  color: var(--add);
+}
+.file-info-state.del,
+.file-info-state.conf {
+  color: var(--del);
+}
+.file-info-state.ren {
+  color: var(--ren);
+}
+.file-changes {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.file-changes .blame-bar .grow {
+  flex: 1;
+}
+.file-changes .segmented button {
+  padding: 3px 12px;
+  font-size: 12px;
 }

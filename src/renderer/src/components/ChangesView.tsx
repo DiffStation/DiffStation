@@ -8,6 +8,11 @@ import { ContextMenu } from './ContextMenu'
 import { DiffView } from './DiffView'
 import { MergeEditor } from './MergeEditor'
 import { Icon } from './Icon'
+import { FileTree, FileViewSwitch, type FileRowOptions } from './FileTree'
+
+const statusPath = (f: FileStatus) => f.path
+const unstagedKey = (f: FileStatus) => `false:${f.path}`
+const stagedKey = (f: FileStatus) => `true:${f.path}`
 import { Splitter } from './Splitter'
 
 /** The diff of the selected changed file (or the merge editor for a conflicted one), shown in the middle. */
@@ -133,7 +138,7 @@ export function ChangesPanel() {
   const isSelected = (f: FileStatus, isStaged: boolean) =>
     selection?.kind === 'file' && selection.path === f.path && selection.staged === isStaged
 
-  const fileRow = (f: FileStatus, isStaged: boolean) => {
+  const fileRow = (f: FileStatus, isStaged: boolean, opts: FileRowOptions = { depth: 0, tree: false }) => {
     const code = isStaged ? f.index! : f.conflicted ? 'U' : f.worktree!
     const info = CHANGE_LABELS[code]
     const slash = f.path.lastIndexOf('/')
@@ -157,7 +162,7 @@ export function ChangesPanel() {
             {code === '?' ? 'N' : code}
           </span>
           <span className="file-name">{f.path.slice(slash + 1)}</span>
-          {slash > 0 && <span className="file-dir">{f.path.slice(0, slash)}</span>}
+          {slash > 0 && !opts.tree && <span className="file-dir">{f.path.slice(0, slash)}</span>}
         </button>
         <span className="file-actions">
           {isStaged ? (
@@ -200,6 +205,12 @@ export function ChangesPanel() {
         <div className="panel-head">
           <h2>
             <Icon name="changes" /> Uncommitted changes
+            <FileViewSwitch
+              trees={[
+                { id: 'changes-unstaged', items: unstaged, pathOf: statusPath },
+                { id: 'changes-staged', items: staged, pathOf: statusPath }
+              ]}
+            />
             <button
               type="button"
               className="ghost icon-only panel-more"
@@ -229,7 +240,29 @@ export function ChangesPanel() {
                 </button>
               )}
             </header>
-            <ul className="file-list">{unstaged.map((f) => fileRow(f, false))}</ul>
+            <FileTree
+              id="changes-unstaged"
+              label="Unstaged files"
+              items={unstaged}
+              pathOf={statusPath}
+              keyOf={unstagedKey}
+              renderFile={(f, o) => fileRow(f, false, o)}
+              folderActions={(list, path) => {
+                const plain = list.filter((f) => !f.conflicted)
+                return (
+                  plain.length > 0 && (
+                    <>
+                      <button className="icon danger" disabled={!!busy} onClick={() => discard(plain)} title={`Discard changes in ${path}/`}>
+                        ↺
+                      </button>
+                      <button className="icon" disabled={!!busy} onClick={() => stage(plain)} title={`Stage ${path}/`}>
+                        +
+                      </button>
+                    </>
+                  )
+                )
+              }}
+            />
           </section>
 
           <section className="file-section">
@@ -241,7 +274,19 @@ export function ChangesPanel() {
                 </button>
               )}
             </header>
-            <ul className="file-list">{staged.map((f) => fileRow(f, true))}</ul>
+            <FileTree
+              id="changes-staged"
+              label="Staged files"
+              items={staged}
+              pathOf={statusPath}
+              keyOf={stagedKey}
+              renderFile={(f, o) => fileRow(f, true, o)}
+              folderActions={(list, path) => (
+                <button className="icon" disabled={!!busy} onClick={() => unstage(list)} title={`Unstage ${path}/`}>
+                  −
+                </button>
+              )}
+            />
           </section>
 
           {operation?.kind === 'rebase' || operation?.kind === 'am' ? (

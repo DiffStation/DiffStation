@@ -1,4 +1,5 @@
 // Everything the command palette offers, built from the app's current state.
+import { getFileViewMode, setFileViewMode } from './fileTree'
 import type { Branch } from '../../shared/api'
 import { getDiffPrefs, setDiffPrefs } from './diffPrefs'
 import { forkBlocker, forkTitle, publishBlocker, publishTitle } from './remoteActions'
@@ -345,6 +346,10 @@ export function buildCommands(s: State): Command[] {
   // One command per shell found: "New Bash terminal", "New Fish terminal"…
   for (const sh of s.terminal.shells ?? []) {
     add({ id: `terminal:new:${sh.path}`, group: 'Terminal', title: `New ${sh.label} terminal`, keywords: `shell ${sh.path}`, run: () => void s.newTerminal(sh.path) })
+  }
+  {
+    const tree = getFileViewMode() === 'tree'
+    add({ id: 'file-view', group: 'App', title: tree ? 'File lists: flat list' : 'File lists: tree view', keywords: 'show changed files folders tree list flat path expand collapse', run: () => setFileViewMode(tree ? 'list' : 'tree') })
   }
   add({ id: 'shortcuts', group: 'App', title: 'Keyboard shortcuts', keys: 'Mod+/', keywords: 'keys help', run: () => s.setDialog('shortcuts') })
   for (const [theme, title] of [
