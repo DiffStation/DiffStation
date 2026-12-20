@@ -9,12 +9,14 @@ import type {
   BranchRef,
   DiscardRequest,
   GitDesktopApi,
+  HostKind,
   OperationProgress,
   ProgressOperation,
   ProgressPhase,
   RepoChange,
   RepoInfo
 } from '../shared/api'
+import { KIND_LABEL, pullTerms, siteLabel } from '../shared/hosting'
 import { repoNameFromUrl } from '../shared/repoName'
 import * as blobCmd from './git/blobs'
 import * as cmd from './git/commands'
@@ -27,8 +29,11 @@ import * as branchOps from './git/branchOps'
 import * as files from './git/files'
 import type { GitHubClient } from './github/client'
 import { GITHUB_HOST } from './github/hosts'
-import * as issues from './github/issues'
-import * as pulls from './github/pulls'
+import { githubProvider } from './hosting/github'
+import * as issues from './hosting/issues'
+import type { HostProvider } from './hosting/provider'
+import * as pulls from './hosting/pulls'
+import { hostedRemotes } from './hosting/remotes'
 import * as publishCmd from './github/publish'
 import * as pick from './git/pick'
 import * as interactive from './git/interactiveRebase'
@@ -50,6 +55,8 @@ export interface Host {
   trash(absolutePath: string): Promise<void>
   /** The API client of the account signed in to a host (default github.com), or null. */
   githubClient(host?: string): GitHubClient | null
+  /** The provider of the GitLab, Gitea or Bitbucket account signed in to a host, or null. */
+  hostProvider(kind: HostKind, host: string): HostProvider | null
 }
 
 /** The handlers in this file; the host adds the rest of GitDesktopApi. */
@@ -69,6 +76,9 @@ export type CoreHandlers = Omit<
   | 'enterpriseAccount'
   | 'enterpriseSignIn'
   | 'enterpriseSignOut'
+  | 'hostAccounts'
+  | 'hostSignIn'
+  | 'hostSignOut'
   | 'updateStatus'
   | 'checkForUpdates'
   | 'installUpdate'
@@ -192,9 +202,30 @@ export function createCore(host: Host) {
     return client
   }
 
-  /** The client for the GitHub host a repository's pull requests live on. */
-  async function repoClient(repoPath: string, purpose?: string): Promise<GitHubClient> {
-    return github(purpose, (await pulls.githubRemotes(repoPath))?.base.host ?? GITHUB_HOST)
+  /**
+   * The provider for the host a repository's pull requests and issues live on (GitHub, GitLab, Gitea or
+   * Bitbucket); null when none of its remotes is on a known host.
+   */
+  async function repoProvider(repoPath: string, what: 'pulls' | 'issues'): Promise<HostProvider | null> {
+    const base = (await hostedRemotes(repoPath))?.base
+    if (!base) return null
+    const purpose = what === 'issues' ? 'see issues' : `work with ${pullTerms(base.kind).many}`
+    if (base.kind === 'github') return githubProvider(github(purpose, base.host))
+    const provider = host.hostProvider(base.kind, base.host)
+    if (!provider) {
+      const site = siteLabel(base.host)
+      throw new Error(
+        `Sign in to ${site === base.host ? `${KIND_LABEL[base.kind]} at ${base.host}` : site} (Settings → Accounts) to ${purpose}.`
+      )
+    }
+    return provider
+  }
+
+  /** As repoProvider, for actions that need one. */
+  async function needProvider(repoPath: string, what: 'pulls' | 'issues'): Promise<HostProvider> {
+    const provider = await repoProvider(repoPath, what)
+    if (!provider) throw new Error('None of this repository’s remotes is on GitHub, GitLab, Gitea or Bitbucket.')
+    return provider
   }
 
   /** The client for origin's GitHub host. */
@@ -313,36 +344,39 @@ export function createCore(host: Host) {
     fetch: withProgress('fetch', cmd.fetch),
     pull: withProgress('pull', cmd.pull),
     push: withProgress('push', cmd.push),
-    // Pull requests: the GitHub API calls run outside the repository's queue; checkout changes files, so it queues.
+    // Pull requests (merge requests on GitLab): the host's API calls run outside the repository's queue;
+    // checkout changes files, so it queues.
     async pullRequests(repoId, state) {
       const path = (await repos.getRepo(repoId)).path
-      return pulls.list(path, await repoClient(path), state)
+      const provider = await repoProvider(path, 'pulls')
+      return provider ? pulls.list(path, provider, state) : { repo: null, pulls: [] }
     },
     async pullRequest(repoId, number) {
       const path = (await repos.getRepo(repoId)).path
-      return pulls.detail(path, await repoClient(path), number)
+      return pulls.detail(path, await needProvider(path, 'pulls'), number)
     },
     async checkoutPullRequest(repoId, number) {
       const repo = await repos.getRepo(repoId)
-      const client = await repoClient(repo.path)
-      return enqueue(repo.path, () => pulls.checkout(repo.path, client, number))
+      const provider = await needProvider(repo.path, 'pulls')
+      return enqueue(repo.path, () => pulls.checkout(repo.path, provider, number))
     },
     async pullRequestDraft(repoId) {
       const path = (await repos.getRepo(repoId)).path
-      return pulls.draft(path, await repoClient(path))
+      return pulls.draft(path, await needProvider(path, 'pulls'))
     },
     async createPullRequest(repoId, pr) {
       const path = (await repos.getRepo(repoId)).path
-      return pulls.create(path, await repoClient(path), pr)
+      return pulls.create(path, await needProvider(path, 'pulls'), pr)
     },
-    // Issues: GitHub API calls only, outside the repository's queue.
+    // Issues: API calls only, outside the repository's queue.
     async issues(repoId, state) {
       const path = (await repos.getRepo(repoId)).path
-      return issues.list(path, await repoClient(path, 'see issues'), state)
+      const provider = await repoProvider(path, 'issues')
+      return provider ? issues.list(path, provider, state) : { repo: null, disabled: false, issues: [] }
     },
     async issue(repoId, number) {
       const path = (await repos.getRepo(repoId)).path
-      return issues.detail(path, await repoClient(path, 'see issues'), number)
+      return issues.detail(path, await needProvider(path, 'issues'), number)
     },
     // Publishing and forks: the GitHub calls and the remote changes run in the repository's queue.
     githubOwners: (server) => publishCmd.owners(github('publish repositories', server || GITHUB_HOST)),

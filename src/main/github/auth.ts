@@ -6,7 +6,7 @@ import { app, net, safeStorage } from 'electron'
 import { promises as fs } from 'node:fs'
 import { join } from 'node:path'
 import type { DeviceCodeInfo, GitHubAccount } from '../../shared/api'
-import { setAuthEnv } from '../git/exec'
+import { setGitCredentials } from '../git/credentials'
 import { createGitHubClient, fetchAccount, verifyEnterpriseToken, type GitHubClient } from './client'
 import { GITHUB_HOST, setEnterpriseHost } from './hosts'
 import { GITHUB_CLIENT_ID, GITHUB_SCOPES } from './config'
@@ -45,7 +45,7 @@ function clientId(): string {
 }
 
 /** Encryption is only trusted when backed by the OS keychain (DPAPI, Keychain, libsecret/kwallet). */
-function canStoreSecurely(): boolean {
+export function canStoreSecurely(): boolean {
   if (!safeStorage.isEncryptionAvailable()) return false
   if (process.platform === 'linux' && safeStorage.getSelectedStorageBackend() === 'basic_text') return false
   return true
@@ -85,14 +85,10 @@ export function githubClient(host: string = GITHUB_HOST): GitHubClient | null {
 /** Give Git each token as an auth header for its own host only (https://<host>/), via environment config. */
 function applyGitAuth(): void {
   const entries = [session, enterprise].filter((x): x is Session => !!x)
-  const env: Record<string, string> = {}
-  entries.forEach((s, i) => {
-    const basic = Buffer.from(`${s.account.login}:${s.token}`).toString('base64')
-    env[`GIT_CONFIG_KEY_${i}`] = `http.https://${s.account.host}/.extraheader`
-    env[`GIT_CONFIG_VALUE_${i}`] = `Authorization: Basic ${basic}`
-  })
-  if (entries.length) env.GIT_CONFIG_COUNT = String(entries.length)
-  setAuthEnv(env)
+  setGitCredentials(
+    'github',
+    entries.map((s) => ({ host: s.account.host, user: s.account.login, token: s.token }))
+  )
   setEnterpriseHost(enterprise?.account.host ?? null)
 }
 

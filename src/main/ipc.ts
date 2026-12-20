@@ -1,10 +1,11 @@
 // Desktop (Electron) API: the shared core plus native folder pickers, the file manager,
-// the system trash and GitHub sign-in.
+// the system trash, and signing in to GitHub, GitLab, Gitea and Bitbucket.
 import { BrowserWindow, dialog, ipcMain, nativeTheme, shell, type OpenDialogOptions } from 'electron'
 import { API_METHODS, PROGRESS_CHANNEL, REPO_CHANGED_CHANNEL, UPDATE_CHANNEL, type GitDesktopApi, type UpdateStatus } from '../shared/api'
 import { createCore } from './core'
 import * as github from './github/auth'
 import { listAllRepos } from './github/repos'
+import * as hosting from './hosting/store'
 import * as repos from './repos'
 import * as settings from './settings'
 import * as updater from './updater'
@@ -25,7 +26,8 @@ const core = createCore({
     for (const win of BrowserWindow.getAllWindows()) win.webContents.send(REPO_CHANGED_CHANNEL, change)
   },
   trash: (path) => shell.trashItem(path),
-  githubClient: (host) => github.githubClient(host)
+  githubClient: (host) => github.githubClient(host),
+  hostProvider: (kind, host) => hosting.hostProvider(kind, host)
 })
 
 /** Native parts (menus, scrollbars, file dialogs, prefers-color-scheme) follow the app's theme. */
@@ -84,11 +86,14 @@ const handlers: GitDesktopApi = {
   githubSignOut: () => github.signOut(),
   async githubRepos() {
     const clients = [github.githubClient(), github.getEnterpriseAccount() ? github.githubClient(github.getEnterpriseAccount()!.host) : null]
-    return listAllRepos(clients)
+    return listAllRepos(clients, hosting.allHostProviders())
   },
   enterpriseAccount: async () => github.getEnterpriseAccount(),
   enterpriseSignIn: (server, token) => github.signInEnterprise(server, token),
   enterpriseSignOut: () => github.signOutEnterprise(),
+  hostAccounts: async () => hosting.hostAccounts(),
+  hostSignIn: (request) => hosting.hostSignIn(request),
+  hostSignOut: (kind, host) => hosting.hostSignOut(kind, host),
 
   updateStatus: updater.updateStatus,
   checkForUpdates: updater.checkForUpdates,

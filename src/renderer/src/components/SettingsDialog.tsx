@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import type { GitHubAccount, GitIdentity, IdentityInfo, ThemeSetting } from '../../../shared/api'
+import type { GitHubAccount, GitIdentity, HostKind, IdentityInfo, ThemeSetting } from '../../../shared/api'
+import { KIND_LABEL, newTokenUrl as hostTokenUrl, siteLabel, TOKEN_SCOPES } from '../../../shared/hosting'
 import { RELEASES_URL } from '../appInfo'
 import { relativeTime } from '../format'
 import { errorMessage, useStore } from '../store'
@@ -15,7 +16,7 @@ const SECTIONS: { id: Section; label: string }[] = [
   { id: 'updates', label: 'Updates' }
 ]
 
-/** App settings: Git identity, default clone folder, theme and GitHub account. */
+/** App settings: Git identity, default clone folder, theme, and accounts on GitHub and other hosts. */
 export function SettingsDialog() {
   const { setDialog } = useStore.getState()
   const ref = useRef<HTMLDialogElement>(null)
@@ -481,6 +482,7 @@ function AccountsSection() {
         </div>
       )}
       <EnterpriseAccount />
+      <HostAccounts />
     </>
   )
 }
@@ -584,6 +586,156 @@ function EnterpriseAccount() {
           <div className="settings-row">
             <span />
             <button type="submit" className="primary" disabled={!server.trim() || !token.trim() || working}>
+              {working ? 'Signing in…' : 'Sign in'}
+            </button>
+          </div>
+        </form>
+      )}
+    </div>
+  )
+}
+
+type OtherKind = Exclude<HostKind, 'github'>
+
+const HOST_CHOICES: { kind: OtherKind; label: string; server: string }[] = [
+  { kind: 'gitlab', label: 'GitLab', server: 'gitlab.com' },
+  { kind: 'gitea', label: 'Gitea or Forgejo', server: 'codeberg.org' },
+  { kind: 'bitbucket', label: 'Bitbucket Cloud', server: 'bitbucket.org' }
+]
+
+/** GitLab, Gitea / Forgejo and Bitbucket Cloud accounts: one per server, signed in with a token. */
+function HostAccounts() {
+  const accounts = useStore((s) => s.hostAccounts)
+  const { hostSignIn, hostSignOut } = useStore.getState()
+  const [kind, setKind] = useState<OtherKind>('gitlab')
+  const [server, setServer] = useState('gitlab.com')
+  const [email, setEmail] = useState('')
+  const [token, setToken] = useState('')
+  const [working, setWorking] = useState(false)
+  const [problem, setProblem] = useState<string | null>(null)
+  const [adding, setAdding] = useState(false)
+  const isBitbucket = kind === 'bitbucket'
+  const host = isBitbucket ? 'bitbucket.org' : typedHost(server)
+  const ready = !!token.trim() && (isBitbucket ? !!email.trim() : !!server.trim())
+
+  const choose = (k: OtherKind) => {
+    // Keep a server the user typed; swap the suggested one.
+    if (!server.trim() || HOST_CHOICES.some((c) => c.server === server.trim())) setServer(HOST_CHOICES.find((c) => c.kind === k)!.server)
+    setKind(k)
+    setProblem(null)
+  }
+
+  const submit = async () => {
+    setProblem(null)
+    setWorking(true)
+    try {
+      await hostSignIn({ kind, server: server.trim(), token: token.trim(), ...(isBitbucket ? { email: email.trim() } : {}) })
+      setToken('')
+      setAdding(false)
+    } catch (e) {
+      setProblem(errorMessage(e))
+    } finally {
+      setWorking(false)
+    }
+  }
+
+  return (
+    <div className="settings-enterprise-block">
+      <SectionHead title="GitLab, Gitea and Bitbucket">
+        Sign in with an access token to list your repositories when cloning, work with merge and pull requests and
+        issues, and fetch, pull and push over HTTPS. GitLab and Gitea can be gitlab.com, Codeberg or a company’s own
+        server.
+      </SectionHead>
+      {accounts.map((a) => (
+        <div key={`${a.kind}:${a.host}`} className="settings-account" aria-label={`${KIND_LABEL[a.kind]} account on ${a.host}`}>
+          {a.avatarUrl ? <img src={a.avatarUrl} alt="" width={40} height={40} /> : <span className="pr-avatar big" />}
+          <div className="grow">
+            <div>{a.name || a.login}</div>
+            <div className="muted">
+              @{a.login} on {siteLabel(a.host) === a.host ? `${a.host} (${KIND_LABEL[a.kind]})` : siteLabel(a.host)}
+            </div>
+            {!a.remembered && (
+              <div className="warn small-print">No secure storage is available, so you will need to sign in again next time.</div>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              if (confirm(`Sign out of ${siteLabel(a.host)} (${a.login})?`)) void hostSignOut(a.kind, a.host)
+            }}
+          >
+            Sign out
+          </button>
+        </div>
+      ))}
+      {!adding && (
+        <div className="settings-row">
+          <p className="settings-value">{accounts.length ? '' : 'No accounts yet.'}</p>
+          <button type="button" onClick={() => setAdding(true)}>
+            Add an account…
+          </button>
+        </div>
+      )}
+      {adding && (
+        <form
+          className="settings-enterprise"
+          aria-label="Sign in to GitLab, Gitea or Bitbucket"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (ready && !working) void submit()
+          }}
+        >
+          <label>
+            Service
+            <select value={kind} onChange={(e) => choose(e.target.value as OtherKind)}>
+              {HOST_CHOICES.map((c) => (
+                <option key={c.kind} value={c.kind}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          {isBitbucket ? (
+            <label>
+              Atlassian account email
+              <input type="email" value={email} spellCheck={false} autoComplete="username" onChange={(e) => setEmail(e.target.value)} />
+            </label>
+          ) : (
+            <label>
+              Server address
+              <input value={server} placeholder={kind === 'gitlab' ? 'gitlab.com' : 'codeberg.org'} spellCheck={false} onChange={(e) => setServer(e.target.value)} />
+            </label>
+          )}
+          <label>
+            {isBitbucket ? 'API token' : 'Access token'}
+            <input type="password" value={token} autoComplete="off" spellCheck={false} onChange={(e) => setToken(e.target.value)} />
+          </label>
+          <p className="muted small-print">
+            The token needs the {TOKEN_SCOPES[kind]}.{' '}
+            {host ? (
+              <a href={hostTokenUrl(kind, host)} target="_blank" rel="noreferrer">
+                Create a token{isBitbucket ? '' : ` on ${host}`}
+              </a>
+            ) : (
+              'Enter the server address to get a link for creating one.'
+            )}
+          </p>
+          {problem && (
+            <p className="field-error" role="alert">
+              {problem}
+            </p>
+          )}
+          <div className="settings-row">
+            <button
+              type="button"
+              onClick={() => {
+                setAdding(false)
+                setProblem(null)
+              }}
+            >
+              Cancel
+            </button>
+            <button type="submit" className="primary" disabled={!ready || working}>
               {working ? 'Signing in…' : 'Sign in'}
             </button>
           </div>

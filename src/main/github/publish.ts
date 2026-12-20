@@ -5,16 +5,17 @@ import type { ForkInfo, ForkResult, GitHubOwner, PublishRequest, PublishResult, 
 import { pushBranch, status, type OnProgress } from '../git/commands'
 import { git } from '../git/exec'
 import type { GitHubClient } from './client'
+import { parseHostedUrl } from '../hosting/hosts'
 import { parseGitHubUrl } from './hosts'
 
-/** The repository's remotes and the GitHub repositories they point to. */
+/** The repository's remotes and the hosted repositories they point to. */
 export async function remotes(repo: string): Promise<RemoteInfo[]> {
   const out = await git(['config', '--get-regexp', '^remote\\..*\\.url$'], repo, { okExitCodes: [0, 1] })
   const list: RemoteInfo[] = []
   for (const line of out.split('\n')) {
     const m = /^remote\.(.+)\.url (.*)$/.exec(line)
     if (!m || list.some((r) => r.name === m[1])) continue
-    list.push({ name: m[1], url: m[2], github: parseGitHubUrl(m[2]) })
+    list.push({ name: m[1], url: m[2], github: parseGitHubUrl(m[2]), hosted: parseHostedUrl(m[2]) })
   }
   return list
 }
@@ -88,7 +89,7 @@ async function forkSource(repo: string) {
   const origin = list.find((r) => r.name === 'origin')
   if (!origin) throw new Error('This repository has no origin remote to fork.')
   if (!origin.github) throw new Error('origin is not a GitHub repository, so it can’t be forked on GitHub.')
-  return { origin: { ...origin.github, remote: 'origin' }, upstreamExists: list.some((r) => r.name === 'upstream') }
+  return { origin: { kind: 'github' as const, ...origin.github, remote: 'origin' }, upstreamExists: list.some((r) => r.name === 'upstream') }
 }
 
 export async function forkInfo(repo: string, client: GitHubClient): Promise<ForkInfo> {

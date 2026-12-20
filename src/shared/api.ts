@@ -467,6 +467,10 @@ export interface DiscardRequest {
   untracked: boolean
 }
 
+/** The kind of service a repository is hosted on. GitHub Enterprise Server counts as github; Forgejo
+ *  (Codeberg) as gitea; bitbucket is Bitbucket Cloud. */
+export type HostKind = 'github' | 'gitlab' | 'gitea' | 'bitbucket'
+
 export interface GitHubAccount {
   /** github.com, or a GitHub Enterprise Server host such as github.example.com. */
   host: string
@@ -480,10 +484,26 @@ export interface GitHubAccount {
   remembered: boolean
 }
 
+/** An account on GitLab, Gitea / Forgejo or Bitbucket Cloud, signed in with a token. */
+export interface HostAccount extends GitHubAccount {
+  kind: Exclude<HostKind, 'github'>
+}
+
+export interface HostSignInRequest {
+  kind: Exclude<HostKind, 'github'>
+  /** The server's address (gitlab.com, codeberg.org, a company's own server); ignored for Bitbucket. */
+  server: string
+  token: string
+  /** Bitbucket: the Atlassian account email the API token belongs to. */
+  email?: string
+}
+
 /** A GitHub repository a local repository's remote points to. */
 export interface GitHubRepoRef {
-  /** github.com or a GitHub Enterprise Server host. */
+  /** The service, and its host: github.com, a GitHub Enterprise Server, gitlab.com, codeberg.org… */
+  kind: HostKind
   host: string
+  /** The owner's path: a user, organization or workspace; a GitLab group may have subgroups (group/sub). */
   owner: string
   name: string
   /** The local remote that points to it, e.g. origin or upstream. */
@@ -527,10 +547,11 @@ export interface PullRequestDetail extends PullRequest {
   body: string
   /** null while GitHub is still working it out. */
   mergeable: boolean | null
-  commits: number
-  additions: number
-  deletions: number
-  changedFiles: number
+  /** null when the host doesn't say. */
+  commits: number | null
+  additions: number | null
+  deletions: number | null
+  changedFiles: number | null
   checks: PullRequestCheck[]
   /** The worst of the checks: failure > pending > success; null if there are none. */
   checksState: CheckState | null
@@ -624,6 +645,8 @@ export interface RemoteInfo {
   url: string
   /** The GitHub repository it points to, if it is on github.com or the signed-in GitHub Enterprise Server. */
   github: { host: string; owner: string; name: string } | null
+  /** The hosted repository it points to on any known host (GitHub, GitLab, Gitea / Forgejo, Bitbucket). */
+  hosted: { kind: HostKind; host: string; owner: string; name: string } | null
 }
 
 /** An account a repository can be created under: the signed-in user or one of their organizations. */
@@ -686,9 +709,11 @@ export interface DeviceCodeInfo {
 }
 
 export interface GitHubRepo {
-  /** github.com or a GitHub Enterprise Server host. */
+  kind: HostKind
+  /** github.com, a GitHub Enterprise Server host, gitlab.com… */
   host: string
-  id: number
+  /** Unique per host. */
+  id: number | string
   name: string
   /** `owner/name` */
   fullName: string
@@ -922,8 +947,7 @@ export interface GitDesktopApi {
   githubSignInWait(): Promise<GitHubAccount>
   githubSignInCancel(): Promise<void>
   githubSignOut(): Promise<void>
-  /** Repositories the signed-in user can access (owned, collaborator, organization). */
-  /** Repositories of every signed-in account (github.com and GitHub Enterprise). */
+  /** Repositories of every signed-in account (GitHub, GitHub Enterprise, GitLab, Gitea / Forgejo, Bitbucket). */
   githubRepos(): Promise<GitHubRepo[]>
   /** The signed-in user and the organizations they belong to, on a host (default github.com). */
   githubOwners(host?: string): Promise<GitHubOwner[]>
@@ -933,6 +957,12 @@ export interface GitDesktopApi {
   /** Check the token against the server and remember both; replaces an earlier enterprise account. */
   enterpriseSignIn(server: string, token: string): Promise<GitHubAccount>
   enterpriseSignOut(): Promise<void>
+
+  // GitLab, Gitea / Forgejo and Bitbucket Cloud (signed in with a token; one account per host)
+  hostAccounts(): Promise<HostAccount[]>
+  /** Check the token with the server and remember both; replaces an earlier account on that host. */
+  hostSignIn(request: HostSignInRequest): Promise<HostAccount>
+  hostSignOut(kind: HostKind, host: string): Promise<void>
 
   // App updates (GitHub Releases)
   updateStatus(): Promise<UpdateStatus>
@@ -1050,6 +1080,9 @@ export const API_METHODS = [
   'enterpriseAccount',
   'enterpriseSignIn',
   'enterpriseSignOut',
+  'hostAccounts',
+  'hostSignIn',
+  'hostSignOut',
   'updateStatus',
   'checkForUpdates',
   'installUpdate',

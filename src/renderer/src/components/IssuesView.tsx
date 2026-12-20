@@ -1,8 +1,10 @@
 import { useMemo, useState } from 'react'
 import type { Issue, IssueDetail, IssueLabel } from '../../../shared/api'
 import { relativeTime } from '../format'
-import { accountFor, GITHUB_HOST, hostLabel, repoGitHubHost } from '../githubHosts'
+import { KIND_LABEL } from '../../../shared/hosting'
+import { accountFor, GITHUB_HOST, hostLabel, newIssueUrl, repoHost } from '../githubHosts'
 import { useStore } from '../store'
+import { useRepoHost } from '../useRepoHost'
 
 const STATE_LABEL: Record<Issue['state'], string> = { open: 'Open', closed: 'Closed', not_planned: 'Not planned' }
 
@@ -37,7 +39,7 @@ export function issueMatches(issue: Issue, text: string): boolean {
 }
 
 function Detail({ issue }: { issue: IssueDetail }) {
-  const host = useStore((s) => repoGitHubHost(s.remotes))
+  const host = useStore((s) => repoHost(s.remotes).host)
   const busy = useStore((s) => s.busy)
   const { mentionIssue, branchForIssue, setView, selectPull } = useStore.getState()
   const site = hostLabel(host)
@@ -133,8 +135,9 @@ function Detail({ issue }: { issue: IssueDetail }) {
 }
 
 export function IssuesView() {
-  const host = useStore((s) => repoGitHubHost(s.remotes))
-  const account = useStore((s) => accountFor(s, host))
+  const where = useRepoHost()
+  const { kind, host } = where
+  const account = useStore((s) => accountFor(s, where))
   const signIn = useStore((s) => s.signIn)
   const issues = useStore((s) => s.issues)
   const { loadIssues, selectIssue, startSignIn, setDialog } = useStore.getState()
@@ -156,7 +159,9 @@ export function IssuesView() {
       </div>
     ) : (
       <div className="diff empty pr-empty">
-        <p>This repository is on {host}. Sign in to it to see its issues.</p>
+        <p>
+          This repository is on {hostLabel(host) === host ? `${KIND_LABEL[kind]} at ${host}` : hostLabel(host)}. Sign in to it to see its issues.
+        </p>
         <button className="primary" onClick={openAccounts}>
           Open Settings → Accounts
         </button>
@@ -166,14 +171,14 @@ export function IssuesView() {
   if (issues.list && !issues.list.repo) {
     return (
       <div className="diff empty pr-empty">
-        <p>None of this repository’s remotes is on GitHub, so it has no issues here.</p>
+        <p>None of this repository’s remotes is on GitHub, GitLab, Gitea or Bitbucket, so it has no issues here.</p>
       </div>
     )
   }
 
   const repo = issues.list?.repo
   const site = hostLabel(host)
-  const webBase = repo ? `https://${repo.host}/${repo.owner}/${repo.name}` : null
+  const newIssue = repo ? newIssueUrl(repo) : null
   // An issue picked from History may not be in the list (closed, older, or a pull request).
   const detailOnly = issues.detail && issues.selected === issues.detail.number && !list.some((i) => i.number === issues.selected)
 
@@ -198,8 +203,8 @@ export function IssuesView() {
             ↻
           </button>
           <span className="grow" />
-          {webBase && !issues.list?.disabled && (
-            <a className="button" href={`${webBase}/issues/new`} target="_blank" rel="noreferrer" title={`Write a new issue on ${site}`}>
+          {newIssue && !issues.list?.disabled && (
+            <a className="button" href={newIssue} target="_blank" rel="noreferrer" title={`Write a new issue on ${site}`}>
               New issue ↗
             </a>
           )}

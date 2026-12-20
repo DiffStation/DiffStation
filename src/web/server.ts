@@ -22,6 +22,8 @@ import { setDataDir } from '../main/dataDir'
 import { createGitHubClient, fetchAccount, GITHUB_API, verifyEnterpriseToken, type GitHubClient } from '../main/github/client'
 import { GITHUB_HOST, setEnterpriseHost } from '../main/github/hosts'
 import { listAllRepos } from '../main/github/repos'
+import { isOtherKind, providerFor, verifyHostToken, type HostSession } from '../main/hosting/accounts'
+import { setSignedInHosts } from '../main/hosting/hosts'
 import * as repos from '../main/repos'
 
 const PORT = Number(process.env.PORT) || 5199
@@ -68,6 +70,13 @@ async function enterpriseSignIn(server: string, token: string): Promise<GitHubAc
   setEnterpriseHost(account.host)
   return account
 }
+
+// GitLab, Gitea and Bitbucket: signed in from Settings (kept in memory only). GITDESK_HOST_API_URL
+// sends their API calls to another address instead of https://<host> (e.g. a test double).
+const hostApiOrigin = process.env.GITDESK_HOST_API_URL?.trim() || undefined
+let hostSessions: HostSession[] = []
+const fetchFn = (url: string, init: { method?: string; headers: Record<string, string>; body?: string }) => fetch(url, init)
+const syncHosts = () => setSignedInHosts(hostSessions.map((h) => ({ host: h.account.host, kind: h.account.kind })))
 
 const githubClient = (host: string = GITHUB_HOST): GitHubClient | null => {
   if (host === GITHUB_HOST) {
@@ -116,6 +125,10 @@ const core = createCore({
     for (const client of eventClients) client.write(data)
   },
   githubClient,
+  hostProvider(kind, host) {
+    const s = hostSessions.find((x) => x.account.kind === kind && x.account.host === host)
+    return s ? providerFor(s, fetchFn, hostApiOrigin) : null
+  },
   async trash(path) {
     if (process.platform !== 'linux') throw new Error('Moving files to the trash is only supported on Linux in the browser preview.')
     await run('gio', ['trash', '--', path])
@@ -170,10 +183,25 @@ const handlers: Record<keyof GitDesktopApi, (...args: never[]) => Promise<unknow
   },
   async githubRepos() {
     await enterpriseReady
-    if (!githubClient() && !enterprise) {
-      throw new Error('Listing your GitHub repositories needs GITDESK_GITHUB_TOKEN (or a GitHub Enterprise sign-in) in the browser preview.')
+    if (!githubClient() && !enterprise && !hostSessions.length) {
+      throw new Error('Listing your repositories needs GITDESK_GITHUB_TOKEN (or another account signed in from Settings) in the browser preview.')
     }
-    return listAllRepos([githubClient(), enterprise ? githubClient(enterprise.account.host) : null])
+    return listAllRepos(
+      [githubClient(), enterprise ? githubClient(enterprise.account.host) : null],
+      hostSessions.map((h) => providerFor(h, fetchFn, hostApiOrigin))
+    )
+  },
+  hostAccounts: async () => hostSessions.map((h) => h.account),
+  async hostSignIn(request: Parameters<GitDesktopApi['hostSignIn']>[0]) {
+    const session = await verifyHostToken(request, fetchFn, hostApiOrigin)
+    hostSessions = [...hostSessions.filter((h) => h.account.host !== session.account.host), session]
+    syncHosts()
+    return session.account
+  },
+  async hostSignOut(kind: string, host: string) {
+    if (!isOtherKind(kind)) return
+    hostSessions = hostSessions.filter((h) => !(h.account.kind === kind && h.account.host === host))
+    syncHosts()
   }
 }
 

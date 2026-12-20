@@ -1,6 +1,7 @@
 import { app, BrowserWindow, nativeTheme, shell } from 'electron'
 import { join } from 'node:path'
 import { loadAccount } from './github/auth'
+import { loadHostAccounts } from './hosting/store'
 import { applyNativeTheme, registerIpc, sendUpdateStatus, stopWatching } from './ipc'
 import { initUpdater } from './updater'
 import { setDataDir } from './dataDir'
@@ -59,6 +60,7 @@ app.whenReady().then(async () => {
   const appSettings = await getSettings()
   applyNativeTheme(appSettings.theme)
   await loadAccount()
+  await loadHostAccounts()
   registerIpc()
   createWindow()
   initUpdater(sendUpdateStatus, appSettings.autoUpdate)

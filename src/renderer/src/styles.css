@@ -2332,6 +2332,10 @@ a.button:hover {
   margin-top: 1px;
   background: var(--bg-3);
 }
+.pr-avatar.big {
+  width: 40px;
+  height: 40px;
+}
 .pr-item-main {
   display: flex;
   flex-direction: column;

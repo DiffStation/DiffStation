@@ -33,7 +33,7 @@ GITDESK_GITHUB_CLIENT_ID=Ov23li… npm run dev
 |---|---|
 | Request a device code, then poll for the token | `src/main/github/auth.ts` (main process only) |
 | Token storage | Encrypted with Electron `safeStorage` (Windows DPAPI, macOS Keychain, Linux libsecret/kwallet) in `github-account.json` in the app's data folder. If the OS has no secure storage, the token is kept in memory only. |
-| Git authentication | The token is given to Git through `GIT_CONFIG_*` environment variables as `http.https://github.com/.extraheader`. It is sent only to `https://github.com/`, never written to `.git/config`, and never on a command line. |
+| Git authentication | The token is given to Git through `GIT_CONFIG_*` environment variables (`src/main/git/credentials.ts`) as `http.https://github.com/.extraheader`. It is sent only to `https://github.com/`, never written to `.git/config`, and never on a command line. |
 | Renderer | Never sees the token. It only gets the account's login, name and avatar. |
 
 Scopes requested: `repo workflow read:org user:email`.
@@ -58,3 +58,5 @@ GITDESK_GHE_SERVER=github.example.com GITDESK_GHE_TOKEN=<token> GITDESK_GHE_API_
 ```
 
 `GITDESK_GHE_API_URL` also works for `npm run dev`, but an installed app ignores it. Without it the API address is `https://<server>/api/v3`.
+
+For GitLab, Gitea / Forgejo and Bitbucket, see [OTHER_HOSTS.md](OTHER_HOSTS.md).

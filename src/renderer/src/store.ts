@@ -14,6 +14,9 @@ import type {
   DeviceCodeInfo,
   FastForwardResult,
   GitHubAccount,
+  HostAccount,
+  HostKind,
+  HostSignInRequest,
   GitHubRepo,
   HeadState,
   IdentityInfo,
@@ -43,7 +46,8 @@ import type {
   UpdateStatus
 } from '../../shared/api'
 import type { LineAction } from '../../shared/patch'
-import { accountFor, repoGitHubHost } from './githubHosts'
+import { accountFor, anyAccount, hostLabel, isHosted, repoHost } from './githubHosts'
+import { pullTerms } from '../../shared/hosting'
 import { issueBranchName } from './issueRefs'
 import { repoNameFromUrl } from '../../shared/repoName'
 import { applyTheme } from './theme'
@@ -221,6 +225,11 @@ interface State {
   /** Sign in to a GitHub Enterprise Server; throws with what to fix. */
   enterpriseSignIn(server: string, token: string): Promise<void>
   enterpriseSignOut(): Promise<void>
+  /** GitLab, Gitea / Forgejo and Bitbucket accounts (signed in with tokens). */
+  hostAccounts: HostAccount[]
+  /** Sign in to one of them; throws with what to fix. */
+  hostSignIn(request: HostSignInRequest): Promise<HostAccount>
+  hostSignOut(kind: HostKind, host: string): Promise<void>
   /** null = no sign-in in progress; 'starting' = waiting for a code; otherwise the code to show. */
   signIn: null | 'starting' | DeviceCodeInfo
   /** The signed-in user's GitHub repositories; null until loaded. */
@@ -581,6 +590,33 @@ The repository changed since, so nothing was changed. The undo history was clear
       set({ enterpriseAccount: null, githubRepos: null, githubReposError: null, pulls: NO_PULLS, issues: NO_ISSUES, issueSuggest: null })
       await get().refresh()
     },
+    hostAccounts: [],
+    async hostSignIn(request) {
+      const account = await api.hostSignIn(request)
+      // Remotes on the host are recognized now; repository lists include its repositories.
+      set((s) => ({
+        hostAccounts: [...s.hostAccounts.filter((a) => a.host !== account.host), account],
+        githubRepos: null,
+        githubReposError: null,
+        pulls: NO_PULLS,
+        issues: NO_ISSUES,
+        issueSuggest: null
+      }))
+      await get().refresh()
+      return account
+    },
+    async hostSignOut(kind, host) {
+      await api.hostSignOut(kind, host)
+      set((s) => ({
+        hostAccounts: s.hostAccounts.filter((a) => !(a.kind === kind && a.host === host)),
+        githubRepos: null,
+        githubReposError: null,
+        pulls: NO_PULLS,
+        issues: NO_ISSUES,
+        issueSuggest: null
+      }))
+      await get().refresh()
+    },
     signIn: null,
     githubRepos: null,
     githubReposLoading: false,
@@ -668,9 +704,14 @@ The repository changed since, so nothing was changed. The undo history was clear
       }
       api.onUpdateStatus((update) => set({ update }))
       void api.updateStatus().then((update) => set({ update }))
-      const [account, enterpriseAccount, settings] = await Promise.all([api.githubAccount(), api.enterpriseAccount(), api.getSettings()])
+      const [account, enterpriseAccount, hostAccounts, settings] = await Promise.all([
+        api.githubAccount(),
+        api.enterpriseAccount(),
+        api.hostAccounts(),
+        api.getSettings()
+      ])
       applyTheme(settings.theme)
-      set({ account, enterpriseAccount, settings })
+      set({ account, enterpriseAccount, hostAccounts, settings })
       const repos = await api.listRepos()
       const last = localStorage.getItem(LAST_REPO_KEY)
       const id = repos.find((r) => r.id === last)?.id ?? repos[0]?.id
@@ -1132,8 +1173,8 @@ The repository changed since, so nothing was changed. The undo history was clear
       const { repoId, remotes } = get()
       const f = filter ?? get().pulls.filter
       if (!repoId) return
-      // Not signed in to the repository's GitHub host (before the remotes load: to any).
-      const signedIn = remotes ? !!accountFor(get(), repoGitHubHost(remotes)) : !!(get().account || get().enterpriseAccount)
+      // Not signed in to the repository's host (before the remotes load: to any).
+      const signedIn = remotes ? !!accountFor(get(), repoHost(remotes)) : anyAccount(get())
       if (!signedIn) {
         set((s) => ({ pulls: { ...s.pulls, filter: f, list: null, loading: false, error: null } }))
         return
@@ -1155,7 +1196,7 @@ The repository changed since, so nothing was changed. The undo history was clear
       const { repoId, remotes } = get()
       const f = filter ?? get().issues.filter
       if (!repoId) return
-      const signedIn = remotes ? !!accountFor(get(), repoGitHubHost(remotes)) : !!(get().account || get().enterpriseAccount)
+      const signedIn = remotes ? !!accountFor(get(), repoHost(remotes)) : anyAccount(get())
       if (!signedIn) {
         set((s) => ({ issues: { ...s.issues, filter: f, list: null, loading: false, error: null } }))
         return
@@ -1202,7 +1243,7 @@ The repository changed since, so nothing was changed. The undo history was clear
       get().setView('changes')
       set({
         notice: closes
-          ? `Added “${ref}” to the commit message: GitHub closes the issue when the commit reaches the default branch.`
+          ? `Added “${ref}” to the commit message: ${hostLabel(repoHost(get().remotes).host)} closes the issue when the commit reaches the default branch.`
           : `Added “${ref}” to the commit message.`,
         noticeAction: null
       })
@@ -1215,7 +1256,7 @@ The repository changed since, so nothing was changed. The undo history was clear
     async loadIssueSuggestions() {
       const { repoId, issueSuggest, remotes } = get()
       if (!repoId || issueSuggest?.repoId === repoId) return
-      if (!remotes?.some((r) => r.github) || !accountFor(get(), repoGitHubHost(remotes))) return
+      if (!isHosted(remotes) || !accountFor(get(), repoHost(remotes))) return
       set({ issueSuggest: { repoId, issues: [] } }) // once per repository, even if it fails
       try {
         const list = await api.issues(repoId, 'open')
@@ -1247,30 +1288,33 @@ The repository changed since, so nothing was changed. The undo history was clear
     },
 
     async checkoutPull(pr) {
+      const t = pullTerms(repoHost(get().remotes).kind)
       const out: { branch?: string } = {}
       const ok = await get().run(
-        `Checking out #${pr.number}`,
+        `Checking out ${t.prefix}${pr.number}`,
         async (id) => {
           out.branch = await api.checkoutPullRequest(id, pr.number)
         },
-        switchUndo(`checkout of pull request #${pr.number}`)
+        switchUndo(`checkout of ${t.one} ${t.prefix}${pr.number}`)
       )
       if (!ok) return
-      set({ notice: `Switched to ${out.branch}, the branch of pull request #${pr.number}.` })
+      set({ notice: `Switched to ${out.branch}, the branch of ${t.one} ${t.prefix}${pr.number}.` })
       void get().loadPulls()
     },
 
     async createPull(pr, pushFirst) {
+      const where = repoHost(get().remotes)
+      const t = pullTerms(where.kind)
       const out: { created?: PullRequest } = {}
-      const ok = await get().run(pushFirst ? 'Pushing and creating pull request' : 'Creating pull request', async (id) => {
+      const ok = await get().run(pushFirst ? `Pushing and creating ${t.one}` : `Creating ${t.one}`, async (id) => {
         if (pushFirst) await api.push(id)
         out.created = await api.createPullRequest(id, pr)
       })
       const created = out.created
       if (!ok || !created) return false
       set({
-        notice: `Opened ${created.draft ? 'draft ' : ''}pull request #${created.number}: ${created.title}`,
-        noticeAction: { label: 'Open on GitHub', run: () => void window.open(created.url, '_blank', 'noopener') }
+        notice: `Opened ${created.draft ? 'draft ' : ''}${t.one} ${t.prefix}${created.number}: ${created.title}`,
+        noticeAction: { label: `Open on ${hostLabel(where.host)}`, run: () => void window.open(created.url, '_blank', 'noopener') }
       })
       if (get().view === 'pulls') {
         await get().loadPulls('open')

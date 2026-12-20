@@ -3,12 +3,12 @@ import type { GitHubRepo } from '../../../shared/api'
 import { repoNameFromUrl } from '../../../shared/repoName'
 import { relativeTime } from '../format'
 import { useStore } from '../store'
-import { GITHUB_HOST } from '../githubHosts'
+import { GITHUB_HOST, hostLabel } from '../githubHosts'
 
 type Tab = 'github' | 'url'
 
 export function CloneDialog({ onClose }: { onClose(): void }) {
-  const account = useStore((s) => s.account ?? s.enterpriseAccount)
+  const account = useStore((s) => s.account ?? s.enterpriseAccount ?? s.hostAccounts[0] ?? null)
   const hasGitHubCom = useStore((s) => !!s.account)
   const signIn = useStore((s) => s.signIn)
   const repos = useStore((s) => s.githubRepos)
@@ -82,7 +82,7 @@ export function CloneDialog({ onClose }: { onClose(): void }) {
             className={tab === 'github' ? 'active' : ''}
             onClick={() => setTab('github')}
           >
-            GitHub
+            Your repositories
           </button>
           <button
             type="button"
@@ -98,8 +98,8 @@ export function CloneDialog({ onClose }: { onClose(): void }) {
         {tab === 'github' && !account && (
           <div className="clone-empty">
             <p>
-              Sign in to GitHub to see your repositories. For GitHub Enterprise Server, sign in under Settings →
-              Accounts.
+              Sign in to GitHub to see your repositories. For GitHub Enterprise Server, GitLab, Gitea or Bitbucket, sign
+              in under Settings → Accounts.
             </p>
             <button type="button" className="primary" disabled={signIn !== null} onClick={() => void startSignIn()}>
               Sign in to GitHub
@@ -109,7 +109,7 @@ export function CloneDialog({ onClose }: { onClose(): void }) {
 
         {tab === 'github' && account && !hasGitHubCom && (
           <p className="muted clone-hint">
-            Showing {account.host}. To see GitHub.com repositories too,{' '}
+            To see GitHub.com repositories too,{' '}
             <button type="button" className="link" disabled={signIn !== null} onClick={() => void startSignIn()}>
               sign in to GitHub
             </button>
@@ -132,12 +132,12 @@ export function CloneDialog({ onClose }: { onClose(): void }) {
                 className="ghost"
                 disabled={loading}
                 onClick={() => void loadGitHubRepos()}
-                title="Reload from GitHub"
+                title="Reload the list"
               >
                 ↻
               </button>
             </div>
-            <ul className="repo-list" role="listbox" aria-label="Your GitHub repositories">
+            <ul className="repo-list" role="listbox" aria-label="Your repositories">
               {loading && repos === null && <li className="clone-empty">Loading repositories…</li>}
               {loadError && (
                 <li className="clone-empty">
@@ -162,7 +162,7 @@ export function CloneDialog({ onClose }: { onClose(): void }) {
                     <span className="repo-title">
                       <span className="muted">{r.owner}/</span>
                       {r.name}
-                      {r.host !== GITHUB_HOST && <span className="tag">{r.host}</span>}
+                      {r.host !== GITHUB_HOST && <span className="tag">{hostLabel(r.host)}</span>}
                       {r.private && <span className="tag">Private</span>}
                       {r.fork && <span className="tag">Fork</span>}
                       {r.archived && <span className="tag">Archived</span>}

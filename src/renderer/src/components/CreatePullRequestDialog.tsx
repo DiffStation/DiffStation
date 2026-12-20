@@ -1,11 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
 import type { PullRequestDraft } from '../../../shared/api'
+import { pullTerms } from '../../../shared/hosting'
+import { hostLabel } from '../githubHosts'
 import { errorMessage, useStore } from '../store'
+import { useRepoHost } from '../useRepoHost'
 
 /** Open a pull request for the current branch. */
 export function CreatePullRequestDialog() {
   const repoId = useStore((s) => s.repoId)
   const busy = useStore((s) => s.busy)
+  const where = useRepoHost()
+  const terms = pullTerms(where.kind)
+  const site = hostLabel(where.host)
   const { setDialog, createPull, setError, setView, selectPull } = useStore.getState()
   const ref = useRef<HTMLDialogElement>(null)
   const [draft, setDraft] = useState<PullRequestDraft | null>(null)
@@ -48,14 +54,14 @@ export function CreatePullRequestDialog() {
   }
 
   return (
-    <dialog ref={ref} className="dialog create-pr-dialog" onCancel={close} aria-label="Create a pull request">
+    <dialog ref={ref} className="dialog create-pr-dialog" onCancel={close} aria-label={`Create a ${terms.one}`}>
       <form
         onSubmit={(e) => {
           e.preventDefault()
           void submit()
         }}
       >
-        <h2>Create a pull request</h2>
+        <h2>Create a {terms.one}</h2>
         {loadError && (
           <p className="warn" role="alert">
             {loadError}
@@ -66,7 +72,12 @@ export function CreatePullRequestDialog() {
         {draft && draft.existing && (
           <div className="warn-box">
             <p>
-              {draft.branch} already has an open pull request: <strong>#{draft.existing.number}</strong> {draft.existing.title}
+              {draft.branch} already has an open {terms.one}:{' '}
+              <strong>
+                {terms.prefix}
+                {draft.existing.number}
+              </strong>{' '}
+              {draft.existing.title}
             </p>
             <button
               type="button"
@@ -97,8 +108,8 @@ export function CreatePullRequestDialog() {
             {pushFirst && (
               <p className="notice-inline">
                 {draft.unpushed === null
-                  ? `${draft.branch} is not on GitHub yet: it will be pushed first.`
-                  : `${draft.unpushed} ${draft.unpushed === 1 ? 'commit is' : 'commits are'} not on GitHub yet: ${draft.branch} will be pushed first.`}
+                  ? `${draft.branch} is not on ${site} yet: it will be pushed first.`
+                  : `${draft.unpushed} ${draft.unpushed === 1 ? 'commit is' : 'commits are'} not on ${site} yet: ${draft.branch} will be pushed first.`}
               </p>
             )}
             {sameAsBase && <p className="warn">Choose a different base: a branch cannot be merged into itself.</p>}
@@ -128,7 +139,7 @@ export function CreatePullRequestDialog() {
           </button>
           {draft && !draft.existing && (
             <button type="submit" className="primary" disabled={!title.trim() || !base || sameAsBase || !!busy}>
-              {pushFirst ? 'Push and create' : isDraft ? 'Create draft' : 'Create pull request'}
+              {pushFirst ? 'Push and create' : isDraft ? 'Create draft' : `Create ${terms.one}`}
             </button>
           )}
         </div>

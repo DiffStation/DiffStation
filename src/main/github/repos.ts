@@ -22,6 +22,7 @@ export async function listGitHubRepos(client: GitHubClient): Promise<GitHubRepo[
     '/user/repos?per_page=100&sort=pushed&affiliation=owner,collaborator,organization_member'
   )
   return repos.map((r) => ({
+    kind: 'github' as const,
     host: client.host,
     id: r.id,
     name: r.name,
@@ -38,10 +39,13 @@ export async function listGitHubRepos(client: GitHubClient): Promise<GitHubRepo[
 }
 
 /** The repositories of every signed-in account; an account that fails doesn't hide the others. */
-export async function listAllRepos(clients: (GitHubClient | null)[]): Promise<GitHubRepo[]> {
+export async function listAllRepos(
+  clients: (GitHubClient | null)[],
+  others: { listRepos(): Promise<GitHubRepo[]> }[] = []
+): Promise<GitHubRepo[]> {
   const live = clients.filter((c): c is GitHubClient => !!c)
-  if (!live.length) throw new Error('Sign in to GitHub first')
-  const results = await Promise.allSettled(live.map(listGitHubRepos))
+  if (!live.length && !others.length) throw new Error('Sign in to GitHub first')
+  const results = await Promise.allSettled([...live.map(listGitHubRepos), ...others.map((o) => o.listRepos())])
   const repos = results.flatMap((r) => (r.status === 'fulfilled' ? r.value : []))
   const failed = results.findIndex((r) => r.status === 'rejected')
   // All failed: say why. Some failed: show what loaded (the failure would hide everything).

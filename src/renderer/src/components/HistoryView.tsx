@@ -4,7 +4,7 @@ import { relativeTime } from '../format'
 import { GraphLayout, laneColor, type GraphRow } from '../graph'
 import { useStore } from '../store'
 import { commitMessage, issueRefs } from '../issueRefs'
-import { hostLabel, repoGitHubHost } from '../githubHosts'
+import { hostLabel, isHosted, repoHost } from '../githubHosts'
 import { dragBranch, dropOnBranch } from './BranchDrop'
 import { ContextMenu, type MenuItem } from './ContextMenu'
 import { DiffView } from './DiffView'
@@ -114,8 +114,8 @@ export function HistoryView() {
   const branches = useStore((s) => s.branches)
   const selection = useStore((s) => s.selection)
   const diff = useStore((s) => s.diff)
-  const onGitHub = useStore((s) => !!s.remotes?.some((r) => r.github))
-  const site = useStore((s) => hostLabel(repoGitHubHost(s.remotes)))
+  const onGitHub = useStore((s) => isHosted(s.remotes))
+  const site = useStore((s) => hostLabel(repoHost(s.remotes).host))
   const status = useStore((s) => s.status)
   const busy = useStore((s) => s.busy)
   const search = useStore((s) => s.search)

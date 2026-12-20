@@ -1,7 +1,10 @@
 import type { CheckState, PullRequest, PullRequestDetail } from '../../../shared/api'
+import type { ReactNode } from 'react'
 import { relativeTime } from '../format'
-import { accountFor, GITHUB_HOST, repoGitHubHost } from '../githubHosts'
+import { KIND_LABEL, pullTerms } from '../../../shared/hosting'
+import { accountFor, capitalize, GITHUB_HOST, hostLabel } from '../githubHosts'
 import { useStore } from '../store'
+import { useRepoHost } from '../useRepoHost'
 
 const CHECK_ICON: Record<CheckState, string> = {
   success: '✓',
@@ -23,11 +26,31 @@ function StateBadge({ pr }: { pr: PullRequest }) {
   return <span className={`pr-state ${pr.state} ${pr.draft ? 'draft' : ''}`}>{label}</span>
 }
 
-/** The branch a pull request comes from, as GitHub shows it (owner:branch for a fork). */
-const headLabel = (pr: PullRequest) => (pr.fromFork && pr.headRepo ? `${pr.headRepo.split('/')[0]}:${pr.headRef}` : pr.headRef)
+/** The branch a pull request comes from, as the host shows it (owner:branch for a fork). */
+const headLabel = (pr: PullRequest) =>
+  pr.fromFork && pr.headRepo ? `${pr.headRepo.slice(0, pr.headRepo.lastIndexOf('/'))}:${pr.headRef}` : pr.headRef
+
+const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
+
+/** "3 commits · 2 files · +10 −4", leaving out what the host doesn't say. */
+function stats(pr: PullRequestDetail) {
+  const parts: ReactNode[] = []
+  if (pr.commits !== null) parts.push(plural(pr.commits, 'commit'))
+  if (pr.changedFiles !== null) parts.push(plural(pr.changedFiles, 'file'))
+  if (pr.additions !== null && pr.deletions !== null) {
+    parts.push(
+      <span key="lines">
+        <span className="add">+{pr.additions}</span> <span className="del">−{pr.deletions}</span>
+      </span>
+    )
+  }
+  return parts.flatMap((p, i) => (i ? [' · ', p] : [p]))
+}
 
 function Detail({ pr }: { pr: PullRequestDetail }) {
   const busy = useStore((s) => s.busy)
+  const where = useRepoHost()
+  const prefix = pullTerms(where.kind).prefix
   const { checkoutPull } = useStore.getState()
   const counts = (['failure', 'pending', 'success'] as const)
     .map((s) => [s, pr.checks.filter((c) => c.state === s).length] as const)
@@ -37,7 +60,7 @@ function Detail({ pr }: { pr: PullRequestDetail }) {
     <div className="pr-detail">
       <header className="pr-head">
         <h2>
-          {pr.title} <span className="muted">#{pr.number}</span>
+          {pr.title} <span className="muted">{prefix}{pr.number}</span>
         </h2>
         <div className="pr-meta">
           <StateBadge pr={pr} />
@@ -63,11 +86,10 @@ function Detail({ pr }: { pr: PullRequestDetail }) {
             {pr.isCurrentBranch ? 'Checked out' : 'Check out'}
           </button>
           <a className="button" href={pr.url} target="_blank" rel="noreferrer">
-            Open on GitHub ↗
+            Open on {hostLabel(where.host)} ↗
           </a>
           <span className="muted pr-stats">
-            {pr.commits} {pr.commits === 1 ? 'commit' : 'commits'} · {pr.changedFiles} {pr.changedFiles === 1 ? 'file' : 'files'}{' '}
-            · <span className="add">+{pr.additions}</span> <span className="del">−{pr.deletions}</span>
+            {stats(pr)}
             {pr.state === 'open' && pr.mergeable === false && <span className="warn"> · has conflicts with {pr.baseRef}</span>}
           </span>
         </div>
@@ -106,9 +128,10 @@ function Detail({ pr }: { pr: PullRequestDetail }) {
 }
 
 export function PullRequestsView() {
-  const host = useStore((s) => repoGitHubHost(s.remotes))
-  const account = useStore((s) => accountFor(s, host))
-  const hasEnterprise = useStore((s) => !!s.enterpriseAccount)
+  const where = useRepoHost()
+  const { kind, host } = where
+  const account = useStore((s) => accountFor(s, where))
+  const hasOtherAccounts = useStore((s) => !!s.enterpriseAccount || s.hostAccounts.length > 0)
   const signIn = useStore((s) => s.signIn)
   const pulls = useStore((s) => s.pulls)
   const branch = useStore((s) => s.status?.branch.head ?? null)
@@ -118,6 +141,8 @@ export function PullRequestsView() {
     setDialog('settings')
   }
 
+  const terms = pullTerms(kind)
+  const site = hostLabel(host)
   if (!account) {
     return host === GITHUB_HOST ? (
       <div className="diff empty pr-empty">
@@ -128,7 +153,9 @@ export function PullRequestsView() {
       </div>
     ) : (
       <div className="diff empty pr-empty">
-        <p>This repository is on {host}. Sign in to it to see its pull requests.</p>
+        <p>
+          This repository is on {site === host ? `${KIND_LABEL[kind]} at ${host}` : site}. Sign in to it to see its {terms.many}.
+        </p>
         <button className="primary" onClick={openAccounts}>
           Open Settings → Accounts
         </button>
@@ -138,10 +165,10 @@ export function PullRequestsView() {
   if (pulls.list && !pulls.list.repo) {
     return (
       <div className="diff empty pr-empty">
-        <p>None of this repository’s remotes is on GitHub, so it has no pull requests here.</p>
-        {!hasEnterprise && (
+        <p>None of this repository’s remotes is on GitHub, GitLab, Gitea or Bitbucket, so it has no pull requests here.</p>
+        {!hasOtherAccounts && (
           <p className="muted">
-            On a GitHub Enterprise Server?{' '}
+            On a company’s own server?{' '}
             <button type="button" className="link" onClick={openAccounts}>
               Sign in to it in Settings → Accounts
             </button>
@@ -171,16 +198,16 @@ export function PullRequestsView() {
               </button>
             ))}
           </div>
-          <button className="ghost" onClick={() => void loadPulls()} disabled={pulls.loading} title="Reload from GitHub" aria-label="Reload">
+          <button className="ghost" onClick={() => void loadPulls()} disabled={pulls.loading} title={`Reload from ${site}`} aria-label="Reload">
             ↻
           </button>
           <span className="grow" />
           <button
             onClick={() => setDialog('createPull')}
             disabled={!branch}
-            title={branch ? `Open a pull request for ${branch}` : 'Check out a branch first'}
+            title={branch ? `Open a ${terms.one} for ${branch}` : 'Check out a branch first'}
           >
-            New pull request
+            New {terms.one}
           </button>
         </div>
         {repo && (
@@ -193,10 +220,12 @@ export function PullRequestsView() {
             {pulls.error}
           </p>
         )}
-        <ul className="pr-list" aria-label="Pull requests">
+        <ul className="pr-list" aria-label={capitalize(terms.many)}>
           {pulls.loading && !pulls.list && <li className="pad muted">Loading…</li>}
           {pulls.list && list.length === 0 && (
-            <li className="pad muted">No {pulls.filter} pull requests.</li>
+            <li className="pad muted">
+              No {pulls.filter} {terms.many}.
+            </li>
           )}
           {list.map((pr) => (
             <li key={pr.number}>
@@ -214,7 +243,8 @@ export function PullRequestsView() {
                     {pr.isCurrentBranch && <span className="tag current">Your branch</span>}
                   </span>
                   <span className="muted pr-item-meta">
-                    #{pr.number} · {pr.author} · <span className="mono">{headLabel(pr)}</span> → {pr.baseRef} · {relativeTime(pr.updatedAt)}
+                    {terms.prefix}
+                    {pr.number} · {pr.author} · <span className="mono">{headLabel(pr)}</span> → {pr.baseRef} · {relativeTime(pr.updatedAt)}
                   </span>
                 </span>
               </button>
@@ -230,7 +260,7 @@ export function PullRequestsView() {
             {pulls.detailError}
           </p>
         ) : (
-          <div className="diff empty">{pulls.detailLoading ? 'Loading…' : 'Select a pull request'}</div>
+          <div className="diff empty">{pulls.detailLoading ? 'Loading…' : `Select a ${terms.one}`}</div>
         )}
       </div>
     </div>

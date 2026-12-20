@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import type { RemoteInfo } from '../../../shared/api'
+import { pullTerms } from '../../../shared/hosting'
+import { capitalize, repoHost } from '../githubHosts'
 import { shortcut } from '../keys'
 import { forkBlocker, forkTitle, publishBlocker } from '../remoteActions'
 import { moveUndo, useStore } from '../store'
@@ -32,6 +34,7 @@ export function Toolbar() {
   const progress = useStore((s) => s.progress)
   const view = useStore((s) => s.view)
   const stashCount = useStore((s) => s.stashes.length)
+  const pullsTitle = useStore((s) => capitalize(pullTerms(repoHost(s.remotes).kind).many))
   const openPulls = useStore((s) => (s.pulls.filter === 'open' ? (s.pulls.list?.pulls.length ?? 0) : 0))
   const openIssues = useStore((s) => (s.issues.filter === 'open' ? (s.issues.list?.issues.length ?? 0) : 0))
   const history = useStore((s) => s.history)
@@ -180,7 +183,7 @@ export function Toolbar() {
               Compare
             </button>
             <button className={view === 'pulls' ? 'active' : ''} title={shortcut('Mod+6')} onClick={() => setView('pulls')}>
-              Pull requests{openPulls ? <span className="count">{openPulls}</span> : null}
+              {pullsTitle}{openPulls ? <span className="count">{openPulls}</span> : null}
             </button>
             <button className={view === 'issues' ? 'active' : ''} title={shortcut('Mod+7')} onClick={() => setView('issues')}>
               Issues{openIssues ? <span className="count">{openIssues}</span> : null}

@@ -2,7 +2,8 @@
 import type { Branch } from '../../shared/api'
 import { getDiffPrefs, setDiffPrefs } from './diffPrefs'
 import { forkBlocker, forkTitle, publishBlocker } from './remoteActions'
-import { accountFor, repoGitHubHost } from './githubHosts'
+import { accountFor, isHosted, repoHost } from './githubHosts'
+import { pullTerms } from '../../shared/hosting'
 import { moveUndo, useStore, type View } from './store'
 
 export interface Command {
@@ -180,11 +181,12 @@ export function buildCommands(s: State): Command[] {
       disabled: forkBlocker(s.remotes) ?? busy,
       run: () => s.setDialog('fork')
     })
-    if (s.remotes?.some((r) => r.github) && accountFor(s, repoGitHubHost(s.remotes))) {
+    if (isHosted(s.remotes) && accountFor(s, repoHost(s.remotes))) {
+      const terms = pullTerms(repoHost(s.remotes).kind)
       add({
         id: 'new-pull',
-        group: 'GitHub',
-        title: 'New pull request…',
+        group: 'Hosting',
+        title: `New ${terms.one}…`,
         keywords: 'pr open create',
         disabled: !current ? 'Check out a branch first' : undefined,
         run: () => s.setDialog('createPull')
