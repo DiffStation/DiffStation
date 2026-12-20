@@ -2,6 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { shortcut } from '../keys'
 import { useStore, type TerminalTab } from '../store'
 import { attachTerminal, fitTerminal, focusTerminal } from '../terminals'
+import { ContextMenu, type MenuItem } from './ContextMenu'
+import { Icon } from './Icon'
 
 const HEIGHT_KEY = 'gitdesk.terminalHeight'
 const MIN_HEIGHT = 120
@@ -44,8 +46,10 @@ function TerminalView({ id, active }: { id: string; active: boolean }) {
 /** The built-in terminal, docked under the views. Ctrl+` shows and hides it. */
 export function TerminalPanel() {
   const terminal = useStore((s) => s.terminal)
-  const { newTerminal, closeTerminal, showTerminal, toggleTerminal } = useStore.getState()
+  const chosenShell = useStore((s) => s.settings?.terminalShell ?? null)
+  const { newTerminal, closeTerminal, showTerminal, toggleTerminal, loadTerminalShells } = useStore.getState()
   const [height, setHeight] = useState(savedHeight)
+  const [shellMenu, setShellMenu] = useState<{ x: number; y: number; from: HTMLElement } | null>(null)
   const body = useRef<HTMLDivElement>(null)
 
   // Refit the visible terminal when the panel (or the window) changes size.
@@ -58,6 +62,36 @@ export function TerminalPanel() {
     observer.observe(body.current)
     return () => observer.disconnect()
   }, [terminal.open])
+
+  // The shells, for the menu and the default's name (once the panel is first shown).
+  const needShells = terminal.open && terminal.shells === null
+  useEffect(() => {
+    if (needShells) void loadTerminalShells().catch(() => undefined)
+  }, [needShells, loadTerminalShells])
+
+  const shells = terminal.shells ?? []
+  // The default: the one chosen in Settings while it is still installed, else the first found.
+  const defaultShell = shells.find((x) => chosenShell && x.path === chosenShell) ?? shells[0]
+  const defaultLabel = defaultShell?.label
+
+  const shellItems = (): MenuItem[] => {
+    // Two shells with one name (say Bash from the system and from Homebrew): tell them apart by path.
+    const twice = (label: string) => shells.filter((x) => x.label === label).length > 1
+    return [
+      ...shells.map((sh) => ({
+        label: `${twice(sh.label) ? `${sh.label} (${sh.path})` : sh.label}${sh === defaultShell ? ' · default' : ''}`,
+        hint: sh.path,
+        onSelect: () => void newTerminal(sh.path)
+      })),
+      ...(shells.length === 0 ? [{ label: 'No shells found', disabled: true, onSelect: () => undefined }] : []),
+      {
+        label: 'Choose the default shell…',
+        separator: true,
+        hint: 'Settings → Terminal',
+        onSelect: () => useStore.setState({ settingsSection: 'terminal', dialog: 'settings' })
+      }
+    ]
+  }
 
   // Hidden, not unmounted, while shells run: their screens stay as they were.
   if (!terminal.open && terminal.tabs.length === 0) return null
@@ -121,13 +155,52 @@ export function TerminalPanel() {
             </div>
           ))}
         </div>
-        <button type="button" className="ghost small" onClick={() => void newTerminal()} disabled={terminal.starting} title={`New terminal (${shortcut('Ctrl+Shift+`')})`}>
-          + New
-        </button>
+        <div className="terminal-new" role="group" aria-label="New terminal">
+          <button
+            type="button"
+            className="ghost small terminal-new-default"
+            onClick={() => void newTerminal()}
+            disabled={terminal.starting}
+            title={`New terminal with ${defaultLabel ?? 'the default shell'} (${shortcut('Ctrl+Shift+`')})`}
+          >
+            <Icon name="plus" size={13} /> New
+          </button>
+          <button
+            type="button"
+            className="ghost small terminal-new-pick"
+            disabled={terminal.starting}
+            aria-label="New terminal with a shell of your choice"
+            aria-haspopup="menu"
+            aria-expanded={!!shellMenu}
+            title="Choose a shell: Bash, Zsh, Fish, PowerShell…"
+            onClick={(e) => {
+              const el = e.currentTarget
+              const r = el.getBoundingClientRect()
+              // Look again each time: a shell installed since is offered straight away.
+              void loadTerminalShells()
+                .catch(() => terminal.shells ?? [])
+                .then(() => setShellMenu({ x: r.left, y: r.bottom + 2, from: el }))
+            }}
+          >
+            ▾
+          </button>
+        </div>
         <button type="button" className="ghost small" onClick={() => void toggleTerminal()} title={`Hide the terminal (${shortcut('Ctrl+`')}); its shells keep running`}>
           Hide
         </button>
       </div>
+      {shellMenu && (
+        <ContextMenu
+          x={shellMenu.x}
+          y={shellMenu.y}
+          label="New terminal with"
+          onClose={() => {
+            shellMenu.from.focus()
+            setShellMenu(null)
+          }}
+          items={shellItems()}
+        />
+      )}
       <div className="terminal-body" ref={body}>
         {terminal.error && (
           <p className="terminal-error warn" role="alert">

@@ -810,6 +810,8 @@ export interface TerminalInfo {
   id: string
   /** The shell's name, e.g. PowerShell. */
   shell: string
+  /** The shell's program. */
+  shellPath?: string
   cwd: string
 }
 
@@ -1015,7 +1017,9 @@ export interface GitDesktopApi {
   // Built-in terminal
   terminalShells(): Promise<TerminalShells>
   /** Start the chosen shell in the repository's folder (null: the home folder). Output comes through onTerminal. */
-  terminalStart(repoId: string | null, cols: number, rows: number): Promise<TerminalInfo>
+  /** Start a terminal in the repository's folder (home without one), with the given shell (a path
+   *  from terminalShells; null or left out: the default from Settings). */
+  terminalStart(repoId: string | null, cols: number, rows: number, shell?: string | null): Promise<TerminalInfo>
   terminalWrite(id: string, data: string): Promise<void>
   terminalResize(id: string, cols: number, rows: number): Promise<void>
   /** Close one terminal; null closes all of them (the page started again). */

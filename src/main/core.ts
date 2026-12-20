@@ -312,9 +312,14 @@ export function createCore(host: Host) {
       return { shells: detectShells(), unavailable: typeof spawner === 'string' ? spawner : null }
     },
 
-    async terminalStart(repoId, cols, rows) {
+    async terminalStart(repoId, cols, rows, chosen) {
       const cwd = repoId === null ? homedir() : (await repos.getRepo(repoId)).path
-      const shell = pickShell(detectShells(), (await settings.getSettings()).terminalShell)
+      const shells = detectShells()
+      // A shell asked for by name must be one found here: this starts a program.
+      if (chosen !== undefined && chosen !== null && (typeof chosen !== 'string' || !shells.some((s) => s.path === chosen))) {
+        throw new Error('That shell is not available on this computer')
+      }
+      const shell = pickShell(shells, chosen ?? (await settings.getSettings()).terminalShell)
       if (!shell) throw new Error('No shell found to start')
       return terminals.start(shell, cwd, terminalEnv(process.env, process.platform, bundledGit()), cols, rows)
     },

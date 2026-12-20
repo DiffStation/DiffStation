@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { LOG_MAX, LOG_PAGE } from '../../shared/api'
 import type {
+  TerminalShell,
   AppSettings,
   Branch,
   BranchRef,
@@ -225,7 +226,10 @@ interface State {
   /** The built-in terminal panel: its tabs, which one shows, and whether the panel is open. */
   terminal: TerminalState
   toggleTerminal(): Promise<void>
-  newTerminal(): Promise<void>
+  /** Open another terminal, with this shell (a path from the shell list) or the default one. */
+  newTerminal(shell?: string): Promise<void>
+  /** Find the shells on this computer again (for the shell menu). */
+  loadTerminalShells(): Promise<TerminalShell[]>
   closeTerminal(id: string): Promise<void>
   showTerminal(id: string): void
   /** The GitHub Enterprise Server account (signed in with a token), if any. */
@@ -432,9 +436,11 @@ export interface TerminalState {
   starting: boolean
   /** Why a terminal could not start (shown in the panel). */
   error: string | null
+  /** The shells found on this computer, the default first (loaded when first needed). */
+  shells: TerminalShell[] | null
 }
 
-const NO_TERMINAL: TerminalState = { open: false, tabs: [], active: null, starting: false, error: null }
+const NO_TERMINAL: TerminalState = { open: false, tabs: [], active: null, starting: false, error: null, shells: null }
 // What GitDesk was started with: taken once, even when init() runs twice (StrictMode).
 let launches: Promise<LaunchResult[]> | null = null
 const LAST_REPO_KEY = 'gitdesk.lastRepo'
@@ -650,12 +656,18 @@ The repository changed since, so nothing was changed. The undo history was clear
       else if (t.active) focusTerminal(t.active)
     },
 
-    async newTerminal() {
+    async loadTerminalShells() {
+      const { shells } = await api.terminalShells()
+      set((s) => ({ terminal: { ...s.terminal, shells } }))
+      return shells
+    },
+
+    async newTerminal(shell) {
       const t = get().terminal
       if (t.starting) return
       set({ terminal: { ...t, open: true, starting: true, error: null } })
       try {
-        const info = await api.terminalStart(get().repoId, 80, 24)
+        const info = await api.terminalStart(get().repoId, 80, 24, shell ?? null)
         const tab: TerminalTab = { id: info.id, shell: info.shell, cwd: info.cwd, exitCode: null }
         set((s) => ({ terminal: { ...s.terminal, starting: false, tabs: [...s.terminal.tabs, tab], active: tab.id } }))
       } catch (e) {
@@ -825,6 +837,8 @@ The repository changed since, so nothing was changed. The undo history was clear
       ])
       applyTheme(settings.theme)
       set({ account, enterpriseAccount, hostAccounts, settings })
+      // The shells, for the terminal's shell menu and the command palette (a quick look at the disk).
+      void get().loadTerminalShells().catch(() => undefined)
       const first = !launches
       launches ??= api.takeLaunchRequests().catch(() => [])
       const started = await launches

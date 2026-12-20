@@ -4742,3 +4742,33 @@ button.tool-more {
 .notice-banner {
   flex: none;
 }
+/* Terminal panel: "+ New" with a menu of shells beside it. */
+.terminal-new {
+  display: inline-flex;
+  align-items: stretch;
+}
+.terminal-new-default {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.terminal-new-pick {
+  padding: 2px 6px;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+  font-size: 10px;
+}
+.terminal-new:hover .terminal-new-pick:not(:disabled),
+.terminal-new:hover .terminal-new-default:not(:disabled) {
+  border-color: var(--line);
+}
+.terminal-new-default:hover:not(:disabled) + .terminal-new-pick {
+  border-left-color: var(--hover-line);
+}
+@media (max-width: 1400px) {
+  .palette-hint {
+    display: none;
+  }
+}

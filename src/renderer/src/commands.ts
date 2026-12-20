@@ -328,6 +328,10 @@ export function buildCommands(s: State): Command[] {
   }
   add({ id: 'terminal:toggle', group: 'Terminal', title: s.terminal.open ? 'Hide the terminal' : 'Show the terminal', keys: 'Ctrl+`', keywords: 'shell console command line powershell bash', run: () => void s.toggleTerminal() })
   add({ id: 'terminal:new', group: 'Terminal', title: 'New terminal', keys: 'Ctrl+Shift+`', keywords: 'shell console command line powershell bash', run: () => void s.newTerminal() })
+  // One command per shell found: "New Bash terminal", "New Fish terminal"…
+  for (const sh of s.terminal.shells ?? []) {
+    add({ id: `terminal:new:${sh.path}`, group: 'Terminal', title: `New ${sh.label} terminal`, keywords: `shell ${sh.path}`, run: () => void s.newTerminal(sh.path) })
+  }
   add({ id: 'shortcuts', group: 'App', title: 'Keyboard shortcuts', keys: 'Mod+/', keywords: 'keys help', run: () => s.setDialog('shortcuts') })
   for (const [theme, title] of [
     ['dark', 'Dark'],

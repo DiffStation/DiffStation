@@ -40,7 +40,7 @@ export class TerminalSessions {
       this.sessions.delete(id)
       this.send({ id, kind: 'exit', exitCode })
     })
-    return { id, shell: shell.label, cwd }
+    return { id, shell: shell.label, shellPath: shell.path, cwd }
   }
 
   private flush(id: string): void {
