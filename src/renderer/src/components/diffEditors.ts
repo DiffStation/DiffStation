@@ -36,7 +36,12 @@ export interface DiffEditorsCallbacks {
   onAnnounce(text: string): void
   /** Enter (stage / unstage) or Delete (discard) in the editor. */
   onKey(key: 'primary' | 'discard'): void
+  /** A changed line's own + / − button: stage or unstage these lines (raw indices). */
+  onLineButton(raws: number[]): void
 }
+
+/** What the per-line button does: + stages (unstaged diff), − unstages (staged diff). */
+export type LineButton = 'stage' | 'unstage' | null
 
 /** Monaco reads `\r` as a line break, which would shift every line after it. */
 const display = (text: string) => text.replace(/\r$/, '').replace(/\r/g, '␍')
@@ -50,6 +55,8 @@ export class DiffEditors {
   private changeDecos: Monaco.editor.IEditorDecorationsCollection[] = []
   private tokenDecos: Monaco.editor.IEditorDecorationsCollection[] = []
   private targetDecos: Monaco.editor.IEditorDecorationsCollection[] = []
+  private buttonDecos: Monaco.editor.IEditorDecorationsCollection[] = []
+  private lineButton: LineButton = null
   private tokenWindow: [number, number][] = []
   private tokens = new Map<string, TokenSpan[][]>()
   private languages: string[] = []
@@ -73,8 +80,10 @@ export class DiffEditors {
     private split: boolean,
     wrap: boolean,
     private interactive: boolean,
-    private cb: DiffEditorsCallbacks
+    private cb: DiffEditorsCallbacks,
+    lineButton: LineButton = null
   ) {
+    this.lineButton = interactive ? lineButton : null
     const { monaco } = m
     const count = split ? 2 : 1
     for (let i = 0; i < count; i++) {
@@ -93,7 +102,7 @@ export class DiffEditors {
         lineHeight: LINE_HEIGHT,
         minimap: { enabled: false },
         folding: false,
-        glyphMargin: false,
+        glyphMargin: !!this.lineButton,
         lineDecorationsWidth: 14,
         scrollBeyondLastLine: false,
         contextmenu: false,
@@ -140,6 +149,7 @@ export class DiffEditors {
       this.changeDecos.push(editor.createDecorationsCollection())
       this.tokenDecos.push(editor.createDecorationsCollection())
       this.targetDecos.push(editor.createDecorationsCollection())
+      this.buttonDecos.push(editor.createDecorationsCollection())
       this.tokenWindow.push([0, -1])
 
       this.disposables.push(
@@ -169,7 +179,17 @@ export class DiffEditors {
           this.updateTargets()
           if (e.source !== 'api' && editor.hasTextFocus()) this.announce(i)
         }),
-        editor.onKeyDown((e) => this.onKeyDown(i, e))
+        editor.onKeyDown((e) => this.onKeyDown(i, e)),
+        editor.onMouseDown((e) => {
+          if (!this.lineButton || e.target.type !== monaco.editor.MouseTargetType.GUTTER_GLYPH_MARGIN || !e.event.leftButton) return
+          const l = this.docs[i]?.lines[(e.target.position?.lineNumber ?? 0) - 1]
+          if (!l || l.kind === 'ctx') return
+          e.event.preventDefault()
+          e.event.stopPropagation()
+          // A line inside the selection acts for the whole selection; any other just for itself.
+          const raws = this.targets.length > 1 && this.targets.includes(l.raw) ? this.targets : [l.raw]
+          this.cb.onLineButton(raws)
+        })
       )
     }
     this.themeObserver = new MutationObserver(() => this.paintChanges())
@@ -226,6 +246,7 @@ export class DiffEditors {
       this.tokenWindow[i] = [0, -1]
       this.tokenDecos[i].clear()
       this.targetDecos[i].clear()
+      this.buttonDecos[i].clear()
     })
     this.paintChanges()
     this.cb.onZones(slots)
@@ -318,7 +339,28 @@ export class DiffEditors {
         }
       })
       this.changeDecos[i].set(decos)
+      this.paintButtons(i)
     })
+  }
+
+  /** The + / − button in the glyph margin of every changed line. */
+  private paintButtons(i: number): void {
+    if (!this.lineButton) return
+    const { Range } = this.m.monaco
+    const stage = this.lineButton === 'stage'
+    const decos: Monaco.editor.IModelDeltaDecoration[] = []
+    this.docs[i].lines.forEach((l, k) => {
+      if (l.kind === 'ctx') return
+      const what = l.kind === 'add' ? 'this added line' : 'this removed line'
+      decos.push({
+        range: new Range(k + 1, 1, k + 1, 1),
+        options: {
+          glyphMarginClassName: `md-line-btn ${stage ? 'md-line-stage' : 'md-line-unstage'}`,
+          glyphMarginHoverMessage: { value: `${stage ? 'Stage' : 'Unstage'} ${what}${this.targets.length > 1 && this.targets.includes(l.raw) ? ` (with the ${this.targets.length} selected)` : ''}` }
+        }
+      })
+    })
+    this.buttonDecos[i].set(decos)
   }
 
   private tokensFor(l: DocLine): TokenSpan[] | null {
@@ -398,6 +440,7 @@ export class DiffEditors {
         }
       })
       this.targetDecos[i].set(decos)
+      this.paintButtons(i)
     })
     this.cb.onTargets(targets)
   }

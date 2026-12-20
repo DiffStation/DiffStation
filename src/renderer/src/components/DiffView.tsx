@@ -130,6 +130,10 @@ export function DiffView({ text, empty, actions = [], onLineAction, busy = false
   useEffect(() => {
     if (!module || !host.current || !hasCode) return
     const e = new DiffEditors(module, host.current, split, wrap, interactive, {
+      onLineButton: (raws) => {
+        const { run, primary } = latest.current
+        run(primary, raws)
+      },
       onTargets: setTargets,
       onZones: setSlots,
       onAnnounce: setAnnouncement,
@@ -137,7 +141,7 @@ export function DiffView({ text, empty, actions = [], onLineAction, busy = false
         const { run, targets, primary } = latest.current
         run(key === 'primary' ? primary : 'discard', targets)
       }
-    })
+    }, interactive && (actions.includes('stage') || actions.includes('unstage')) ? primary : null)
     editors.current = e
     e.setDoc(latest.current.doc)
     return () => {
@@ -147,7 +151,7 @@ export function DiffView({ text, empty, actions = [], onLineAction, busy = false
       setTargets([])
     }
     // wrap is applied below without recreating the editors.
-  }, [module, split, hasCode, interactive])
+  }, [module, split, hasCode, interactive, primary])
 
   useEffect(() => editors.current?.setDoc(doc), [doc])
   useEffect(() => editors.current?.setWrap(wrap), [wrap])
@@ -165,7 +169,7 @@ export function DiffView({ text, empty, actions = [], onLineAction, busy = false
           {interactive ? (
             count === 0 ? (
               <span className="muted diff-hint">
-                Select changed lines with the mouse or <kbd>Shift</kbd>+<kbd>↑↓</kbd>{' '}
+                <span className="diff-hint-btn">{primary === 'stage' ? '+' : '−'}</span> {primary === 'stage' ? 'stages' : 'unstages'} a line · or select lines (mouse, <kbd>Shift</kbd>+<kbd>↑↓</kbd>){' '}
                 <span className="keys">
                   · <kbd>Enter</kbd> {primary === 'stage' ? 'stages' : 'unstages'}
                   {actions.includes('discard') && (

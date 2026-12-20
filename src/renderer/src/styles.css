@@ -5185,3 +5185,46 @@ button.tool-more {
   padding: 3px 12px;
   font-size: 12px;
 }
+
+/* Per-line stage (+) / unstage (−) buttons in the diff's glyph margin */
+.monaco-editor .md-line-btn {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.monaco-editor .md-line-btn::before {
+  display: block;
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  border: 1px solid var(--hover-line, var(--line));
+  background: var(--bg-2);
+  color: var(--text);
+  font: 700 12px/12px var(--mono);
+  text-align: center;
+  opacity: 0.8;
+  transition: opacity 80ms;
+}
+.monaco-editor .md-line-stage::before {
+  content: '+';
+}
+.monaco-editor .md-line-unstage::before {
+  content: '−';
+}
+.monaco-editor .md-line-btn:hover::before {
+  opacity: 1;
+  color: #fff;
+  border-color: var(--accent);
+  background: var(--accent-2, var(--accent));
+}
+.diff-hint-btn {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  font: 600 11px/12px var(--mono);
+  text-align: center;
+  color: var(--text);
+}
