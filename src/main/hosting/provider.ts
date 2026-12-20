@@ -1,7 +1,7 @@
 // What GitDesk needs from a hosting service, in its own terms. Each service (GitHub, GitLab, Gitea /
 // Forgejo, Bitbucket Cloud) implements it over its REST API; pulls.ts and issues.ts hold the parts that
 // are the same everywhere (the local branch, checking out, suggesting a title). No Electron import.
-import type { GitHubRepo, HostKind, Issue, IssueDetail, PullRequest, PullRequestCheck } from '../../shared/api'
+import type { GitHubOwner, GitHubRepo, HostKind, Issue, IssueDetail, PullRequest, PullRequestCheck } from '../../shared/api'
 
 /** A repository on the service: owner is a user, organization, group path (GitLab) or workspace. */
 export interface RepoRef {
@@ -33,6 +33,21 @@ export interface NewPull {
   draft: boolean
 }
 
+/** A repository the service just created (published or forked). */
+export interface CreatedRepo {
+  /** owner/name */
+  fullName: string
+  url: string
+  /** The https address to add as a remote. */
+  cloneUrl: string
+}
+
+export interface NewRepo {
+  name: string
+  description: string
+  private: boolean
+}
+
 /** Where Git can fetch a pull request's commits: a ref on the remote of the base repository, or a URL. */
 export type PullSource = { ref: string; url?: undefined } | { url: string; ref: string }
 
@@ -60,6 +75,15 @@ export interface HostProvider {
 
   /** Repositories the user can push to or is a member of, most recently active first. */
   listRepos(): Promise<GitHubRepo[]>
+
+  /** Where the user can create repositories: themselves first (kind 'user'), then organizations, groups or workspaces. */
+  owners(): Promise<GitHubOwner[]>
+  /** Create an empty repository under one of owners(). */
+  createRepo(owner: GitHubOwner, repo: NewRepo): Promise<CreatedRepo>
+  /** Whether the user can push to a repository; null when the service doesn't say. */
+  canPush(repo: RepoRef): Promise<boolean | null>
+  /** Fork a repository to the user (owner null) or to one of their organizations. */
+  forkRepo(repo: RepoRef, owner: GitHubOwner | null): Promise<CreatedRepo>
 }
 
 export const fullName = (r: RepoRef) => `${r.owner}/${r.name}`

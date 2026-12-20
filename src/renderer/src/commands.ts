@@ -1,7 +1,7 @@
 // Everything the command palette offers, built from the app's current state.
 import type { Branch } from '../../shared/api'
 import { getDiffPrefs, setDiffPrefs } from './diffPrefs'
-import { forkBlocker, forkTitle, publishBlocker } from './remoteActions'
+import { forkBlocker, forkTitle, publishBlocker, publishTitle } from './remoteActions'
 import { accountFor, isHosted, repoHost } from './githubHosts'
 import { pullTerms } from '../../shared/hosting'
 import { moveUndo, useStore, type View } from './store'
@@ -167,15 +167,15 @@ export function buildCommands(s: State): Command[] {
     })
     add({
       id: 'publish',
-      group: 'GitHub',
-      title: 'Publish to GitHub…',
-      keywords: 'create repository upload new remote',
-      disabled: publishBlocker(s.remotes) ?? busy,
+      group: 'Hosting',
+      title: publishTitle(s),
+      keywords: 'create repository upload new remote github gitlab gitea bitbucket',
+      disabled: publishBlocker(s, s.remotes) ?? busy,
       run: () => s.setDialog('publish')
     })
     add({
       id: 'fork',
-      group: 'GitHub',
+      group: 'Hosting',
       title: forkTitle(s.remotes),
       keywords: 'copy contribute upstream',
       disabled: forkBlocker(s.remotes) ?? busy,

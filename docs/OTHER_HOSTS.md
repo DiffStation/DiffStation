@@ -20,9 +20,13 @@ For a repository whose `upstream` or `origin` remote is on one of these hosts, o
 - **Issues**: the list, details with comments, `#` suggestions in the commit message, "Fix in a commit", and a branch named after an issue.
   - Bitbucket issues have a kind (bug, task…) instead of labels; the kind is shown as a label.
 - **Clone**: the clone dialog's list includes the account's repositories.
+- **Publish** a local repository: **Publish to** lists github.com and every server you're signed in to, leaving out the ones the repository already has a remote on.
+  - GitLab: under you or a group you can create projects in (Developer and up), private or public.
+  - Gitea: under you or one of your organizations.
+  - Bitbucket: in one of your workspaces. The repository's slug is its name in lower case.
+  - The new remote is `origin`, or, when `origin` is taken, named after the service (`gitlab`, `gitea`, `bitbucket`, `github`). The current branch is pushed.
+- **Fork** origin into your account (or a group, organization or workspace): origin becomes the fork, the original becomes `upstream`, and pushes go to the fork. GitLab copies a fork in the background, so GitDesk retries the first fetch for a few seconds; if it isn't ready yet, Fetch later.
 - **HTTPS sign-in for Git**: fetch, pull and push use the token, like a GitHub sign-in.
-
-Publishing a new repository and forking stay GitHub-only for now.
 
 ## Signing in
 

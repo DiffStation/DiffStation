@@ -22,7 +22,7 @@ Built with Electron, React, TypeScript and [dugite](https://github.com/desktop/d
 - **Publish** a local repository to GitHub, or **fork** the one you cloned to push your work to your own copy
 - **Issues**: browse the repository's issues; type `#` in the commit message to link one, or start a branch from it. History shows the issues each commit refers to.
 - **GitHub Enterprise Server**: sign in with your server's address and a personal access token (Settings → Accounts). Its repositories get the same pull requests, publishing, forking, clone list and HTTPS sign-in as github.com.
-- **GitLab, Gitea / Forgejo and Bitbucket Cloud**: sign in with an access token (Settings → Accounts). Merge and pull requests, issues, the clone list and HTTPS sign-in work there too, on gitlab.com, Codeberg, bitbucket.org or a company's own GitLab or Gitea server. See [docs/OTHER_HOSTS.md](docs/OTHER_HOSTS.md).
+- **GitLab, Gitea / Forgejo and Bitbucket Cloud**: sign in with an access token (Settings → Accounts). Merge and pull requests, issues, publishing, forking, the clone list and HTTPS sign-in work there too, on gitlab.com, Codeberg, bitbucket.org or a company's own GitLab or Gitea server. See [docs/OTHER_HOSTS.md](docs/OTHER_HOSTS.md).
 
 See [docs/ROADMAP.md](docs/ROADMAP.md) for what comes next.
 
@@ -58,10 +58,10 @@ src/
     git/credentials.ts Each account's token for Git, for its own host only
     github/auth.ts     GitHub Device Flow sign-in, Enterprise token sign-in, token storage
     github/hosts.ts    github.com and the Enterprise host: remote URL parsing, API addresses
-    github/publish.ts  Remotes, publishing a repository, forks
     hosting/provider.ts  What GitDesk needs from a host; github.ts, gitlab.ts, gitea.ts, bitbucket.ts implement it
     hosting/pulls.ts   Pull / merge requests on any host: list, details, check out, create
     hosting/issues.ts  Issues on any host: list and details with comments
+    hosting/publish.ts Remotes, publishing a repository and forking, on any host
     hosting/store.ts   GitLab, Gitea and Bitbucket accounts and their token storage
     repos.ts           Saved repository list
     updater.ts         App updates (electron-updater, GitHub Releases)

@@ -1,8 +1,8 @@
 // GitHub (github.com and GitHub Enterprise Server) as a HostProvider, over the client in github/client.ts.
-import type { CheckState, Issue, IssueComment, IssueDetail, IssueState, PullRequestCheck } from '../../shared/api'
+import type { CheckState, GitHubOwner, Issue, IssueComment, IssueDetail, IssueState, PullRequestCheck } from '../../shared/api'
 import type { GitHubClient } from '../github/client'
 import { listGitHubRepos } from '../github/repos'
-import type { HostProvider, PullCore, PullFull, RepoRef } from './provider'
+import type { CreatedRepo, HostProvider, PullCore, PullFull, RepoRef } from './provider'
 
 interface ApiPull {
   number: number
@@ -68,6 +68,15 @@ interface ApiComment {
   created_at: string
   html_url: string
 }
+
+interface ApiRepo {
+  full_name: string
+  html_url: string
+  clone_url: string
+  permissions?: { push?: boolean }
+}
+
+const created = (r: ApiRepo): CreatedRepo => ({ fullName: r.full_name, url: r.html_url, cloneUrl: r.clone_url })
 
 const FAILED = new Set(['failure', 'timed_out', 'cancelled', 'action_required', 'startup_failure'])
 const COMMENTS_PER_PAGE = 100
@@ -249,6 +258,37 @@ export function githubProvider(client: GitHubClient): HostProvider {
       return { ...toIssue(i), body: i.body ?? '', closedAt: i.closed_at ? Date.parse(i.closed_at) : null, commentList }
     },
 
-    listRepos: () => listGitHubRepos(client)
+    listRepos: () => listGitHubRepos(client),
+
+    async owners() {
+      const user = await client.get<{ login: string; avatar_url: string }>('/user')
+      let orgs: { login: string; avatar_url: string }[] = []
+      try {
+        orgs = await client.getAll<{ login: string; avatar_url: string }>('/user/orgs?per_page=100', 5)
+      } catch {
+        // Organizations are optional (and need the read:org scope).
+      }
+      return [
+        { login: user.login, kind: 'user' as const, avatarUrl: user.avatar_url },
+        ...orgs
+          .map((o): GitHubOwner => ({ login: o.login, kind: 'org', avatarUrl: o.avatar_url }))
+          .sort((a, b) => a.login.localeCompare(b.login))
+      ]
+    },
+
+    async createRepo(owner, repo) {
+      const body = { name: repo.name, description: repo.description, private: repo.private, auto_init: false }
+      return created(
+        await client.post<ApiRepo>(owner.kind === 'user' ? '/user/repos' : `/orgs/${encodeURIComponent(owner.login)}/repos`, body)
+      )
+    },
+
+    async canPush(repo) {
+      return (await client.get<ApiRepo>(repoPath(repo))).permissions?.push ?? null
+    },
+
+    async forkRepo(repo, owner) {
+      return created(await client.post<ApiRepo>(`${repoPath(repo)}/forks`, owner ? { organization: owner.login } : {}))
+    }
   }
 }

@@ -657,7 +657,7 @@ export interface GitHubOwner {
 }
 
 export interface PublishRequest {
-  /** github.com or the signed-in GitHub Enterprise Server host. */
+  /** Where to publish: github.com, the GitHub Enterprise Server, or a signed-in GitLab, Gitea or Bitbucket host. */
   host: string
   /** The signed-in user's login or an organization's. */
   owner: string
@@ -949,7 +949,7 @@ export interface GitDesktopApi {
   githubSignOut(): Promise<void>
   /** Repositories of every signed-in account (GitHub, GitHub Enterprise, GitLab, Gitea / Forgejo, Bitbucket). */
   githubRepos(): Promise<GitHubRepo[]>
-  /** The signed-in user and the organizations they belong to, on a host (default github.com). */
+  /** Where the user can create repositories on a host (default github.com): themselves, then organizations, groups or workspaces. */
   githubOwners(host?: string): Promise<GitHubOwner[]>
 
   // GitHub Enterprise Server (signed in with a personal access token)
@@ -976,7 +976,7 @@ export interface GitDesktopApi {
   /** Create a GitHub repository, add it as a remote and push the current branch to it. */
   publishRepository(repoId: string, request: PublishRequest): Promise<PublishResult>
   forkInfo(repoId: string): Promise<ForkInfo>
-  /** Fork origin on GitHub (into `organization`, or the user's account): origin becomes the fork, the original `upstream`. */
+  /** Fork origin on its host (into `organization`, or the user's account): origin becomes the fork, the original `upstream`. */
   forkRepository(repoId: string, organization: string | null): Promise<ForkResult>
 
   // Pull requests (GitHub)

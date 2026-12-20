@@ -1,8 +1,8 @@
 // Bitbucket Cloud (bitbucket.org) as a HostProvider, over REST API 2.0.
 // https://developer.atlassian.com/cloud/bitbucket/rest/ — Bitbucket Data Center has another API and isn't supported.
-import type { CheckState, GitHubRepo, Issue, IssueDetail, IssueState, PullRequestCheck } from '../../shared/api'
+import type { CheckState, GitHubOwner, GitHubRepo, Issue, IssueDetail, IssueState, PullRequestCheck } from '../../shared/api'
 import { BITBUCKET_HOST } from '../../shared/hosting'
-import { fullName, newest, parseTime, sameRepo, type HostProvider, type PullCore, type RepoRef } from './provider'
+import { fullName, newest, parseTime, sameRepo, type CreatedRepo, type HostProvider, type PullCore, type RepoRef } from './provider'
 import { isStatus, type RestClient } from './rest'
 
 interface ApiUser {
@@ -71,6 +71,12 @@ interface ApiRepo {
   updated_on: string
   mainbranch?: { name: string } | null
   has_issues?: boolean
+}
+
+function createdOf(r: ApiRepo): CreatedRepo {
+  const https = r.links.clone?.find((c) => c.name === 'https')?.href ?? `https://${BITBUCKET_HOST}/${r.full_name}.git`
+  // Without the user name Bitbucket puts in it: GitDesk sends the sign-in itself.
+  return { fullName: r.full_name, url: r.links.html.href, cloneUrl: https.replace(/^https:\/\/[^@/]+@/, 'https://') }
 }
 
 const repoPath = (r: RepoRef) => `/repositories/${encodeURIComponent(r.owner)}/${encodeURIComponent(r.name)}`
@@ -254,7 +260,6 @@ export function bitbucketProvider(client: RestClient, login: string): HostProvid
     async listRepos(): Promise<GitHubRepo[]> {
       const repos = await values<ApiRepo>('/repositories?role=member&sort=-updated_on&pagelen=100', 5)
       return repos.map((r) => {
-        const https = r.links.clone?.find((c) => c.name === 'https')?.href ?? `https://${BITBUCKET_HOST}/${r.full_name}.git`
         return {
           kind: 'bitbucket' as const,
           host: client.host,
@@ -266,12 +271,54 @@ export function bitbucketProvider(client: RestClient, login: string): HostProvid
           fork: !!r.parent,
           archived: false,
           description: r.description || null,
-          // Without the user name Bitbucket puts in it: GitDesk sends the sign-in itself.
-          cloneUrl: https.replace(/^https:\/\/[^@/]+@/, 'https://'),
+          cloneUrl: createdOf(r).cloneUrl,
           htmlUrl: r.links.html.href,
           pushedAt: parseTime(r.updated_on)
         }
       })
+    },
+
+    async owners() {
+      // Repositories belong to workspaces: the ones where the user is a member. Their own one (slug = user name) first.
+      const perms = await values<{ permission: string; workspace: { slug: string; name?: string; links?: { avatar?: { href?: string } } } }>(
+        '/user/permissions/workspaces?pagelen=100',
+        3
+      )
+      const owners = perms
+        .filter((p) => p.permission === 'owner' || p.permission === 'collaborator' || p.permission === 'member')
+        .map((p): GitHubOwner => ({
+          login: p.workspace.slug,
+          kind: p.workspace.slug.toLowerCase() === login.toLowerCase() ? 'user' : 'org',
+          avatarUrl: p.workspace.links?.avatar?.href ?? ''
+        }))
+      return owners.sort((a, b) => (a.kind === b.kind ? a.login.localeCompare(b.login) : a.kind === 'user' ? -1 : 1))
+    },
+
+    async createRepo(owner, repo) {
+      // A repository's slug is its name in lower case.
+      const r = await client.post<ApiRepo>(`/repositories/${encodeURIComponent(owner.login)}/${encodeURIComponent(repo.name.toLowerCase())}`, {
+        scm: 'git',
+        name: repo.name,
+        description: repo.description,
+        is_private: repo.private
+      })
+      return createdOf(r)
+    },
+
+    async canPush(repo) {
+      try {
+        const q = encodeURIComponent(`repository.full_name="${fullName(repo)}"`)
+        const res = await client.get<Paged<{ permission: string }>>(`/user/permissions/repositories?q=${q}`)
+        const p = res.values[0]?.permission
+        return p ? p === 'write' || p === 'admin' : false
+      } catch {
+        return null
+      }
+    },
+
+    async forkRepo(repo, owner) {
+      const r = await client.post<ApiRepo>(`${repoPath(repo)}/forks`, owner ? { workspace: { slug: owner.login } } : {})
+      return createdOf(r)
     }
   }
 }

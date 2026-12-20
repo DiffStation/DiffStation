@@ -3,7 +3,7 @@ import type { RemoteInfo } from '../../../shared/api'
 import { pullTerms } from '../../../shared/hosting'
 import { capitalize, repoHost } from '../githubHosts'
 import { shortcut } from '../keys'
-import { forkBlocker, forkTitle, publishBlocker } from '../remoteActions'
+import { forkBlocker, forkTitle, publishBlocker, publishTitle } from '../remoteActions'
 import { moveUndo, useStore } from '../store'
 import { AccountButton } from './AccountButton'
 import { ContextMenu } from './ContextMenu'
@@ -11,13 +11,20 @@ import { ContextMenu } from './ContextMenu'
 type Remotes = RemoteInfo[] | null
 
 function publishItem(remotes: Remotes, busy: boolean, open: () => void) {
-  const blocker = publishBlocker(remotes)
-  return { label: 'Publish to GitHub…', hint: blocker ?? 'Create a GitHub repository for this one', disabled: !!blocker || busy, onSelect: open }
+  const s = useStore.getState()
+  const blocker = publishBlocker(s, remotes)
+  const title = publishTitle(s)
+  return {
+    label: title,
+    hint: blocker ?? (title === 'Publish…' ? 'Create a repository for this one on GitHub, GitLab, Gitea or Bitbucket' : 'Create a GitHub repository for this one'),
+    disabled: !!blocker || busy,
+    onSelect: open
+  }
 }
 
 function forkItem(remotes: Remotes, busy: boolean, open: () => void) {
   const blocker = forkBlocker(remotes)
-  const origin = remotes?.find((r) => r.name === 'origin')?.github
+  const origin = remotes?.find((r) => r.name === 'origin')?.hosted
   return {
     label: forkTitle(remotes),
     hint: blocker ?? `Your own copy of ${origin!.owner}/${origin!.name} to push to`,
@@ -132,7 +139,7 @@ export function Toolbar() {
               Pull{branch?.behind ? <span className="count">↓{branch.behind}</span> : null}
             </button>
             {remotes && remotes.length === 0 ? (
-              <button disabled={!!busy} onClick={() => setDialog('publish')} title="Create a GitHub repository for this one and push to it">
+              <button disabled={!!busy} onClick={() => setDialog('publish')} title="Create a repository for this one on GitHub or another host you’re signed in to, and push to it">
                 Publish
               </button>
             ) : (

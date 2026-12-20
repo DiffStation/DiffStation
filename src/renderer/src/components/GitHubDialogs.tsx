@@ -1,16 +1,18 @@
-import { useEffect, useRef, useState } from 'react'
-import type { ForkInfo, GitHubOwner, PublishResult } from '../../../shared/api'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { ForkInfo, GitHubOwner, HostKind, PublishResult } from '../../../shared/api'
+import { pullTerms } from '../../../shared/hosting'
+import { publishTargets } from '../remoteActions'
 import { githubNameProblem, suggestGitHubName } from '../../../shared/repoName'
 import { errorMessage, useStore } from '../store'
 import { accountFor, GITHUB_HOST, hostLabel } from '../githubHosts'
 
-/** Both dialogs need a GitHub account first. */
+/** Both dialogs need an account on the host first. */
 function SignInFirst({ what, host, onClose }: { what: string; host: string; onClose(): void }) {
   if (host !== GITHUB_HOST) {
     return (
       <>
         <p>
-          {what} happens on {host}, so sign in to that GitHub Enterprise server first, in Settings → Accounts.
+          {what} happens on {hostLabel(host)}, so sign in to it first, in Settings → Accounts.
         </p>
         <div className="dialog-actions">
           <button type="button" onClick={onClose}>
@@ -71,6 +73,9 @@ function useOwners(enabled: boolean, host: string) {
   return { owners, error }
 }
 
+/** What a host calls the places repositories live in. */
+const ownerLabel = (kind: HostKind) => (kind === 'bitbucket' ? 'Workspace' : kind === 'gitlab' ? 'Namespace' : 'Owner')
+
 function OwnerSelect(props: { owners: GitHubOwner[] | null; value: string; onChange(v: string): void; label: string }) {
   const { owners, value, onChange, label } = props
   return (
@@ -96,21 +101,28 @@ function takeError(): string | null {
   return error
 }
 
-/** Create a GitHub repository for a local one, add it as a remote, and push the current branch. */
+/** Create a repository on a host for a local one, add it as a remote, and push the current branch. */
 export function PublishDialog() {
   const githubAccount = useStore((s) => s.account)
   const enterpriseAccount = useStore((s) => s.enterpriseAccount)
+  const hostAccounts = useStore((s) => s.hostAccounts)
   const busy = useStore((s) => s.busy)
   const repoName = useStore((s) => s.repos.find((r) => r.id === s.repoId)?.name ?? '')
   const branch = useStore((s) => s.status?.branch)
   const remotes = useStore((s) => s.remotes)
   const { setDialog, run, setNotice, setError } = useStore.getState()
   const ref = useRef<HTMLDialogElement>(null)
-  // github.com unless only an enterprise account is signed in.
-  const [host, setHost] = useState(() => (!githubAccount && enterpriseAccount?.host) || GITHUB_HOST)
-  const account = accountFor({ account: githubAccount, enterpriseAccount }, host)
-  const { owners, error: ownersError } = useOwners(!!account, host)
-  const hosts = [GITHUB_HOST, ...(enterpriseAccount?.host ? [enterpriseAccount.host] : [])]
+  const targets = useMemo(
+    () => publishTargets({ account: githubAccount, enterpriseAccount, hostAccounts }, remotes),
+    [githubAccount, enterpriseAccount, hostAccounts, remotes]
+  )
+  // The first host with an account (github.com when signed in to it).
+  const [chosen, setHost] = useState(() => (targets.find((t) => t.signedIn) ?? targets[0])?.host ?? GITHUB_HOST)
+  const target = targets.find((t) => t.host === chosen) ?? targets[0]
+  const host = target?.host ?? chosen
+  const kind: HostKind = target?.kind ?? 'github'
+  const account = target?.signedIn ?? false
+  const { owners, error: ownersError } = useOwners(account, host)
 
   const [name, setName] = useState(() => suggestGitHubName(repoName))
   const [description, setDescription] = useState('')
@@ -127,8 +139,8 @@ export function PublishDialog() {
 
   const close = () => setDialog(null)
   const nameProblem = githubNameProblem(name.trim())
-  const onGitHub = remotes?.find((r) => r.github)
-  const remote = !remotes?.some((r) => r.name === 'origin') ? 'origin' : 'github'
+  const onHost = !target ? remotes?.find((r) => r.hosted) : undefined
+  const remote = !remotes?.some((r) => r.name === 'origin') ? 'origin' : kind
   const pushes = branch?.head && branch.oid ? branch.head : null
 
   const submit = async () => {
@@ -160,13 +172,13 @@ export function PublishDialog() {
     }
   }
 
-  const hostSelect = hosts.length > 1 && (
+  const hostSelect = targets.length > 1 && (
     <label>
       Publish to
       <select value={host} onChange={(e) => setHost(e.target.value)} disabled={!!busy}>
-        {hosts.map((h) => (
-          <option key={h} value={h}>
-            {h === GITHUB_HOST ? 'GitHub.com' : `${h} (GitHub Enterprise)`}
+        {targets.map((t) => (
+          <option key={t.host} value={t.host}>
+            {t.label}
           </option>
         ))}
       </select>
@@ -182,12 +194,12 @@ export function PublishDialog() {
         }}
       >
         <h2>Publish repository</h2>
-        {onGitHub ? (
+        {onHost ? (
           <>
             <p>
-              This repository is on {hostLabel(onGitHub.github!.host)} already: the remote “{onGitHub.name}” is{' '}
+              This repository is on {hostLabel(onHost.hosted!.host)} already: the remote “{onHost.name}” is{' '}
               <strong>
-                {onGitHub.github!.owner}/{onGitHub.github!.name}
+                {onHost.hosted!.owner}/{onHost.hosted!.name}
               </strong>
               .
             </p>
@@ -224,14 +236,14 @@ export function PublishDialog() {
               Description (optional)
               <input value={description} maxLength={350} onChange={(e) => setDescription(e.target.value)} />
             </label>
-            <OwnerSelect owners={owners} value={owner} onChange={setOwner} label="Owner" />
+            <OwnerSelect owners={owners} value={owner} onChange={setOwner} label={ownerLabel(kind)} />
             {ownersError && <p className="field-error">{ownersError}</p>}
             <label className="check">
               <input type="checkbox" checked={isPrivate} onChange={(e) => setPrivate(e.target.checked)} />
               Keep this code private
             </label>
             <p className="muted publish-summary">
-              Creates <strong>{owner ? `${owner}/${name.trim() || '…'}` : '…'}</strong>
+              Creates <strong>{owner ? `${owner}/${(kind === 'bitbucket' ? name.trim().toLowerCase() : name.trim()) || '…'}` : '…'}</strong>
               {isPrivate ? ' (private)' : ' (public: anyone can see it)'}, adds it as the remote “{remote}”
               {pushes ? (
                 <>
@@ -262,10 +274,12 @@ export function PublishDialog() {
   )
 }
 
-/** Fork origin's GitHub repository and point origin at the fork (the original becomes upstream). */
+/** Fork origin's hosted repository and point origin at the fork (the original becomes upstream). */
 export function ForkDialog() {
-  const host = useStore((s) => s.remotes?.find((r) => r.name === 'origin')?.github?.host ?? GITHUB_HOST)
-  const account = useStore((s) => accountFor(s, host))
+  const host = useStore((s) => s.remotes?.find((r) => r.name === 'origin')?.hosted?.host ?? GITHUB_HOST)
+  const kind = useStore((s) => s.remotes?.find((r) => r.name === 'origin')?.hosted?.kind ?? 'github')
+  const account = useStore((s) => accountFor(s, { kind, host }))
+  const terms = pullTerms(kind)
   const busy = useStore((s) => s.busy)
   const repoId = useStore((s) => s.repoId)
   const { setDialog, run, setNotice } = useStore.getState()
@@ -308,7 +322,7 @@ export function ForkDialog() {
     const r: Awaited<ReturnType<typeof window.api.forkRepository>> = done
     close()
     setNotice(
-      `Forked ${r.parent} to ${r.fullName}. origin is now your fork (Push goes there); ${r.parent} is upstream, where pull requests go.` +
+      `Forked ${r.parent} to ${r.fullName}. origin is now your fork (Push goes there); ${r.parent} is upstream, where ${terms.many} go.` +
         (r.fetched ? '' : ` ${hostLabel(host)} is still preparing the fork: use Fetch in a moment.`)
     )
     useStore.setState({
@@ -341,7 +355,7 @@ export function ForkDialog() {
                 {info.canPush === false ? (
                   <p>
                     Your account can’t push to <strong>{parent}</strong>. A fork is your own copy of it on {hostLabel(host)}: push your
-                    branches there, then open pull requests to {parent}.
+                    branches there, then open {terms.many} to {parent}.
                   </p>
                 ) : info.canPush ? (
                   <p>
@@ -354,7 +368,7 @@ export function ForkDialog() {
                     requests to {parent}.
                   </p>
                 )}
-                <OwnerSelect owners={owners} value={owner} onChange={setOwner} label="Fork to" />
+                <OwnerSelect owners={owners} value={owner} onChange={setOwner} label={kind === 'bitbucket' ? 'Fork to workspace' : 'Fork to'} />
                 {ownersError && <p className="field-error">{ownersError}</p>}
                 <ul className="fork-changes">
                   <li>

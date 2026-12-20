@@ -34,7 +34,8 @@ import * as issues from './hosting/issues'
 import type { HostProvider } from './hosting/provider'
 import * as pulls from './hosting/pulls'
 import { hostedRemotes } from './hosting/remotes'
-import * as publishCmd from './github/publish'
+import * as publishCmd from './hosting/publish'
+import { kindOf } from './hosting/hosts'
 import * as pick from './git/pick'
 import * as interactive from './git/interactiveRebase'
 import * as rebaseCmd from './git/rebase'
@@ -202,6 +203,25 @@ export function createCore(host: Host) {
     return client
   }
 
+  /** The provider of the account signed in to a host, or an error that says where to sign in. */
+  function providerFor(kind: HostKind, server: string, purpose: string): HostProvider {
+    if (kind === 'github') return githubProvider(github(purpose, server))
+    const provider = host.hostProvider(kind, server)
+    if (!provider) {
+      const site = siteLabel(server)
+      throw new Error(`Sign in to ${site === server ? `${KIND_LABEL[kind]} at ${server}` : site} (Settings → Accounts) to ${purpose}.`)
+    }
+    return provider
+  }
+
+  /** The provider for a host by name (github.com, the Enterprise server, or a signed-in GitLab, Gitea or Bitbucket host). */
+  function providerForHost(server: string | undefined, purpose: string): HostProvider {
+    const name = String(server || GITHUB_HOST).toLowerCase()
+    const kind = kindOf(name)
+    if (!kind) throw new Error(`Sign in to ${name} (Settings → Accounts) to ${purpose}.`)
+    return providerFor(kind, name, purpose)
+  }
+
   /**
    * The provider for the host a repository's pull requests and issues live on (GitHub, GitLab, Gitea or
    * Bitbucket); null when none of its remotes is on a known host.
@@ -209,16 +229,7 @@ export function createCore(host: Host) {
   async function repoProvider(repoPath: string, what: 'pulls' | 'issues'): Promise<HostProvider | null> {
     const base = (await hostedRemotes(repoPath))?.base
     if (!base) return null
-    const purpose = what === 'issues' ? 'see issues' : `work with ${pullTerms(base.kind).many}`
-    if (base.kind === 'github') return githubProvider(github(purpose, base.host))
-    const provider = host.hostProvider(base.kind, base.host)
-    if (!provider) {
-      const site = siteLabel(base.host)
-      throw new Error(
-        `Sign in to ${site === base.host ? `${KIND_LABEL[base.kind]} at ${base.host}` : site} (Settings → Accounts) to ${purpose}.`
-      )
-    }
-    return provider
+    return providerFor(base.kind, base.host, what === 'issues' ? 'see issues' : `work with ${pullTerms(base.kind).many}`)
   }
 
   /** As repoProvider, for actions that need one. */
@@ -228,10 +239,10 @@ export function createCore(host: Host) {
     return provider
   }
 
-  /** The client for origin's GitHub host. */
-  async function originClient(repoPath: string, purpose: string): Promise<GitHubClient> {
-    const origin = (await publishCmd.remotes(repoPath)).find((r) => r.name === 'origin')
-    return github(purpose, origin?.github?.host ?? GITHUB_HOST)
+  /** The provider for origin's host. */
+  async function originProvider(repoPath: string, purpose: string): Promise<HostProvider> {
+    const { origin } = await publishCmd.forkSource(repoPath)
+    return providerFor(origin.kind, origin.host, purpose)
   }
 
   const handlers: CoreHandlers = {
@@ -378,23 +389,23 @@ export function createCore(host: Host) {
       const path = (await repos.getRepo(repoId)).path
       return issues.detail(path, await needProvider(path, 'issues'), number)
     },
-    // Publishing and forks: the GitHub calls and the remote changes run in the repository's queue.
-    githubOwners: (server) => publishCmd.owners(github('publish repositories', server || GITHUB_HOST)),
+    // Publishing and forks: the host's API calls and the remote changes run in the repository's queue.
+    githubOwners: (server) => publishCmd.owners(providerForHost(server, 'publish repositories')),
     remotes: inRepo(publishCmd.remotes),
     async publishRepository(repoId, request) {
       const repo = await repos.getRepo(repoId)
-      const client = github('publish repositories', request?.host || GITHUB_HOST)
+      const provider = providerForHost(request?.host, 'publish repositories')
       const report = progressReporter('push', repoId)
-      return enqueue(repo.path, () => publishCmd.publish(repo.path, client, request, report))
+      return enqueue(repo.path, () => publishCmd.publish(repo.path, provider, request, report))
     },
     async forkInfo(repoId) {
       const path = (await repos.getRepo(repoId)).path
-      return publishCmd.forkInfo(path, await originClient(path, 'fork repositories'))
+      return publishCmd.forkInfo(path, await originProvider(path, 'fork repositories'))
     },
     async forkRepository(repoId, organization) {
       const repo = await repos.getRepo(repoId)
-      const client = await originClient(repo.path, 'fork repositories')
-      return enqueue(repo.path, () => publishCmd.fork(repo.path, client, organization))
+      const provider = await originProvider(repo.path, 'fork repositories')
+      return enqueue(repo.path, () => publishCmd.fork(repo.path, provider, organization))
     },
     forcePushPreview: inRepo(cmd.forcePushPreview),
     async forcePush(repoId, expectedLocalSha, expectedRemoteSha) {

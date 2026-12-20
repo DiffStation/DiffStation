@@ -1,7 +1,7 @@
 // Gitea and Forgejo (Codeberg, gitea.com, self-hosted servers) as a HostProvider, over API v1.
 // https://docs.gitea.com/api/1.22/ — Forgejo serves the same API.
-import type { CheckState, GitHubRepo, Issue, IssueDetail, PullRequestCheck } from '../../shared/api'
-import { fullName, hexColor, newest, parseTime, sameRepo, type HostProvider, type PullCore, type RepoRef } from './provider'
+import type { CheckState, GitHubOwner, GitHubRepo, Issue, IssueDetail, PullRequestCheck } from '../../shared/api'
+import { fullName, hexColor, newest, parseTime, sameRepo, type CreatedRepo, type HostProvider, type PullCore, type RepoRef } from './provider'
 import { getAllLinked, isStatus, type RestClient } from './rest'
 
 interface ApiUser {
@@ -76,7 +76,10 @@ interface ApiRepo {
   default_branch?: string
   has_issues?: boolean
   empty?: boolean
+  permissions?: { push?: boolean }
 }
+
+const createdOf = (r: ApiRepo): CreatedRepo => ({ fullName: r.full_name, url: r.html_url, cloneUrl: r.clone_url })
 
 const repoPath = (r: RepoRef) => `/repos/${encodeURIComponent(r.owner)}/${encodeURIComponent(r.name)}`
 const WIP = /^\s*(wip:|\[wip\])/i
@@ -234,6 +237,32 @@ export function giteaProvider(client: RestClient, login: string): HostProvider {
         htmlUrl: r.html_url,
         pushedAt: parseTime(r.updated_at)
       }))
+    },
+
+    async owners() {
+      const user = await client.get<{ login: string; avatar_url?: string }>('/user')
+      const orgs = await getAllLinked<{ username: string; avatar_url?: string }>(client, '/user/orgs?limit=50', 4).catch(() => [])
+      return [
+        { login: user.login, kind: 'user' as const, avatarUrl: user.avatar_url ?? '' },
+        ...orgs
+          .map((o): GitHubOwner => ({ login: o.username, kind: 'org', avatarUrl: o.avatar_url ?? '' }))
+          .sort((a, b) => a.login.localeCompare(b.login))
+      ]
+    },
+
+    async createRepo(owner, repo) {
+      const body = { name: repo.name, description: repo.description, private: repo.private, auto_init: false }
+      return createdOf(
+        await client.post<ApiRepo>(owner.kind === 'user' ? '/user/repos' : `/orgs/${encodeURIComponent(owner.login)}/repos`, body)
+      )
+    },
+
+    async canPush(repo) {
+      return (await repoOf(repo)).permissions?.push ?? null
+    },
+
+    async forkRepo(repo, owner) {
+      return createdOf(await client.post<ApiRepo>(`${repoPath(repo)}/forks`, owner ? { organization: owner.login } : {}))
     }
   }
 }

@@ -1,7 +1,7 @@
 // GitLab (gitlab.com and self-managed servers) as a HostProvider: merge requests, pipelines as checks,
 // issues and projects, over REST API v4. https://docs.gitlab.com/api/rest/
-import type { CheckState, GitHubRepo, Issue, IssueDetail, PullRequestCheck } from '../../shared/api'
-import { fullName, hexColor, newest, parseTime, type HostProvider, type PullCore, type RepoRef } from './provider'
+import type { CheckState, GitHubOwner, GitHubRepo, Issue, IssueDetail, PullRequestCheck } from '../../shared/api'
+import { fullName, hexColor, newest, parseTime, type CreatedRepo, type HostProvider, type PullCore, type RepoRef } from './provider'
 import { getAllLinked, isStatus, type RestClient } from './rest'
 
 interface ApiUser {
@@ -45,7 +45,13 @@ interface ApiProject {
   http_url_to_repo: string
   web_url: string
   last_activity_at?: string
+  permissions?: { project_access?: { access_level: number } | null; group_access?: { access_level: number } | null }
+  import_status?: string
 }
+
+/** Developer: can push to unprotected branches. */
+const DEVELOPER = 30
+const createdOf = (p: ApiProject): CreatedRepo => ({ fullName: p.path_with_namespace, url: p.web_url, cloneUrl: p.http_url_to_repo })
 
 interface ApiStatus {
   id: number
@@ -300,6 +306,47 @@ export function gitlabProvider(client: RestClient, login: string): HostProvider 
         htmlUrl: p.web_url,
         pushedAt: parseTime(p.last_activity_at)
       }))
+    },
+
+    async owners() {
+      const user = await client.get<{ username: string; avatar_url?: string | null }>('/user')
+      // Groups where the user may create projects (Developer and up, as the group's settings allow).
+      const groups = await getAllLinked<{ full_path: string; avatar_url?: string | null }>(
+        client,
+        `/groups?min_access_level=${DEVELOPER}&per_page=100&order_by=path`,
+        5
+      ).catch(() => [])
+      return [
+        { login: user.username, kind: 'user' as const, avatarUrl: user.avatar_url ?? '' },
+        ...groups
+          .map((g): GitHubOwner => ({ login: g.full_path, kind: 'org', avatarUrl: g.avatar_url ?? '' }))
+          .sort((a, b) => a.login.localeCompare(b.login))
+      ]
+    },
+
+    async createRepo(owner, repo) {
+      const body: Record<string, unknown> = {
+        name: repo.name,
+        path: repo.name,
+        description: repo.description,
+        visibility: repo.private ? 'private' : 'public',
+        initialize_with_readme: false
+      }
+      if (owner.kind === 'org') {
+        body.namespace_id = (await client.get<{ id: number }>(`/groups/${encodeURIComponent(owner.login)}`)).id
+      }
+      return createdOf(await client.post<ApiProject>('/projects', body))
+    },
+
+    async canPush(repo) {
+      const p = await projectOf(repo)
+      const level = Math.max(p.permissions?.project_access?.access_level ?? 0, p.permissions?.group_access?.access_level ?? 0)
+      return p.permissions ? level >= DEVELOPER : null
+    },
+
+    async forkRepo(repo, owner) {
+      const forked = await client.post<ApiProject>(`${project(repo)}/fork`, owner ? { namespace_path: owner.login } : {})
+      return createdOf(forked)
     }
   }
 }
