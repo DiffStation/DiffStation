@@ -5,6 +5,7 @@ import { KIND_LABEL, pullTerms } from '../../../shared/hosting'
 import { accountFor, capitalize, GITHUB_HOST, hostLabel } from '../githubHosts'
 import { useStore } from '../store'
 import { useRepoHost } from '../useRepoHost'
+import { Splitter } from './Splitter'
 
 const CHECK_ICON: Record<CheckState, string> = {
   success: '✓',
@@ -263,6 +264,7 @@ export function PullRequestsView() {
           <div className="diff empty">{pulls.detailLoading ? 'Loading…' : `Select a ${terms.one}`}</div>
         )}
       </div>
+      <Splitter id="pulls" kind="grid" min={280} minRest={320} label="Resize the pull request list" />
     </div>
   )
 }

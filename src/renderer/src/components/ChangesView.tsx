@@ -8,6 +8,7 @@ import { ContextMenu } from './ContextMenu'
 import { DiffView } from './DiffView'
 import { MergeEditor } from './MergeEditor'
 import { OperationBanner } from './OperationBanner'
+import { Splitter } from './Splitter'
 
 export function ChangesView() {
   const status = useStore((s) => s.status)
@@ -288,6 +289,7 @@ export function ChangesView() {
               )}
             </form>
           )}
+          <Splitter id="changes-lists" kind="height" min={70} minRest={150} label="Resize the unstaged and staged lists" />
         </div>
 
         {conflictedSelection && repoId ? (
@@ -302,6 +304,7 @@ export function ChangesView() {
             onOpenFile={(path, mode) => openFile(path, mode)}
           />
         )}
+        <Splitter id="changes" kind="grid" min={220} minRest={320} label="Resize the file lists" />
       </div>
       {fileMenu && (
         <ContextMenu

@@ -29,6 +29,7 @@ import { StashView } from './components/StashView'
 import { TextDialog } from './components/TextDialog'
 import { Toolbar } from './components/Toolbar'
 import { TerminalPanel } from './components/TerminalPanel'
+import { Splitter } from './components/Splitter'
 import { Welcome } from './components/Welcome'
 import { createBranchUndo, useStore } from './store'
 
@@ -176,6 +177,7 @@ export function App() {
               <StashView />
             )}
           </main>
+          <Splitter id="sidebar" kind="width" min={160} minRest={560} label="Resize the sidebar" />
         </div>
       ) : (
         <Welcome />

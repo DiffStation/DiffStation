@@ -3,6 +3,7 @@ import type { Branch, Commit, CompareFile, CompareMode, RefNames } from '../../.
 import { CHANGE_LABELS, relativeTime } from '../format'
 import { useStore, type CompareSelection } from '../store'
 import { DiffView } from './DiffView'
+import { Splitter } from './Splitter'
 
 const MODES: { id: CompareMode; label: string; hint: string }[] = [
   {
@@ -317,6 +318,7 @@ export function CompareView() {
             empty={!r ? '' : c.selected ? (c.diffLoading ? 'Loading…' : 'No differences') : 'Select a commit or file to see its changes'}
           />
         </div>
+        <Splitter id="compare" kind="grid" min={260} minRest={320} label="Resize the list of commits and files" />
       </div>
     </div>
   )

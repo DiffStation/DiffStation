@@ -3,6 +3,7 @@ import type { BlameCommit, BlameResult, FileHistoryEntry } from '../../../shared
 import { relativeTime } from '../format'
 import { errorMessage, useStore, type FileMode } from '../store'
 import { DiffView } from './DiffView'
+import { Splitter } from './Splitter'
 
 const MAX_SHOWN = 500
 
@@ -43,6 +44,7 @@ export function FileView() {
       ) : (
         <div className="diff empty">Pick a file to see its history or who changed each line</div>
       )}
+      <Splitter id="files" kind="grid" min={180} minRest={360} label="Resize the file list" />
     </div>
   )
 }
@@ -220,6 +222,7 @@ function FileHistoryPane({ path }: { path: string }) {
         )}
         <DiffView text={diff} empty="Select a commit to see how it changed this file" />
       </div>
+      <Splitter id="file-history" kind="grid" min={200} minRest={300} label="Resize the list of commits" />
     </div>
   )
 }

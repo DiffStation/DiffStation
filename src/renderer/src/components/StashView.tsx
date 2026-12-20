@@ -2,6 +2,7 @@ import type { StashEntry } from '../../../shared/api'
 import { relativeTime } from '../format'
 import { useStore } from '../store'
 import { DiffView } from './DiffView'
+import { Splitter } from './Splitter'
 
 function stashTitle(s: StashEntry): string {
   return s.message || (s.baseSubject ? `WIP on “${s.baseSubject}”` : 'Unnamed stash')
@@ -100,6 +101,7 @@ export function StashView() {
         )}
         <DiffView text={selected ? diff : ''} empty="Select a stash to see its changes" />
       </div>
+      <Splitter id="stashes" kind="grid" min={220} minRest={320} label="Resize the stash list" />
     </div>
   )
 }

@@ -5,6 +5,7 @@ import { KIND_LABEL } from '../../../shared/hosting'
 import { accountFor, GITHUB_HOST, hostLabel, newIssueUrl, repoHost } from '../githubHosts'
 import { useStore } from '../store'
 import { useRepoHost } from '../useRepoHost'
+import { Splitter } from './Splitter'
 
 const STATE_LABEL: Record<Issue['state'], string> = { open: 'Open', closed: 'Closed', not_planned: 'Not planned' }
 
@@ -274,6 +275,7 @@ export function IssuesView() {
           <div className="diff empty">{issues.detailLoading ? 'Loading…' : 'Select an issue'}</div>
         )}
       </div>
+      <Splitter id="issues" kind="grid" min={280} minRest={320} label="Resize the issue list" />
     </div>
   )
 }

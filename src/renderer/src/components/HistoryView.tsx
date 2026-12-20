@@ -8,6 +8,7 @@ import { hostLabel, isHosted, repoHost } from '../githubHosts'
 import { dragBranch, dropOnBranch } from './BranchDrop'
 import { ContextMenu, type MenuItem } from './ContextMenu'
 import { DiffView } from './DiffView'
+import { Splitter } from './Splitter'
 
 const ROW_H = 30
 const LANE_W = 16
@@ -588,6 +589,7 @@ export function HistoryView() {
           items={menuItems(menu.commit)}
         />
       )}
+      <Splitter id="history" kind="grid" min={320} minRest={300} label="Resize the commit list" />
     </div>
   )
 }
