@@ -49,8 +49,9 @@ export function ChangesPanel() {
   const selection = useStore((s) => s.selection)
   const busy = useStore((s) => s.busy)
   const identity = useStore((s) => s.identity)
-  const { select, run, setDialog, openFile } = useStore.getState()
+  const { select, run, setDialog, openFile, savePatch, copyPatch, openPatch } = useStore.getState()
   const [fileMenu, setFileMenu] = useState<{ file: FileStatus; x: number; y: number; from: HTMLElement } | null>(null)
+  const [panelMenu, setPanelMenu] = useState<{ x: number; y: number; from: HTMLElement } | null>(null)
   const api = window.api
 
   // The message is kept in the store, per repository, so it survives switching views (and issues can add to it).
@@ -199,6 +200,20 @@ export function ChangesPanel() {
         <div className="panel-head">
           <h2>
             <Icon name="changes" /> Uncommitted changes
+            <button
+              type="button"
+              className="ghost icon-only panel-more"
+              aria-label="More: patches"
+              aria-haspopup="menu"
+              aria-expanded={!!panelMenu}
+              title="Save your changes as a patch, or apply one"
+              onClick={(e) => {
+                const r = e.currentTarget.getBoundingClientRect()
+                setPanelMenu({ x: r.right - 220, y: r.bottom + 2, from: e.currentTarget })
+              }}
+            >
+              <Icon name="more" />
+            </button>
           </h2>
           <span className="muted">
             {files.length === 0 ? 'Nothing to commit' : `${files.length} ${files.length === 1 ? 'file' : 'files'} on ${status?.branch.head ?? 'HEAD'}`}
@@ -229,9 +244,11 @@ export function ChangesPanel() {
             <ul className="file-list">{staged.map((f) => fileRow(f, true))}</ul>
           </section>
 
-          {operation?.kind === 'rebase' ? (
+          {operation?.kind === 'rebase' || operation?.kind === 'am' ? (
             <p className="commit-box muted">
-              A rebase is in progress: resolve the conflicts, then use “Continue rebase” above.
+              {operation.kind === 'rebase'
+                ? 'A rebase is in progress: resolve the conflicts, then use “Continue rebase” above.'
+                : 'Patches are being applied: fix the one that stopped and stage the result, then use “Continue applying patches” above (it makes the commit).'}
             </p>
           ) : (
             <form
@@ -318,6 +335,29 @@ export function ChangesPanel() {
           )}
           <Splitter id="changes-lists" kind="height" min={70} minRest={150} label="Resize the unstaged and staged lists" />
         </div>
+      {panelMenu && (
+        <ContextMenu
+          x={panelMenu.x}
+          y={panelMenu.y}
+          label="Patches"
+          onClose={() => {
+            panelMenu.from.focus()
+            setPanelMenu(null)
+          }}
+          items={[
+            {
+              label: 'Save all changes as a patch…',
+              hint: files.length ? 'Staged and unstaged, new files included' : 'No changes',
+              disabled: files.length === 0,
+              onSelect: () => void savePatch({ kind: 'changes', which: 'all' })
+            },
+            { label: 'Save staged changes as a patch…', disabled: staged.length === 0, onSelect: () => void savePatch({ kind: 'changes', which: 'staged' }) },
+            { label: 'Save unstaged changes as a patch…', disabled: unstaged.length === 0, onSelect: () => void savePatch({ kind: 'changes', which: 'unstaged' }) },
+            { label: 'Copy all changes as a patch', disabled: files.length === 0, onSelect: () => void copyPatch({ kind: 'changes', which: 'all' }) },
+            { label: 'Apply a patch…', separator: true, hint: 'Or drop a .patch file on the window', disabled: !!busy, onSelect: () => void openPatch() }
+          ]}
+        />
+      )}
       {fileMenu && (
         <ContextMenu
           x={fileMenu.x}

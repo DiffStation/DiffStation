@@ -4772,3 +4772,146 @@ button.tool-more {
     display: none;
   }
 }
+
+/* Patches */
+.panel-head h2 .panel-more {
+  margin-left: auto;
+}
+.panel-head h2 .panel-more .icon-svg {
+  color: var(--muted);
+}
+.compare-patch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+.compare-actions + .compare-patch {
+  margin-left: 0;
+}
+.patch-dialog {
+  width: min(620px, calc(100vw - 48px));
+  max-height: calc(100vh - 48px);
+}
+.patch-dialog form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.patch-dialog h2 {
+  margin-bottom: 4px;
+}
+.patch-dialog h3 {
+  margin: 0 0 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.patch-dialog .diff-added {
+  color: var(--add);
+}
+.patch-dialog .diff-removed {
+  color: var(--del, var(--danger-text));
+}
+.patch-file {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.patch-list ol,
+.patch-list ul {
+  margin: 0;
+  padding: 4px 0;
+  list-style: none;
+  max-height: 150px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+}
+.patch-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 10px;
+  min-width: 0;
+  font-size: 12px;
+}
+.patch-list ol {
+  counter-reset: patch;
+}
+.patch-list ol li::before {
+  counter-increment: patch;
+  content: counter(patch);
+  color: var(--faint);
+  min-width: 1.5em;
+  text-align: right;
+}
+.patch-subject,
+.patch-path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.patch-path {
+  font-family: var(--mono, monospace);
+}
+.patch-list .file-delta {
+  display: inline-flex;
+  gap: 6px;
+  flex: none;
+}
+.patch-check {
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--ok-line);
+}
+.patch-check.warn {
+  border-color: var(--warn-line);
+  background: var(--warn-bg);
+  color: var(--warn-text);
+}
+.patch-problem {
+  margin: 0;
+  max-height: 100px;
+  overflow: auto;
+  padding: 6px 10px;
+  font-size: 11px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  border-radius: 6px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+.patch-dialog .stash-mode .check {
+  flex-direction: row;
+  align-items: flex-start;
+  color: var(--text);
+}
+.patch-dialog .stash-mode input {
+  margin-top: 2px;
+}
+.patch-threeway {
+  margin-top: 4px;
+}
+.patch-pick {
+  display: grid;
+  grid-template-columns: 3em auto 1fr;
+  align-items: center;
+  gap: 10px;
+}
+.patch-pick-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.patch-dialog p.warn {
+  margin: 0;
+  color: var(--warn-text);
+}

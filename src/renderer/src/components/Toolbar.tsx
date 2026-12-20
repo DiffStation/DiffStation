@@ -320,7 +320,16 @@ export function Toolbar() {
             publishItem(remotes, !!busy, () => setDialog('publish')),
             forkItem(remotes, !!busy, () => setDialog('fork')),
             {
+              label: 'Apply a patch…',
+              separator: true,
+              hint: 'From a .patch or .diff file; you can also drop one on the window',
+              disabled: !!busy,
+              onSelect: () => void useStore.getState().openPatch()
+            },
+            { label: 'Patch from two files…', hint: 'Compare any two files and save the difference', onSelect: () => setDialog('filesPatch') },
+            {
               label: 'Remove from list…',
+              separator: true,
               hint: 'Files on disk are not touched',
               onSelect: () => {
                 if (confirm('Remove this repository from GitDesk? Files on disk are not touched.')) void removeCurrentRepo()

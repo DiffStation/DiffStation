@@ -176,7 +176,9 @@ export function GraphView() {
     openBranchDialog,
     deleteTag,
     pushTag,
-    openCompare
+    openCompare,
+    savePatch,
+    copyPatch
   } = useStore.getState()
   const layout = useMemo(() => new GraphLayout(commits), [commits])
   const [menu, setMenu] = useState<{ commit: Commit; x: number; y: number; from: HTMLElement } | null>(null)
@@ -472,6 +474,10 @@ export function GraphView() {
       })
     }
 
+    items.push(
+      { label: 'Save as patch…', separator: true, hint: 'A .patch file with its author, date and message', onSelect: () => void savePatch({ kind: 'commit', sha: c.sha }) },
+      { label: 'Copy as patch', onSelect: () => void copyPatch({ kind: 'commit', sha: c.sha }) }
+    )
     items.push({ label: 'Copy commit ID', separator: true, onSelect: () => copySha(c) })
     if (searching) items.push({ label: 'Show in graph', onSelect: () => showInGraph(c) })
     return items
@@ -704,6 +710,9 @@ export function GraphView() {
                     onClick={() => openReset(selected)}
                   >
                     <Icon name="reset" /> Reset…
+                  </button>
+                  <button title="Save this commit as a .patch file (author, date and message kept)" onClick={() => void savePatch({ kind: 'commit', sha: selected.sha })}>
+                    <Icon name="patch" /> Patch…
                   </button>
                 </>
               }

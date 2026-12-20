@@ -28,6 +28,7 @@ import { StashView } from './components/StashView'
 import { TextDialog } from './components/TextDialog'
 import { Toolbar } from './components/Toolbar'
 import { RepoTabs } from './components/RepoTabs'
+import { ApplyPatchDialog, FilesPatchDialog } from './components/PatchDialogs'
 import { TerminalPanel } from './components/TerminalPanel'
 import { Splitter } from './components/Splitter'
 import { Welcome } from './components/Welcome'
@@ -139,7 +140,26 @@ export function App() {
   }, [init, refresh, setDialog])
 
   return (
-    <div className="app">
+    <div
+      className="app"
+      // A patch file dropped on the window: offer to apply it.
+      onDragOver={(e) => {
+        if (repoId && e.dataTransfer.types.includes('Files')) {
+          e.preventDefault()
+          e.dataTransfer.dropEffect = 'copy'
+        }
+      }}
+      onDrop={(e) => {
+        const file = e.dataTransfer.files[0]
+        if (!repoId || !file) return
+        e.preventDefault()
+        if (!/\.(patch|diff|eml|mbox|txt)$/i.test(file.name)) {
+          setNotice(`${file.name} doesn’t look like a patch: drop a .patch or .diff file to apply it.`)
+          return
+        }
+        void file.text().then((text) => useStore.getState().openPatch({ name: file.name, text }))
+      }}
+    >
       <RepoTabs />
       <Toolbar />
       {error && (
@@ -194,6 +214,8 @@ export function App() {
       {dialog === 'clone' && <CloneDialog onClose={() => setDialog(null)} />}
       {dialog === 'identity' && <IdentityDialog />}
       {dialog === 'stash' && <StashDialog />}
+      {dialog === 'applyPatch' && <ApplyPatchDialog />}
+      {dialog === 'filesPatch' && <FilesPatchDialog />}
       {dialog === 'reset' && <ResetDialog />}
       {dialog === 'renameBranch' && <RenameBranchDialog />}
       {dialog === 'deleteBranch' && <DeleteBranchDialog />}

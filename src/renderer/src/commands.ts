@@ -143,6 +143,20 @@ export function buildCommands(s: State): Command[] {
       run: () => s.setDialog('stash')
     })
     add({
+      id: 'patch:save-changes',
+      group: 'Changes',
+      title: 'Save changes as a patch…',
+      keywords: 'patch diff export uncommitted',
+      disabled: !files.length ? 'There are no changes' : busy,
+      run: () => void s.savePatch({ kind: 'changes', which: 'all' })
+    })
+    add({ id: 'patch:apply', group: 'Changes', title: 'Apply a patch…', keywords: 'patch diff import am mbox', disabled: busy, run: () => void s.openPatch() })
+    add({ id: 'patch:files', group: 'Changes', title: 'Patch from two files…', keywords: 'patch diff compare files', run: () => s.setDialog('filesPatch') })
+    if (s.selection?.kind === 'commit') {
+      const sha = s.selection.sha
+      add({ id: 'patch:commit', group: 'History', title: `Save commit ${sha.slice(0, 7)} as a patch…`, keywords: 'patch format-patch export', run: () => void s.savePatch({ kind: 'commit', sha }) })
+    }
+    add({
       id: 'search',
       group: 'History',
       title: 'Search commits',

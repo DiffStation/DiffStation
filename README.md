@@ -25,6 +25,7 @@ Built with Electron, React, TypeScript and [dugite](https://github.com/desktop/d
 - **GitLab, Gitea / Forgejo and Bitbucket Cloud**: sign in with an access token (Settings → Accounts). Merge and pull requests, issues, publishing, forking, the clone list and HTTPS sign-in work there too, on gitlab.com, Codeberg, bitbucket.org or a company's own GitLab or Gitea server. See [docs/OTHER_HOSTS.md](docs/OTHER_HOSTS.md).
 - **Terminal**: a built-in terminal under the views (Ctrl+` or the Terminal button), in tabs, opened in the repository's folder. Pick the shell in Settings → Terminal.
 - **Windows**: right-click a folder in File Explorer → "Open in GitDesk" (on Windows 11 under "Show more options"; switch it in Settings → Windows), recent repositories in the taskbar jump list, and `GitDesk.exe <folder>` from a terminal. Paths longer than 260 characters work.
+- **Patches**: save a commit, a branch's commits (Compare), your uncommitted changes or the difference between any two files as a `.patch` file, or copy it. Apply one from the repository menu or by dropping it on the window: GitDesk shows its commits and files and whether it applies, then makes the commits (`git am`, keeping authors and messages) or only changes the files, with an optional 3-way merge.
 - **Themes**: dark, light, and high-contrast dark and light (Settings → Appearance, or the command palette). "System" follows Windows' light or dark setting, and switches to high contrast when a Windows contrast theme is on.
 
 See [docs/ROADMAP.md](docs/ROADMAP.md) for what comes next.
@@ -59,6 +60,7 @@ src/
     git/exec.ts        Runs Git (dugite) + per-repo command queue
     git/commands.ts    status, diff, stage, commit, log, branches, fetch/pull/push…
     git/parse.ts       Parsers for porcelain v2 / log / for-each-ref output
+    git/patch.ts       Make patches (format-patch / diff) and apply them (am / apply)
     git/credentials.ts Each account's token for Git, for its own host only
     github/auth.ts     GitHub Device Flow sign-in, Enterprise token sign-in, token storage
     github/hosts.ts    github.com and the Enterprise host: remote URL parsing, API addresses

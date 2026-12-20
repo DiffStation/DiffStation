@@ -5,7 +5,8 @@ const NAMES: Record<RepoOperation['kind'], string> = {
   merge: 'Merge',
   rebase: 'Rebase',
   'cherry-pick': 'Cherry-pick',
-  revert: 'Revert'
+  revert: 'Revert',
+  am: 'Applying patches'
 }
 
 /** Shown while a merge / rebase / cherry-pick / revert waits for conflicts to be resolved. */
@@ -27,12 +28,27 @@ export function OperationBanner({ operation, conflicts }: { operation: RepoOpera
           ? `${conflicts} conflicted file${conflicts === 1 ? '' : 's'}: select one to resolve it.`
           : operation.kind === 'merge'
             ? 'All conflicts resolved: commit below or continue.'
+            : operation.kind === 'am'
+              ? 'A patch didn’t apply. Resolve its conflicts (or make the changes by hand) and stage them, then continue; or skip it.'
             : 'All conflicts resolved: continue when ready.'}
       </span>
       <span className="operation-actions">
         <button className="small danger" disabled={!!busy} onClick={abort}>
           Abort {name.toLowerCase()}
         </button>
+        {operation.kind === 'am' && (
+          <button
+            className="small"
+            disabled={!!busy}
+            title="Leave out the patch that doesn't apply and go on with the next one"
+            onClick={() => {
+              if (!confirm('Skip this patch?\n\nIts changes and its commit are left out.')) return
+              void run('Skipping patch', (id) => window.api.amSkip(id))
+            }}
+          >
+            Skip this patch
+          </button>
+        )}
         {operation.kind === 'rebase' && (
           <button
             className="small"

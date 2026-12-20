@@ -1,4 +1,4 @@
-// Conflict resolution and in-progress operations (merge, rebase, cherry-pick, revert).
+// Conflict resolution and in-progress operations (merge, rebase, cherry-pick, revert, am).
 import { existsSync, promises as fs } from 'node:fs'
 import { join, resolve, sep } from 'node:path'
 import type { ConflictInfo, ConflictSide, RepoOperation } from '../../shared/api'
@@ -19,7 +19,10 @@ async function gitDir(repo: string): Promise<string> {
 export async function currentOperation(repo: string): Promise<RepoOperation | null> {
   const dir = await gitDir(repo)
   const has = (name: string) => existsSync(join(dir, name))
-  const kind = has('rebase-merge') || has('rebase-apply')
+  // git am keeps its state in rebase-apply too, marked by an "applying" file.
+  const kind = has('rebase-apply/applying')
+    ? 'am'
+    : has('rebase-merge') || has('rebase-apply')
     ? 'rebase'
     : has('MERGE_HEAD')
       ? 'merge'
@@ -108,18 +111,19 @@ const OPERATION_COMMAND: Record<RepoOperation['kind'], string> = {
   merge: 'merge',
   rebase: 'rebase',
   'cherry-pick': 'cherry-pick',
-  revert: 'revert'
+  revert: 'revert',
+  am: 'am'
 }
 
 export async function abortOperation(repo: string): Promise<void> {
   const op = await currentOperation(repo)
-  if (!op) throw new Error('No merge, rebase, cherry-pick or revert is in progress')
+  if (!op) throw new Error('No merge, rebase, cherry-pick, revert or patch is in progress')
   await git([OPERATION_COMMAND[op.kind], '--abort'], repo)
 }
 
 export async function continueOperation(repo: string): Promise<void> {
   const op = await currentOperation(repo)
-  if (!op) throw new Error('No merge, rebase, cherry-pick or revert is in progress')
+  if (!op) throw new Error('No merge, rebase, cherry-pick, revert or patch is in progress')
   if (op.kind === 'cherry-pick' || op.kind === 'revert') {
     const nothingStaged = (await git(['diff', '--cached', '--name-only'], repo)).trim() === ''
     if (nothingStaged) {
@@ -134,6 +138,8 @@ export async function continueOperation(repo: string): Promise<void> {
   } catch (e) {
     // A rebase that moves on and stops at the next conflicting commit has not failed.
     if (op.kind === 'rebase' && (await currentOperation(repo))?.kind === 'rebase' && (await hasConflicts(repo))) return
+    // The same for git am stopping at the next patch that doesn't apply.
+    if (op.kind === 'am' && (await currentOperation(repo))?.kind === 'am') return
     throw e
   }
 }

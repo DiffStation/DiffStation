@@ -63,6 +63,33 @@ if (!('api' in window)) {
     async chooseFolder(title, defaultPath) {
       return askFolder(`${title}\n(Type the full path of an existing folder.)`, defaultPath ?? '~')
     },
+    // A browser saves by downloading, and opens with a file input.
+    async saveTextFile(_title, name, text) {
+      const url = URL.createObjectURL(new Blob([text], { type: 'text/x-patch' }))
+      const a = document.createElement('a')
+      a.href = url
+      a.download = name
+      document.body.append(a)
+      a.click()
+      a.remove()
+      setTimeout(() => URL.revokeObjectURL(url), 10_000)
+      return true
+    },
+    copyText: (text) => navigator.clipboard.writeText(text),
+    openTextFile(_title, kind) {
+      return new Promise((resolve, reject) => {
+        const input = document.createElement('input')
+        input.type = 'file'
+        if (kind === 'patch') input.accept = '.patch,.diff,.eml,.mbox,.txt,text/x-patch,text/x-diff,text/plain'
+        input.onchange = () => {
+          const file = input.files?.[0]
+          if (!file) return resolve(null)
+          file.text().then((text) => resolve({ name: file.name, text }), reject)
+        }
+        input.oncancel = () => resolve(null)
+        input.click()
+      })
+    },
     onProgress(listener) {
       listeners.add(listener)
       return () => {

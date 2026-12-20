@@ -197,6 +197,10 @@ const handlers: Record<keyof GitDesktopApi, (...args: never[]) => Promise<unknow
   cloneRepo: (url: string, parent: string) => core.cloneInto(url, folder(parent)),
   // The page asks for folder paths itself (webApi.ts), so this is never called.
   chooseFolder: async () => null,
+  // The page saves and opens files itself (a download, a file input: webApi.ts), so these are never called.
+  saveTextFile: async () => false,
+  openTextFile: async () => null,
+  copyText: async () => undefined,
   async openInFileManager(repoId: string) {
     const repo = await repos.getRepo(repoId)
     const opener = process.platform === 'win32' ? 'explorer' : process.platform === 'darwin' ? 'open' : 'xdg-open'

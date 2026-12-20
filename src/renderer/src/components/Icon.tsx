@@ -33,7 +33,8 @@ const PATHS = {
   copy: 'M5.5 5.5h8v8h-8zM10.5 5.5v-3h-8v8h3',
   cherry: 'M5 13.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5ZM11.5 12a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5ZM5 8.5C6 5 8 3 11 2.5M11.5 7c-.5-2-.5-3.5-.5-4.5',
   revert: 'M3 8a5 5 0 1 0 1.5-3.5M3 2.5v3h3',
-  reset: 'M8 2v6M4 8a4 4 0 1 0 8 0M2.5 13.5h11'
+  reset: 'M8 2v6M4 8a4 4 0 1 0 8 0M2.5 13.5h11',
+  patch: 'M4 1.5h5.5L12.5 4.5v10h-8.5zM9.5 1.5v3h3M6.5 8.5h3M8 7v3M6.5 12h3'
 } as const
 
 export type IconName = keyof typeof PATHS

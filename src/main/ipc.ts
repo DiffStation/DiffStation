@@ -1,6 +1,8 @@
 // Desktop (Electron) API: the shared core plus native folder pickers, the file manager,
 // the system trash, and signing in to GitHub, GitLab, Gitea and Bitbucket.
-import { app, BrowserWindow, dialog, ipcMain, nativeTheme, shell, type OpenDialogOptions } from 'electron'
+import { promises as fs } from 'node:fs'
+import { basename } from 'node:path'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme, shell, type OpenDialogOptions, type SaveDialogOptions } from 'electron'
 import { API_METHODS, LAUNCH_CHANNEL, TERMINAL_CHANNEL, PROGRESS_CHANNEL, REPO_CHANGED_CHANNEL, UPDATE_CHANNEL, type GitDesktopApi, type UpdateStatus, type ThemeSetting } from '../shared/api'
 import { createCore } from './core'
 import * as github from './github/auth'
@@ -83,6 +85,49 @@ const handlers: GitDesktopApi = {
       'Choose',
       typeof defaultPath === 'string' ? defaultPath : null
     )
+  },
+
+  async saveTextFile(title, name, text) {
+    if (typeof text !== 'string') throw new Error('Nothing to save')
+    const win = BrowserWindow.getFocusedWindow()
+    const safe = typeof name === 'string' ? basename(name.replace(/\\/g, '/')) : 'patch.patch'
+    const opts: SaveDialogOptions = {
+      title: typeof title === 'string' ? title : 'Save',
+      defaultPath: safe,
+      filters: [
+        { name: 'Patches', extensions: ['patch', 'diff'] },
+        { name: 'All files', extensions: ['*'] }
+      ]
+    }
+    const result = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts)
+    if (result.canceled || !result.filePath) return false
+    await fs.writeFile(result.filePath, text)
+    return true
+  },
+
+  async copyText(text) {
+    if (typeof text !== 'string') throw new Error('Nothing to copy')
+    clipboard.writeText(text)
+  },
+  async openTextFile(title, kind) {
+    const win = BrowserWindow.getFocusedWindow()
+    const opts: OpenDialogOptions = {
+      title: typeof title === 'string' ? title : 'Open',
+      properties: ['openFile'],
+      filters:
+        kind === 'patch'
+          ? [
+              { name: 'Patches', extensions: ['patch', 'diff', 'eml', 'mbox', 'txt'] },
+              { name: 'All files', extensions: ['*'] }
+            ]
+          : [{ name: 'All files', extensions: ['*'] }]
+    }
+    const result = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
+    const path = result.canceled ? undefined : result.filePaths[0]
+    if (!path) return null
+    const stat = await fs.stat(path)
+    if (stat.size > 100 * 1024 * 1024) throw new Error(`${basename(path)} is too large`)
+    return { name: basename(path), text: await fs.readFile(path, 'utf8') }
   },
 
   async updateSettings(changes) {

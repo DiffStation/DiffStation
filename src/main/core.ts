@@ -39,6 +39,7 @@ import * as publishCmd from './hosting/publish'
 import { kindOf } from './hosting/hosts'
 import * as pick from './git/pick'
 import * as interactive from './git/interactiveRebase'
+import * as patch from './git/patch'
 import * as rebaseCmd from './git/rebase'
 import * as resetCmd from './git/reset'
 import * as searchCmd from './git/search'
@@ -80,6 +81,9 @@ export type CoreHandlers = Omit<
   | 'cloneRepo'
   | 'chooseFolder'
   | 'openInFileManager'
+  | 'saveTextFile'
+  | 'openTextFile'
+  | 'copyText'
   | 'githubAccount'
   | 'githubSignInStart'
   | 'githubSignInWait'
@@ -389,6 +393,10 @@ export function createCore(host: Host) {
     interactiveRebasePreview: inRepo(interactive.preview),
     interactiveRebase: inRepo(interactive.interactiveRebase),
     rebaseSkip: inRepo(rebaseCmd.skip),
+    amSkip: inRepo(patch.amSkip),
+    createPatch: inRepo(patch.createPatch),
+    inspectPatch: inRepo(patch.inspectPatch),
+    applyPatch: inRepo(patch.applyPatch),
     cherryPick: inRepo(pick.cherryPick),
     revertCommit: inRepo(pick.revert),
     resetPreview: inRepo(resetCmd.preview),

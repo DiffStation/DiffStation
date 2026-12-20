@@ -1,7 +1,11 @@
 import { create } from 'zustand'
 import { LOG_MAX, LOG_PAGE } from '../../shared/api'
 import type {
+  PatchApplyResult,
   TerminalShell,
+  PatchApplyRequest,
+  PatchInfo,
+  PatchSource,
   AppSettings,
   Branch,
   BranchRef,
@@ -57,7 +61,7 @@ import { disposeTerminal, focusTerminal, setTerminalHooks, terminalExited, write
 
 export type View = 'changes' | 'history' | 'stashes' | 'files' | 'pulls' | 'issues' | 'compare'
 export type FileMode = 'history' | 'blame'
-export type Dialog = null | 'clone' | 'branch' | 'identity' | 'stash' | 'reset' | 'renameBranch' | 'deleteBranch' | 'rebase' | 'forcePush' | 'settings' | 'createRef' | 'interactiveRebase' | 'createPull' | 'palette' | 'shortcuts' | 'publish' | 'fork'
+export type Dialog = null | 'applyPatch' | 'filesPatch' | 'clone' | 'branch' | 'identity' | 'stash' | 'reset' | 'renameBranch' | 'deleteBranch' | 'rebase' | 'forcePush' | 'settings' | 'createRef' | 'interactiveRebase' | 'createPull' | 'palette' | 'shortcuts' | 'publish' | 'fork'
 
 /** Git's errors when it doesn't know who you are (no user.name / user.email). */
 const MISSING_IDENTITY = /Please tell me who you are|unable to auto-detect email|empty ident name|Author identity unknown/i
@@ -291,6 +295,15 @@ interface State {
    * With `undo`, a successful action that changed something is added to the undo history.
    */
   run(label: string, action: (repoId: string) => Promise<unknown>, undo?: UndoSpec): Promise<boolean>
+  /** Make a patch and save it to a file the user picks. */
+  savePatch(source: PatchSource): Promise<void>
+  /** Make a patch and put it on the clipboard. */
+  copyPatch(source: PatchSource): Promise<void>
+  /** The patch file being applied: what it holds (for the apply dialog). */
+  patchToApply: { name: string; text: string; info: PatchInfo } | null
+  /** Pick a patch file (or take one dropped on the window) and show what applying it would do. */
+  openPatch(file?: { name: string; text: string }): Promise<void>
+  applyPatch(request: PatchApplyRequest): Promise<boolean>
   /** Undo / redo the newest recorded action. */
   undo(): Promise<void>
   redo(): Promise<void>
@@ -457,6 +470,12 @@ function savedTabs(): string[] {
 function saveTabs(tabs: string[]): string[] {
   localStorage.setItem(TABS_KEY, JSON.stringify(tabs))
   return tabs
+}
+
+/** "2 commits, 5 files" / "3 files". */
+function describePatch(commits: number, files: number): string {
+  const f = `${files} ${files === 1 ? 'file' : 'files'}`
+  return commits ? `${commits} ${commits === 1 ? 'commit' : 'commits'}, ${f}` : f
 }
 
 export function errorMessage(e: unknown): string {
@@ -962,6 +981,74 @@ The repository changed since, so nothing was changed. The undo history was clear
       return ok
     },
 
+    async savePatch(source) {
+      const { repoId } = get()
+      if (!repoId) return
+      set({ error: null, notice: null, noticeAction: null })
+      try {
+        const patch = await api.createPatch(repoId, source)
+        if (!(await api.saveTextFile('Save patch', patch.name, patch.text))) return
+        set({ notice: `Saved the patch (${describePatch(patch.commits, patch.files)}).` })
+      } catch (e) {
+        set({ error: errorMessage(e) })
+      }
+    },
+
+    async copyPatch(source) {
+      const { repoId } = get()
+      if (!repoId) return
+      set({ error: null, notice: null, noticeAction: null })
+      try {
+        const patch = await api.createPatch(repoId, source)
+        await api.copyText(patch.text)
+        set({ notice: `Copied the patch (${describePatch(patch.commits, patch.files)}).` })
+      } catch (e) {
+        set({ error: errorMessage(e) })
+      }
+    },
+
+    async openPatch(given) {
+      const { repoId } = get()
+      if (!repoId) return
+      set({ error: null })
+      try {
+        const file = given ?? (await api.openTextFile('Apply a patch', 'patch'))
+        if (!file) return
+        const info = await api.inspectPatch(repoId, file.text)
+        set({ patchToApply: { ...file, info }, dialog: 'applyPatch' })
+      } catch (e) {
+        set({ error: errorMessage(e) })
+      }
+    },
+
+    async applyPatch(request) {
+      const patch = get().patchToApply
+      if (!patch) return false
+      const out: { result?: PatchApplyResult } = {}
+      const ok = await get().run('Applying the patch', async (id) => {
+        out.result = await api.applyPatch(id, patch.text, request)
+      })
+      const r = out.result
+      if (!ok || !r) return false
+      set({ patchToApply: null, dialog: null })
+      const made = r.commits ? `${r.commits} ${r.commits === 1 ? 'commit' : 'commits'} made from ${patch.name}` : ''
+      if (r.stopped) {
+        get().setView('changes')
+        set({ notice: `${made ? `${made}; then a` : 'A'} patch didn’t apply${r.conflicts ? `: resolve ${r.conflicts} conflicted ${r.conflicts === 1 ? 'file' : 'files'}` : ''}. Continue, skip it or abort from the banner.`
+        })
+      } else if (r.conflicts) {
+        get().setView('changes')
+        set({ notice: `Applied ${patch.name} with a 3-way merge: resolve ${r.conflicts} conflicted ${r.conflicts === 1 ? 'file' : 'files'}.` })
+      } else if (request.mode === 'commits') {
+        get().setView('history')
+        set({ notice: `${made}.` })
+      } else {
+        get().setView('changes')
+        set({ notice: `Applied ${patch.name} to your files${request.mode === 'index' ? ' and staged the changes' : ''}: review and commit them.` })
+      }
+      return true
+    },
+
     history: { undo: [], redo: [] },
     undo: () => undoRedo('undo'),
     redo: () => undoRedo('redo'),
@@ -1182,6 +1269,7 @@ The repository changed since, so nothing was changed. The undo history was clear
     issueSuggest: null,
     commitDrafts: {},
     tabs: [],
+    patchToApply: null,
     branchNameDraft: null,
     compare: NO_COMPARE,
     drop: null,

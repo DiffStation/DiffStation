@@ -50,7 +50,8 @@ export interface BranchState {
 }
 
 export interface RepoOperation {
-  kind: 'merge' | 'rebase' | 'cherry-pick' | 'revert'
+  /** am: applying email patches (git am) stopped at one that doesn't apply. */
+  kind: 'merge' | 'rebase' | 'cherry-pick' | 'revert' | 'am'
   /** Git's prepared commit message (MERGE_MSG), if any. */
   message: string | null
   /** For a rebase: the branch being rebased (HEAD is detached meanwhile). */
@@ -351,6 +352,55 @@ export interface ForcePushPreview {
  * direct: the plain difference between the two snapshots (base..head).
  */
 export type CompareMode = 'since-split' | 'direct'
+
+/** What a patch is made from. */
+export type PatchSource =
+  /** One commit, as an email patch (author, date and message kept). */
+  | { kind: 'commit'; sha: string }
+  /** What head has that base doesn't: one email patch per commit (series), or one diff, per the compare mode. */
+  | { kind: 'range'; base: string; head: string; format: 'series' | 'diff'; mode: CompareMode }
+  /** Uncommitted changes: staged, unstaged (new files included), or both. */
+  | { kind: 'changes'; which: 'staged' | 'unstaged' | 'all' }
+  /** Two files' contents (read by the page), compared. */
+  | { kind: 'files'; a: { name: string; text: string }; b: { name: string; text: string } }
+
+export interface PatchFile {
+  /** The patch, ready to save. */
+  text: string
+  /** A file name to suggest, e.g. 0001-fix-the-thing.patch. */
+  name: string
+  /** Email patches in it (0 for a plain diff). */
+  commits: number
+  files: number
+}
+
+/** What a patch file holds and whether it applies here. */
+export interface PatchInfo {
+  /** email: format-patch output (can become commits); diff: changes only. */
+  format: 'email' | 'diff'
+  commits: { subject: string; author: string; date: string | null }[]
+  files: { path: string; oldPath?: string; change: 'A' | 'D' | 'R' | 'M'; added: number; removed: number; binary: boolean }[]
+  /** Why the changes don't apply to the working copy as it is (null: they do). */
+  problem: string | null
+  /** With problem set: whether a 3-way merge can apply them (leaving conflicts to resolve, if any). */
+  threeWay: boolean
+}
+
+export interface PatchApplyRequest {
+  /** commits: git am (email patches only); worktree: change the files; index: change and stage them. */
+  mode: 'commits' | 'worktree' | 'index'
+  /** Fall back on a 3-way merge when the patch doesn't apply cleanly. */
+  threeWay: boolean
+}
+
+export interface PatchApplyResult {
+  /** Commits made (mode commits). */
+  commits: number
+  /** Files left with conflicts to resolve. */
+  conflicts: number
+  /** git am stopped at a patch that doesn't apply: an operation is in progress. */
+  stopped: boolean
+}
 
 export interface CompareSide {
   /** As entered: a branch, remote branch, tag or commit id. */
@@ -946,6 +996,21 @@ export interface GitDesktopApi {
   /** Reorder, reword, squash, fixup or drop commits. Conflicts are a result, not an error. */
   interactiveRebase(repoId: string, plan: InteractiveRebasePlan): Promise<RebaseResult>
   rebaseSkip(repoId: string): Promise<void>
+  /** Skip the email patch git am stopped at and go on with the next one. */
+  amSkip(repoId: string): Promise<void>
+
+  // Patches
+  /** Make a patch (the page saves it, or copies it). */
+  createPatch(repoId: string, source: PatchSource): Promise<PatchFile>
+  /** Read a patch: its commits and files, and whether it applies to the working copy. */
+  inspectPatch(repoId: string, text: string): Promise<PatchInfo>
+  applyPatch(repoId: string, text: string, request: PatchApplyRequest): Promise<PatchApplyResult>
+  /** Save text to a file the user picks (a native save dialog); false if cancelled. */
+  saveTextFile(title: string, name: string, text: string): Promise<boolean>
+  /** Let the user pick a text file (a native open dialog); null if cancelled. */
+  openTextFile(title: string, kind: 'patch' | 'any'): Promise<{ name: string; text: string } | null>
+  /** Put text on the clipboard (works whether or not the window has focus). */
+  copyText(text: string): Promise<void>
   /** Undo a local delete. */
   restoreBranch(repoId: string, name: string, sha: string, upstream: string | null): Promise<void>
   /** Commits only on a and only on b. */
@@ -1117,6 +1182,13 @@ export const API_METHODS = [
   'interactiveRebasePreview',
   'interactiveRebase',
   'rebaseSkip',
+  'amSkip',
+  'createPatch',
+  'inspectPatch',
+  'applyPatch',
+  'saveTextFile',
+  'openTextFile',
+  'copyText',
   'cherryPick',
   'revertCommit',
   'resetPreview',

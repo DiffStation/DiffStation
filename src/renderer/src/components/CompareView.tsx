@@ -4,6 +4,8 @@ import { CHANGE_LABELS, relativeTime } from '../format'
 import { useStore, type CompareSelection } from '../store'
 import { DiffView } from './DiffView'
 import { Splitter } from './Splitter'
+import { ContextMenu } from './ContextMenu'
+import { Icon } from './Icon'
 
 const MODES: { id: CompareMode; label: string; hint: string }[] = [
   {
@@ -29,7 +31,8 @@ export function CompareView() {
   const status = useStore((s) => s.status)
   const busy = useStore((s) => s.busy)
   const repoId = useStore((s) => s.repoId)
-  const { runCompare, selectCompare, setCompareTab, mergeBranch, openBranchDialog, showCommitInHistory } = useStore.getState()
+  const { runCompare, selectCompare, setCompareTab, mergeBranch, openBranchDialog, showCommitInHistory, savePatch, copyPatch } = useStore.getState()
+  const [patchMenu, setPatchMenu] = useState<{ x: number; y: number; from: HTMLElement } | null>(null)
 
   // What is typed; compared when submitted (Enter, the button, or a mode change).
   const [base, setBase] = useState(c.base)
@@ -134,6 +137,21 @@ export function CompareView() {
           </span>
         )}
         {actions()}
+        {r.base.sha !== r.head.sha && (
+          <button
+            type="button"
+            className="compare-patch"
+            aria-haspopup="menu"
+            aria-expanded={!!patchMenu}
+            title="Save or copy this comparison as a patch"
+            onClick={(e) => {
+              const rect = e.currentTarget.getBoundingClientRect()
+              setPatchMenu({ x: rect.right - 260, y: rect.bottom + 2, from: e.currentTarget })
+            }}
+          >
+            <Icon name="patch" /> Patch ▾
+          </button>
+        )}
       </div>
     )
   }
@@ -320,6 +338,38 @@ export function CompareView() {
         </div>
         <Splitter id="compare" kind="grid" min={260} minRest={320} label="Resize the list of commits and files" />
       </div>
+      {patchMenu && r && (
+        <ContextMenu
+          x={patchMenu.x}
+          y={patchMenu.y}
+          label="Patch"
+          onClose={() => {
+            patchMenu.from.focus()
+            setPatchMenu(null)
+          }}
+          items={[
+            {
+              label: `Save ${r.head.ref}'s commits as patches…`,
+              hint: r.aheadCount
+                ? `${plural(r.aheadCount, 'commit')}, one email patch each, in one file: apply them with their messages and authors`
+                : `${r.head.ref} has no commits that ${r.base.ref} doesn't`,
+              disabled: r.aheadCount === 0,
+              onSelect: () => void savePatch({ kind: 'range', base: r.base.sha, head: r.head.sha, format: 'series', mode: r.mode })
+            },
+            {
+              label: 'Save as one diff…',
+              hint: r.mode === 'since-split' ? `What ${r.head.ref} changed since it split from ${r.base.ref}` : `Everything from ${r.base.ref} to ${r.head.ref}`,
+              disabled: r.files.length === 0,
+              onSelect: () => void savePatch({ kind: 'range', base: r.base.sha, head: r.head.sha, format: 'diff', mode: r.mode })
+            },
+            {
+              label: 'Copy as one diff',
+              disabled: r.files.length === 0,
+              onSelect: () => void copyPatch({ kind: 'range', base: r.base.sha, head: r.head.sha, format: 'diff', mode: r.mode })
+            }
+          ]}
+        />
+      )}
     </div>
   )
 }
