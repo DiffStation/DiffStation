@@ -27,6 +27,7 @@ import { StashDialog } from './components/StashDialog'
 import { StashView } from './components/StashView'
 import { TextDialog } from './components/TextDialog'
 import { Toolbar } from './components/Toolbar'
+import { RepoTabs } from './components/RepoTabs'
 import { TerminalPanel } from './components/TerminalPanel'
 import { Splitter } from './components/Splitter'
 import { Welcome } from './components/Welcome'
@@ -77,6 +78,12 @@ export function App() {
         return
       }
       if (s.dialog || e.altKey) return
+      // Ctrl+Tab / Ctrl+Shift+Tab: the next / previous repository tab (Ctrl on macOS too, like browsers).
+      if (e.key === 'Tab' && e.ctrlKey && !e.metaKey) {
+        done()
+        void s.cycleTab(e.shiftKey ? -1 : 1)
+        return
+      }
       if (e.key === 'F5' && !mod && !e.shiftKey) {
         done()
         if (s.repoId) void s.refresh()
@@ -133,6 +140,7 @@ export function App() {
 
   return (
     <div className="app">
+      <RepoTabs />
       <Toolbar />
       {error && (
         <div className="error-banner" role="alert">

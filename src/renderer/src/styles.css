@@ -4515,3 +4515,230 @@ button.tool-more {
   line-height: 1.5;
   max-width: 520px;
 }
+
+/* ---- Repository tabs (RepoTabs.tsx): the strip above the toolbar ---- */
+.repo-tabs {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  min-height: 36px;
+  padding: 6px 8px 0;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+  flex: none;
+}
+.repo-tab-list {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.repo-tab-list::-webkit-scrollbar {
+  display: none;
+}
+.repo-tab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 0 1 200px;
+  min-width: 110px;
+  height: 30px;
+  margin-bottom: -1px;
+  border: 1px solid transparent;
+  border-bottom: none;
+  border-radius: 8px 8px 0 0;
+  color: var(--muted);
+}
+.repo-tab:hover {
+  background: var(--hover-bg);
+  color: var(--text);
+}
+.repo-tab.active {
+  background: var(--bg-2);
+  border-color: var(--line);
+  color: var(--strong);
+}
+/* The open tab: an accent line on top, and it joins the toolbar below. */
+.repo-tab.active::before {
+  content: '';
+  position: absolute;
+  top: -1px;
+  left: 10px;
+  right: 10px;
+  height: 2px;
+  border-radius: 0 0 2px 2px;
+  background: var(--accent);
+}
+.repo-tab.active::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 1px;
+  background: var(--bg-2);
+}
+.repo-tab + .repo-tab:not(.active):not(:hover)::after {
+  content: '';
+  position: absolute;
+  left: -2px;
+  top: 8px;
+  bottom: 8px;
+  width: 1px;
+  background: var(--line);
+}
+.repo-tab.active + .repo-tab::after,
+.repo-tab:hover + .repo-tab:not(.active)::after {
+  display: none;
+}
+.repo-tab.drop-before {
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+.repo-tab.drop-after {
+  box-shadow: inset -2px 0 0 var(--accent);
+}
+.repo-tab-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 100%;
+  padding: 0 4px 0 12px;
+  background: none;
+  border: none;
+  border-radius: 8px 0 0 0;
+  color: inherit;
+  text-align: left;
+}
+.repo-tab-main:hover:not(:disabled) {
+  background: none;
+}
+.repo-tab-main .icon-svg {
+  flex: none;
+  color: var(--faint);
+}
+.repo-tab.active .repo-tab-main .icon-svg {
+  color: var(--accent);
+}
+.repo-tab-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.repo-tab.active .repo-tab-name {
+  font-weight: 600;
+}
+.repo-tab-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--mod);
+}
+.repo-tab-close {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin-right: 6px;
+  padding: 0;
+  background: none;
+  border: none;
+  border-radius: 5px;
+  color: var(--muted);
+  opacity: 0;
+}
+.repo-tab:hover .repo-tab-close,
+.repo-tab.active .repo-tab-close,
+.repo-tab-close:focus-visible {
+  opacity: 1;
+}
+.repo-tab-close:hover:not(:disabled) {
+  background: var(--hover-bg);
+  color: var(--strong);
+}
+.repo-tab-add {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 26px;
+  margin-bottom: 3px;
+  padding: 0;
+  background: none;
+  border-color: transparent;
+  border-radius: 6px;
+  color: var(--muted);
+}
+.repo-tab-add:hover:not(:disabled) {
+  color: var(--strong);
+}
+/* With tabs above it, the toolbar no longer needs its own top shadow line. */
+.repo-tabs + .toolbar {
+  border-top: none;
+}
+:root[data-theme^='hc-'] .repo-tab.active {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+@media (forced-colors: active) {
+  .repo-tab.active {
+    border-color: Highlight;
+  }
+  .repo-tab.active::before {
+    background: Highlight;
+  }
+}
+
+/* Start page: recent repositories. */
+.welcome-recent {
+  width: min(560px, 90%);
+  margin-top: 24px;
+}
+.welcome-recent h3 {
+  padding: 0 10px 6px;
+}
+.welcome-recent button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  background: none;
+  border-color: transparent;
+  text-align: left;
+}
+.welcome-recent button:hover:not(:disabled) {
+  background: var(--hover-bg);
+}
+.welcome-recent .icon-svg {
+  flex: none;
+  color: var(--accent);
+}
+.welcome-recent-name {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.welcome-recent-path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  direction: rtl;
+  text-align: left;
+  color: var(--muted);
+  font-size: 12px;
+}
+/* The window's chrome keeps its height; on a short window the page scrolls instead of the
+   toolbar being squeezed (its wrapped row would spill over the content). */
+.toolbar,
+.error-banner,
+.notice-banner {
+  flex: none;
+}

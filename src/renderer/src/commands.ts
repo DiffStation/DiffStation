@@ -266,6 +266,12 @@ export function buildCommands(s: State): Command[] {
     }
 
     // This repository
+    if (s.repoId) {
+      const repoId = s.repoId
+      add({ id: 'tab:close', group: 'Tabs', title: 'Close this tab', keywords: 'repository close', run: () => void s.closeTab(repoId) })
+      add({ id: 'tab:next', group: 'Tabs', title: 'Next tab', keys: 'Ctrl+Tab', keywords: 'repository switch', disabled: s.tabs.length < 2 ? 'Only one tab is open' : undefined, run: () => void s.cycleTab(1) })
+      add({ id: 'tab:prev', group: 'Tabs', title: 'Previous tab', keys: 'Ctrl+Shift+Tab', keywords: 'repository switch', disabled: s.tabs.length < 2 ? 'Only one tab is open' : undefined, run: () => void s.cycleTab(-1) })
+    }
     add({ id: 'refresh', group: 'Repository', title: 'Refresh', keys: 'F5', keywords: 'reload status', run: () => void s.refresh() })
     add({
       id: 'open-folder',

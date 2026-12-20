@@ -69,6 +69,11 @@ export function Toolbar() {
           aria-label="Current repository"
         >
           {repos.length === 0 && <option value="">No repositories</option>}
+          {repos.length > 0 && !repoId && (
+            <option value="" disabled>
+              No repository open
+            </option>
+          )}
           {repos.map((r) => (
             <option key={r.id} value={r.id} title={r.path}>
               {r.name}

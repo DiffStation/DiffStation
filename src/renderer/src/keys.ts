@@ -34,6 +34,14 @@ export const SHORTCUTS: { group: string; items: ShortcutInfo[] }[] = [
     ]
   },
   {
+    group: 'Tabs',
+    items: [
+      { keys: 'Ctrl+Tab', what: 'Next repository tab' },
+      { keys: 'Ctrl+Shift+Tab', what: 'Previous repository tab' },
+      { keys: 'Delete', what: 'Close the focused tab (middle-click also closes)' }
+    ]
+  },
+  {
     group: 'Views',
     items: [
       { keys: 'Mod+1', what: 'Changes' },

@@ -263,6 +263,14 @@ interface State {
   signOut(): Promise<void>
   loadGitHubRepos(): Promise<void>
   selectRepo(id: string): Promise<void>
+  /** Repositories open as tabs, in tab order (remembered between runs). */
+  tabs: string[]
+  /** Close a repository's tab (it stays in the list); closing the open one shows its neighbour. */
+  closeTab(id: string): Promise<void>
+  /** Move a tab to another place in the strip. */
+  moveTab(id: string, to: number): void
+  /** Show the next (1) or previous (-1) tab, wrapping around. */
+  cycleTab(step: 1 | -1): Promise<void>
   /** Reload everything: status, branches, history, stashes. */
   refresh(): Promise<void>
   /** Load more of History (twice as many as now), if there are more. */
@@ -430,6 +438,20 @@ const NO_TERMINAL: TerminalState = { open: false, tabs: [], active: null, starti
 // What GitDesk was started with: taken once, even when init() runs twice (StrictMode).
 let launches: Promise<LaunchResult[]> | null = null
 const LAST_REPO_KEY = 'gitdesk.lastRepo'
+const TABS_KEY = 'gitdesk.tabs'
+
+function savedTabs(): string[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(TABS_KEY) ?? '[]')
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []
+  } catch {
+    return []
+  }
+}
+function saveTabs(tabs: string[]): string[] {
+  localStorage.setItem(TABS_KEY, JSON.stringify(tabs))
+  return tabs
+}
 
 export function errorMessage(e: unknown): string {
   const msg = e instanceof Error ? e.message : String(e)
@@ -810,14 +832,22 @@ The repository changed since, so nothing was changed. The undo history was clear
       // A folder GitDesk was started with wins over the one open last time.
       const opened = started.filter((r) => r.kind === 'open').pop()
       const last = localStorage.getItem(LAST_REPO_KEY)
-      const id = opened?.repo.id ?? repos.find((r) => r.id === last)?.id ?? repos[0]?.id
-      set({ repos })
+      const known = new Set(repos.map((r) => r.id))
+      // Tabs remembered: reopen the one that was open (all closed: the start page). First run
+      // (nothing remembered yet): the repository open last, or the first one.
+      const remembered = localStorage.getItem(TABS_KEY) !== null
+      const tabs = [...new Set(savedTabs())].filter((t) => known.has(t))
+      const id =
+        opened?.repo.id ??
+        (remembered ? (tabs.includes(last ?? '') ? last! : tabs[0]) : (repos.find((r) => r.id === last)?.id ?? repos[0]?.id))
+      set({ repos, tabs: saveTabs(tabs) })
       if (id) await get().selectRepo(id)
       if (first) for (const r of started) if (r.kind !== 'open') await handleLaunch(r)
     },
 
     async selectRepo(id) {
       localStorage.setItem(LAST_REPO_KEY, id)
+      if (!get().tabs.includes(id)) set({ tabs: saveTabs([...get().tabs, id]) })
       void api.watchRepo(id).then((watch) => {
         if (get().repoId !== id) return
         set({ watch })
@@ -1137,6 +1167,7 @@ The repository changed since, so nothing was changed. The undo history was clear
     issues: NO_ISSUES,
     issueSuggest: null,
     commitDrafts: {},
+    tabs: [],
     branchNameDraft: null,
     compare: NO_COMPARE,
     drop: null,
@@ -1685,8 +1716,41 @@ The repository changed since, so nothing was changed. The undo history was clear
       if (!repoId) return
       await api.removeRepo(repoId)
       const repos = await api.listRepos()
-      set({ repos, repoId: null, status: null, branches: [], commits: [], stashes: [], selection: null, diff: '' })
-      if (repos[0]) await get().selectRepo(repos[0].id)
+      const { tabs } = get()
+      const at = tabs.indexOf(repoId)
+      const rest = tabs.filter((t) => t !== repoId && repos.some((r) => r.id === t))
+      set({ repos, tabs: saveTabs(rest), repoId: null, status: null, branches: [], commits: [], stashes: [], selection: null, diff: '' })
+      const next = rest[Math.min(Math.max(at, 0), rest.length - 1)]
+      if (next) await get().selectRepo(next)
+    },
+
+    async closeTab(id) {
+      const { tabs, repoId } = get()
+      const at = tabs.indexOf(id)
+      if (at < 0) return
+      const rest = saveTabs(tabs.filter((t) => t !== id))
+      set({ tabs: rest })
+      if (id !== repoId) return
+      // The one to the right takes its place, else the one to the left; none left: the start page.
+      const next = rest[Math.min(at, rest.length - 1)]
+      if (next) return get().selectRepo(next)
+      localStorage.removeItem(LAST_REPO_KEY)
+      logKey = null
+      set({ repoId: null, watch: null, file: null, status: null, branches: [], commits: [], stashes: [], remotes: null, selection: null, diff: '', identity: null, view: 'changes' })
+    },
+
+    moveTab(id, to) {
+      const tabs = get().tabs.filter((t) => t !== id)
+      if (tabs.length === get().tabs.length) return
+      tabs.splice(Math.max(0, Math.min(to, tabs.length)), 0, id)
+      set({ tabs: saveTabs(tabs) })
+    },
+
+    async cycleTab(step) {
+      const { tabs, repoId } = get()
+      if (tabs.length < 2 || !repoId) return
+      const at = tabs.indexOf(repoId)
+      await get().selectRepo(tabs[(at + step + tabs.length) % tabs.length])
     }
   }
 })
