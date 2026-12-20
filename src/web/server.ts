@@ -26,6 +26,7 @@ import { isOtherKind, providerFor, verifyHostToken, type HostSession } from '../
 import { setSignedInHosts } from '../main/hosting/hosts'
 import * as repos from '../main/repos'
 import { Launcher, parseLaunchArgs } from '../main/launch'
+import { nodePtySpawner, scriptSpawner } from '../main/terminal/pty'
 import { explorerMenuEnabled, setExplorerMenu, type RegRunner } from '../main/windows/explorerMenu'
 
 const PORT = Number(process.env.PORT) || 5199
@@ -131,6 +132,12 @@ const core = createCore({
     const s = hostSessions.find((x) => x.account.kind === kind && x.account.host === host)
     return s ? providerFor(s, fetchFn, hostApiOrigin) : null
   },
+  sendTerminal(event) {
+    const data = `event: terminal\ndata: ${JSON.stringify(event)}\n\n`
+    for (const client of eventClients) client.write(data)
+  },
+  // GITDESK_PREVIEW_PTY=script: util-linux's script(1) instead of node-pty (Linux, for testing).
+  ptySpawner: () => (process.env.GITDESK_PREVIEW_PTY === 'script' ? scriptSpawner : nodePtySpawner()),
   async trash(path) {
     if (process.platform !== 'linux') throw new Error('Moving files to the trash is only supported on Linux in the browser preview.')
     await run('gio', ['trash', '--', path])

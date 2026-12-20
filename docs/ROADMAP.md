@@ -60,4 +60,4 @@ Goal: everyday simplicity together with the power features of advanced Git clien
 - [ ] Code signing (SignPath.io for OSS) to avoid SmartScreen warnings
 - [x] Windows extras: "Open in GitDesk" in File Explorer's right-click menu (installer + Settings → Windows), taskbar jump list (recent repositories, Clone / Add tasks), one GitDesk at a time (`GitDesk <folder>` hands the folder to the running one), `core.longpaths` for every Git command
 - [ ] Workspaces (groups of repos), worktrees, submodules, LFS
-- [ ] Built-in terminal (xterm.js + node-pty)
+- [x] Built-in terminal (xterm.js + node-pty): docked panel (Ctrl+`), tabs, opens in the repository's folder, shell choice in Settings (PowerShell, Command Prompt, Git Bash; bash/zsh/fish), follows the theme, GitDesk's Git on PATH when none is installed

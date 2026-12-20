@@ -3,12 +3,13 @@
 import { promises as fs } from 'node:fs'
 import { homedir } from 'node:os'
 import { isAbsolute, join, normalize, parse } from 'node:path'
+import { detectShells } from './terminal/shells'
 import { THEME_SETTINGS, type AppSettings, type ThemeSetting } from '../shared/api'
 import { dataPath, writeDataFile } from './dataDir'
 
 const FILE = 'settings.json'
 const THEMES: readonly ThemeSetting[] = THEME_SETTINGS
-const DEFAULTS: AppSettings = { theme: 'system', defaultCloneFolder: null, autoUpdate: true }
+const DEFAULTS: AppSettings = { theme: 'system', defaultCloneFolder: null, autoUpdate: true, terminalShell: null }
 
 let cache: AppSettings | null = null
 
@@ -19,7 +20,8 @@ function sanitize(data: unknown): AppSettings {
     theme: THEMES.includes(d.theme as ThemeSetting) ? (d.theme as ThemeSetting) : DEFAULTS.theme,
     defaultCloneFolder:
       typeof d.defaultCloneFolder === 'string' && isAbsolute(d.defaultCloneFolder) ? d.defaultCloneFolder : null,
-    autoUpdate: typeof d.autoUpdate === 'boolean' ? d.autoUpdate : DEFAULTS.autoUpdate
+    autoUpdate: typeof d.autoUpdate === 'boolean' ? d.autoUpdate : DEFAULTS.autoUpdate,
+    terminalShell: typeof d.terminalShell === 'string' && isAbsolute(d.terminalShell) ? d.terminalShell : null
   }
 }
 
@@ -57,6 +59,12 @@ export async function updateSettings(changes: Partial<AppSettings>): Promise<App
   if ('defaultCloneFolder' in changes) {
     const folder = changes.defaultCloneFolder
     next.defaultCloneFolder = folder === null || folder === '' ? null : await existingFolder(folder)
+  }
+  if ('terminalShell' in changes) {
+    const shell = changes.terminalShell
+    // Only a shell found on this computer: the setting starts a program.
+    if (shell !== null && (typeof shell !== 'string' || !detectShells().some((s) => s.path === shell))) throw new Error('Unknown shell')
+    next.terminalShell = shell as string | null
   }
   if ('autoUpdate' in changes) {
     if (typeof changes.autoUpdate !== 'boolean') throw new Error('Invalid update setting')

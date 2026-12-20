@@ -4,8 +4,9 @@
 import type { ChildProcess } from 'node:child_process'
 import { existsSync, promises as fs } from 'node:fs'
 import { homedir } from 'node:os'
-import { join, resolve, sep } from 'node:path'
+import { dirname, join, resolve, sep } from 'node:path'
 import type {
+  TerminalEvent,
   BranchRef,
   DiscardRequest,
   GitDesktopApi,
@@ -46,6 +47,10 @@ import * as tags from './git/tags'
 import * as repos from './repos'
 import * as settings from './settings'
 import { RepoWatcher } from './watcher'
+import { setupEnvironment } from 'dugite/build/lib/git-environment'
+import type { PtySpawner } from './terminal/pty'
+import { TerminalSessions } from './terminal/sessions'
+import { detectShells, pickShell, terminalEnv } from './terminal/shells'
 
 export interface Host {
   /** Deliver a progress update to the UI. */
@@ -58,6 +63,10 @@ export interface Host {
   githubClient(host?: string): GitHubClient | null
   /** The provider of the GitLab, Gitea or Bitbucket account signed in to a host, or null. */
   hostProvider(kind: HostKind, host: string): HostProvider | null
+  /** Deliver terminal output and exits to the UI. */
+  sendTerminal(event: TerminalEvent): void
+  /** How to start pseudo-terminals (node-pty), or why there are none. */
+  ptySpawner(): PtySpawner | string
 }
 
 /** The handlers in this file; the host adds the rest of GitDesktopApi. */
@@ -147,6 +156,20 @@ export function createCore(host: Host) {
 
   let activeClone: CloneJob | null = null
   const repoWatcher = new RepoWatcher((change) => host.sendRepoChanged(change))
+  const terminals = new TerminalSessions(() => host.ptySpawner(), (event) => host.sendTerminal(event))
+
+  /** The Git that comes with GitDesk, for terminals on computers without Git. */
+  function bundledGit(): { bin: string; env: Record<string, string> } | null {
+    try {
+      const { env, gitLocation } = setupEnvironment({})
+      const keep: Record<string, string> = {}
+      // Not PREFIX: other tools (npm) read it too.
+      for (const k of ['GIT_EXEC_PATH', 'GIT_TEMPLATE_DIR', 'GIT_SSL_CAINFO']) if (env[k]) keep[k] = env[k] as string
+      return { bin: dirname(gitLocation), env: keep }
+    } catch {
+      return null
+    }
+  }
 
   /** Add an existing repository (any folder inside it). */
   async function addRepoAt(dir: string): Promise<RepoInfo> {
@@ -282,6 +305,27 @@ export function createCore(host: Host) {
     async clearRepoIdentity(repoId) {
       const repo = await repos.getRepo(repoId)
       return enqueue(repo.path, () => identity.clearRepoIdentity(repo.path))
+    },
+
+    async terminalShells() {
+      const spawner = host.ptySpawner()
+      return { shells: detectShells(), unavailable: typeof spawner === 'string' ? spawner : null }
+    },
+
+    async terminalStart(repoId, cols, rows) {
+      const cwd = repoId === null ? homedir() : (await repos.getRepo(repoId)).path
+      const shell = pickShell(detectShells(), (await settings.getSettings()).terminalShell)
+      if (!shell) throw new Error('No shell found to start')
+      return terminals.start(shell, cwd, terminalEnv(process.env, process.platform, bundledGit()), cols, rows)
+    },
+    async terminalWrite(id, data) {
+      terminals.write(id, data)
+    },
+    async terminalResize(id, cols, rows) {
+      terminals.resize(id, cols, rows)
+    },
+    async terminalKill(id) {
+      terminals.kill(id)
     },
 
     getSettings: () => settings.getSettings(),
@@ -422,5 +466,5 @@ export function createCore(host: Host) {
     }
   }
 
-  return { handlers, addRepoAt, initRepoAt, cloneInto, stopWatching: () => repoWatcher.stop() }
+  return { handlers, addRepoAt, initRepoAt, cloneInto, stopWatching: () => repoWatcher.stop(), closeTerminals: () => terminals.kill(null) }
 }

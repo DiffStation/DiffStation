@@ -1,7 +1,7 @@
 // Browser preview only: when the page isn't running inside Electron (no preload script),
 // install a `window.api` that talks to src/web/server.ts over HTTP. In the desktop app this does nothing.
 // Must be imported before anything that reads window.api.
-import { API_METHODS, type LaunchResult, type OperationProgress, type RepoChange, type WindowApi } from '../../shared/api'
+import { API_METHODS, type LaunchResult, type TerminalEvent, type OperationProgress, type RepoChange, type WindowApi } from '../../shared/api'
 
 async function call(method: string, args: unknown[]): Promise<unknown> {
   const res = await fetch(`/api/${method}`, {
@@ -24,6 +24,11 @@ if (!('api' in window)) {
     const progress = JSON.parse(e.data) as OperationProgress
     for (const listener of listeners) listener(progress)
   }
+  const terminalListeners = new Set<(e: TerminalEvent) => void>()
+  events.addEventListener('terminal', (e) => {
+    const event = JSON.parse((e as MessageEvent).data) as TerminalEvent
+    for (const listener of terminalListeners) listener(event)
+  })
   const launchListeners = new Set<(r: LaunchResult) => void>()
   events.addEventListener('launch', (e) => {
     const result = JSON.parse((e as MessageEvent).data) as LaunchResult
@@ -78,6 +83,12 @@ if (!('api' in window)) {
       launchListeners.add(listener)
       return () => {
         launchListeners.delete(listener)
+      }
+    },
+    onTerminal(listener) {
+      terminalListeners.add(listener)
+      return () => {
+        terminalListeners.delete(listener)
       }
     }
   }

@@ -52,6 +52,7 @@ import { pullTerms } from '../../shared/hosting'
 import { issueBranchName } from './issueRefs'
 import { repoNameFromUrl } from '../../shared/repoName'
 import { applyTheme } from './theme'
+import { disposeTerminal, focusTerminal, setTerminalHooks, terminalExited, writeTerminal } from './terminals'
 
 export type View = 'changes' | 'history' | 'stashes' | 'files' | 'pulls' | 'issues' | 'compare'
 export type FileMode = 'history' | 'blame'
@@ -221,6 +222,12 @@ interface State {
   account: GitHubAccount | null
   /** The section the settings dialog opens at next (then cleared). */
   settingsSection: string | null
+  /** The built-in terminal panel: its tabs, which one shows, and whether the panel is open. */
+  terminal: TerminalState
+  toggleTerminal(): Promise<void>
+  newTerminal(): Promise<void>
+  closeTerminal(id: string): Promise<void>
+  showTerminal(id: string): void
   /** The GitHub Enterprise Server account (signed in with a token), if any. */
   enterpriseAccount: GitHubAccount | null
   /** Sign in to a GitHub Enterprise Server; throws with what to fix. */
@@ -400,6 +407,26 @@ const MAX_UNDO = 100
 let logKey: string | null = null
 let identityPrompted = false
 let changesSubscribed = false
+
+export interface TerminalTab {
+  id: string
+  /** The shell's name and the folder it started in. */
+  shell: string
+  cwd: string
+  /** Set once the shell has exited. */
+  exitCode: number | null
+}
+
+export interface TerminalState {
+  open: boolean
+  tabs: TerminalTab[]
+  active: string | null
+  starting: boolean
+  /** Why a terminal could not start (shown in the panel). */
+  error: string | null
+}
+
+const NO_TERMINAL: TerminalState = { open: false, tabs: [], active: null, starting: false, error: null }
 // What GitDesk was started with: taken once, even when init() runs twice (StrictMode).
 let launches: Promise<LaunchResult[]> | null = null
 const LAST_REPO_KEY = 'gitdesk.lastRepo'
@@ -590,6 +617,46 @@ The repository changed since, so nothing was changed. The undo history was clear
     account: null,
     enterpriseAccount: null,
     settingsSection: null,
+
+    terminal: NO_TERMINAL,
+
+    async toggleTerminal() {
+      const t = get().terminal
+      if (t.open) return set({ terminal: { ...t, open: false } })
+      set({ terminal: { ...t, open: true } })
+      if (t.tabs.length === 0) await get().newTerminal()
+      else if (t.active) focusTerminal(t.active)
+    },
+
+    async newTerminal() {
+      const t = get().terminal
+      if (t.starting) return
+      set({ terminal: { ...t, open: true, starting: true, error: null } })
+      try {
+        const info = await api.terminalStart(get().repoId, 80, 24)
+        const tab: TerminalTab = { id: info.id, shell: info.shell, cwd: info.cwd, exitCode: null }
+        set((s) => ({ terminal: { ...s.terminal, starting: false, tabs: [...s.terminal.tabs, tab], active: tab.id } }))
+      } catch (e) {
+        set((s) => ({ terminal: { ...s.terminal, starting: false, error: errorMessage(e) } }))
+      }
+    },
+
+    async closeTerminal(id) {
+      const t = get().terminal
+      const i = t.tabs.findIndex((x) => x.id === id)
+      if (i === -1) return
+      const tabs = t.tabs.filter((x) => x.id !== id)
+      const active = t.active === id ? (tabs[i] ?? tabs[i - 1] ?? null)?.id ?? null : t.active
+      set({ terminal: { ...t, tabs, active, open: tabs.length > 0 && t.open } })
+      disposeTerminal(id)
+      if (t.tabs[i].exitCode === null) await api.terminalKill(id).catch(() => undefined)
+      if (active) focusTerminal(active)
+    },
+
+    showTerminal(id) {
+      set((s) => ({ terminal: { ...s.terminal, active: id } }))
+      focusTerminal(id)
+    },
     async enterpriseSignIn(server, token) {
       const enterpriseAccount = await api.enterpriseSignIn(server, token)
       // Remotes on the server count as GitHub remotes now; repository lists include its repositories.
@@ -707,6 +774,18 @@ The repository changed since, so nothing was changed. The undo history was clear
       if (!changesSubscribed) {
         changesSubscribed = true
         api.onLaunch((result) => void handleLaunch(result))
+        // Terminals of an earlier page load (a reload) are gone from this page: close them.
+        void api.terminalKill(null).catch(() => undefined)
+        setTerminalHooks({
+          input: (id, data) => void api.terminalWrite(id, data).catch(() => undefined),
+          resize: (id, cols, rows) => void api.terminalResize(id, cols, rows).catch(() => undefined),
+          closeExited: (id) => void get().closeTerminal(id)
+        })
+        api.onTerminal((event) => {
+          if (event.kind === 'data') return writeTerminal(event.id, event.data)
+          terminalExited(event.id, event.exitCode)
+          set((s) => ({ terminal: { ...s.terminal, tabs: s.terminal.tabs.map((t) => (t.id === event.id ? { ...t, exitCode: event.exitCode } : t)) } }))
+        })
         api.onRepoChanged((change) => {
           if (change.repoId !== get().repoId) return
           // The app's own actions refresh when they finish; skip the echo of their changes.

@@ -786,7 +786,32 @@ export interface AppSettings {
   defaultCloneFolder: string | null
   /** Check GitHub Releases for a new version at start and every few hours, and download it. */
   autoUpdate: boolean
+  /** The built-in terminal's shell (a path from terminalShells); null = the default. */
+  terminalShell: string | null
 }
+
+/** A shell the built-in terminal can start. */
+export interface TerminalShell {
+  label: string
+  path: string
+  args: string[]
+}
+
+export interface TerminalShells {
+  shells: TerminalShell[]
+  /** Why there is no terminal (node-pty missing), else null. */
+  unavailable: string | null
+}
+
+/** A running terminal. */
+export interface TerminalInfo {
+  id: string
+  /** The shell's name, e.g. PowerShell. */
+  shell: string
+  cwd: string
+}
+
+export type TerminalEvent = { id: string; kind: 'data'; data: string } | { id: string; kind: 'exit'; exitCode: number }
 
 /**
  * unsupported: this copy can't update itself (see `reason`) · idle: not checked yet ·
@@ -985,6 +1010,15 @@ export interface GitDesktopApi {
   hostSignIn(request: HostSignInRequest): Promise<HostAccount>
   hostSignOut(kind: HostKind, host: string): Promise<void>
 
+  // Built-in terminal
+  terminalShells(): Promise<TerminalShells>
+  /** Start the chosen shell in the repository's folder (null: the home folder). Output comes through onTerminal. */
+  terminalStart(repoId: string | null, cols: number, rows: number): Promise<TerminalInfo>
+  terminalWrite(id: string, data: string): Promise<void>
+  terminalResize(id: string, cols: number, rows: number): Promise<void>
+  /** Close one terminal; null closes all of them (the page started again). */
+  terminalKill(id: string | null): Promise<void>
+
   // Starting GitDesk with a folder or a task (command line, File Explorer, jump list)
   /** Requests made before the window was ready; later ones arrive through onLaunch. */
   takeLaunchRequests(): Promise<LaunchResult[]>
@@ -1110,6 +1144,11 @@ export const API_METHODS = [
   'hostAccounts',
   'hostSignIn',
   'hostSignOut',
+  'terminalShells',
+  'terminalStart',
+  'terminalWrite',
+  'terminalResize',
+  'terminalKill',
   'takeLaunchRequests',
   'windowsIntegration',
   'setExplorerMenu',
@@ -1139,6 +1178,7 @@ export const PROGRESS_CHANNEL = 'event:progress'
 export const REPO_CHANGED_CHANNEL = 'event:repo-changed'
 export const UPDATE_CHANNEL = 'event:update'
 export const LAUNCH_CHANNEL = 'event:launch'
+export const TERMINAL_CHANNEL = 'event:terminal'
 
 export interface GitDesktopEvents {
   /** Subscribe to clone/fetch/pull/push progress; returns an unsubscribe function. */
@@ -1149,6 +1189,8 @@ export interface GitDesktopEvents {
   onUpdateStatus(listener: (status: UpdateStatus) => void): () => void
   /** Subscribe to launch requests made while GitDesk runs (a second start); returns an unsubscribe function. */
   onLaunch(listener: (result: LaunchResult) => void): () => void
+  /** Subscribe to terminal output and exits; returns an unsubscribe function. */
+  onTerminal(listener: (event: TerminalEvent) => void): () => void
 }
 
 /** What the preload script exposes as `window.api`. */

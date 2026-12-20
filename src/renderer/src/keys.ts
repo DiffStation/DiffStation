@@ -56,6 +56,15 @@ export const SHORTCUTS: { group: string; items: ShortcutInfo[] }[] = [
     ]
   },
   {
+    group: 'Terminal',
+    items: [
+      { keys: 'Ctrl+`', what: 'Show or hide the terminal' },
+      { keys: 'Ctrl+Shift+`', what: 'New terminal' },
+      { keys: 'Ctrl+C', what: 'Copy the selection (without one: interrupt)' },
+      { keys: 'Mod+V', what: 'Paste' }
+    ]
+  },
+  {
     group: 'Lists and diffs',
     items: [
       { keys: 'F2', what: 'Rename the focused branch' },

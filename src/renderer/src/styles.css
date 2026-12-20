@@ -3553,3 +3553,111 @@ kbd {
 .issue-chip:hover {
   background: var(--selected);
 }
+
+/* ---- Built-in terminal (TerminalPanel.tsx) ---- */
+.settings-select {
+  display: block;
+  width: 100%;
+  max-width: 520px;
+  margin-top: 4px;
+}
+.terminal-panel {
+  flex: none;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 120px;
+  border-top: 1px solid var(--line);
+  background: var(--bg);
+}
+.terminal-panel[hidden] {
+  display: none;
+}
+.terminal-resize {
+  position: absolute;
+  top: -3px;
+  left: 0;
+  right: 0;
+  height: 6px;
+  cursor: ns-resize;
+  z-index: 2;
+}
+.terminal-resize:hover,
+.terminal-resize:focus-visible {
+  background: var(--accent);
+  outline: none;
+}
+.terminal-header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  background: var(--bg-2);
+  border-bottom: 1px solid var(--line);
+}
+.terminal-tabs {
+  flex: 1;
+  display: flex;
+  gap: 2px;
+  min-width: 0;
+  overflow-x: auto;
+}
+.terminal-tab {
+  display: flex;
+  align-items: center;
+  flex: none;
+  border-radius: 5px;
+  border: 1px solid transparent;
+}
+.terminal-tab.active {
+  background: var(--selected);
+  border-color: var(--line);
+}
+.terminal-tab button[role='tab'] {
+  background: transparent;
+  border: none;
+  padding: 3px 4px 3px 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.terminal-tab.active button[role='tab'] {
+  color: var(--strong);
+}
+.terminal-tab.exited button[role='tab'] {
+  font-style: italic;
+}
+.terminal-close {
+  padding: 1px 6px;
+  font-size: 11px;
+  line-height: 1;
+}
+.terminal-body {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}
+.terminal-view {
+  position: absolute;
+  inset: 4px 0 0 8px;
+}
+.terminal-view[hidden] {
+  display: none;
+}
+.terminal-xterm {
+  height: 100%;
+}
+.terminal-xterm .xterm {
+  height: 100%;
+}
+/* xterm's stylesheet paints the viewport black; use the theme's background. */
+.terminal-xterm .xterm .xterm-viewport {
+  background-color: var(--bg);
+}
+.terminal-error {
+  margin: 10px 12px;
+}
+.terminal-button.active {
+  border-color: var(--accent);
+  color: var(--strong);
+}

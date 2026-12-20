@@ -28,6 +28,7 @@ import { StashDialog } from './components/StashDialog'
 import { StashView } from './components/StashView'
 import { TextDialog } from './components/TextDialog'
 import { Toolbar } from './components/Toolbar'
+import { TerminalPanel } from './components/TerminalPanel'
 import { Welcome } from './components/Welcome'
 import { createBranchUndo, useStore } from './store'
 
@@ -55,6 +56,18 @@ export function App() {
       const mod = e.ctrlKey || e.metaKey
       const key = e.key.toLowerCase()
       const done = () => e.preventDefault()
+
+      // Terminal: Ctrl+` shows or hides it, Ctrl+Shift+` opens another (Ctrl on macOS too, like
+      // other editors). Inside a terminal every other key belongs to the shell (Ctrl+K, Ctrl+F…),
+      // except the command palette's Ctrl+Shift+P and F1.
+      if (e.code === 'Backquote' && e.ctrlKey && !e.altKey && !e.metaKey && (!s.dialog || s.dialog === 'palette')) {
+        done()
+        if (s.dialog) setDialog(null)
+        void (e.shiftKey ? s.newTerminal() : s.toggleTerminal())
+        return
+      }
+      const inTerminal = !!(e.target as HTMLElement | null)?.closest?.('.terminal-panel')
+      if (inTerminal && !((mod && e.shiftKey && key === 'p') || e.key === 'F1')) return
 
       // Command palette: Ctrl+Shift+P, Ctrl+K or F1 (also from text fields); the same keys close it.
       const palette = (mod && !e.altKey && ((key === 'p' && e.shiftKey) || (key === 'k' && !e.shiftKey))) || (e.key === 'F1' && !mod && !e.altKey)
@@ -167,6 +180,7 @@ export function App() {
       ) : (
         <Welcome />
       )}
+      <TerminalPanel />
 
       {signIn && <SignInDialog />}
       {cloning && <CloneProgressDialog />}

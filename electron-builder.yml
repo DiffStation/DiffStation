@@ -6,6 +6,8 @@ directories:
 files:
   - out/**
   - package.json
+  # node-pty's debug symbols: large, not needed to run.
+  - '!node_modules/node-pty/prebuilds/**/*.pdb'
 # dugite ships a real Git binary; it must live outside the asar archive to be executable.
 # Note: dugite downloads the Git build for the OS it is *installed* on, so build the
 # Windows installer on Windows (see .github/workflows/build.yml).
@@ -13,6 +15,12 @@ asarUnpack:
   - node_modules/dugite/git/**
   # The file watcher's native binary (one package per OS/arch, installed by npm).
   - node_modules/@parcel/watcher*/**
+  # The terminal's pseudo-terminals: native module plus helper programs (conpty, winpty, spawn-helper).
+  - node_modules/node-pty/**
+# Native modules here use Node-API (one binary for Node and Electron alike): installed prebuilt
+# (node-pty on Windows / macOS, @parcel/watcher) or compiled once by npm install (node-pty on
+# Linux). Rebuilding them for Electron is not needed, and would need a C++ toolchain on Windows.
+npmRebuild: false
 # Releases (and the update feed electron-updater reads: latest.yml, latest-linux.yml) live on
 # GitHub. Keep in step with RELEASES_URL in src/renderer/src/appInfo.ts. See docs/RELEASING.md.
 publish:

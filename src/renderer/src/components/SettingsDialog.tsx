@@ -1,17 +1,18 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import type { GitHubAccount, GitIdentity, HostKind, IdentityInfo, ThemeSetting, WindowsIntegration } from '../../../shared/api'
+import type { GitHubAccount, GitIdentity, HostKind, IdentityInfo, TerminalShells, ThemeSetting, WindowsIntegration } from '../../../shared/api'
 import { KIND_LABEL, newTokenUrl as hostTokenUrl, siteLabel, TOKEN_SCOPES } from '../../../shared/hosting'
 import { RELEASES_URL } from '../appInfo'
 import { relativeTime } from '../format'
 import { errorMessage, useStore } from '../store'
 import { newTokenUrl, typedHost } from '../githubHosts'
 
-type Section = 'git' | 'cloning' | 'appearance' | 'accounts' | 'windows' | 'updates'
+type Section = 'git' | 'cloning' | 'appearance' | 'terminal' | 'accounts' | 'windows' | 'updates'
 
 const SECTIONS: { id: Section; label: string }[] = [
   { id: 'git', label: 'Git' },
   { id: 'cloning', label: 'Cloning' },
   { id: 'appearance', label: 'Appearance' },
+  { id: 'terminal', label: 'Terminal' },
   { id: 'accounts', label: 'Accounts' },
   { id: 'windows', label: 'Windows' },
   { id: 'updates', label: 'Updates' }
@@ -64,6 +65,7 @@ export function SettingsDialog() {
           {section === 'git' && <GitSection />}
           {section === 'cloning' && <CloningSection />}
           {section === 'appearance' && <AppearanceSection />}
+          {section === 'terminal' && <TerminalSection />}
           {section === 'accounts' && <AccountsSection />}
           {section === 'windows' && windows?.supported && <WindowsSection integration={windows} onChange={setWindows} />}
           {section === 'updates' && <UpdatesSection />}
@@ -755,6 +757,58 @@ function HostAccounts() {
     </div>
   )
 }
+
+function TerminalSection() {
+  const chosen = useStore((s) => s.settings?.terminalShell ?? null)
+  const { updateSettings } = useStore.getState()
+  const [info, setInfo] = useState<TerminalShells | null>(null)
+  const [problem, setProblem] = useState<string | null>(null)
+  useEffect(() => {
+    void window.api.terminalShells().then(setInfo, (e) => setProblem(errorMessage(e)))
+  }, [])
+  const current = info?.shells.find((sh) => sh.path === chosen) ? chosen : ''
+
+  return (
+    <>
+      <SectionHead title="Terminal">
+        A terminal under the views, opened in the current repository&rsquo;s folder. {shortcutHint}
+      </SectionHead>
+      {info?.unavailable && (
+        <p className="warn" role="alert">
+          {info.unavailable}
+        </p>
+      )}
+      <label className="settings-label" htmlFor="terminal-shell">
+        Shell
+      </label>
+      <select
+        id="terminal-shell"
+        className="settings-select"
+        value={current ?? ''}
+        disabled={!info}
+        onChange={async (e) => {
+          setProblem(null)
+          try {
+            await updateSettings({ terminalShell: e.target.value || null })
+          } catch (err) {
+            setProblem(errorMessage(err))
+          }
+        }}
+      >
+        <option value="">Default{info?.shells[0] ? ` (${info.shells[0].label})` : ''}</option>
+        {info?.shells.map((sh) => (
+          <option key={sh.path} value={sh.path}>
+            {sh.label} — {sh.path}
+          </option>
+        ))}
+      </select>
+      <p className="muted settings-hint">New terminals use it; open ones keep their shell.</p>
+      <Feedback saved={false} problem={problem} />
+    </>
+  )
+}
+
+const shortcutHint = 'Show or hide it with Ctrl+`.'
 
 function WindowsSection({ integration, onChange }: { integration: WindowsIntegration; onChange: (w: WindowsIntegration) => void }) {
   const [problem, setProblem] = useState<string | null>(null)

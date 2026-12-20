@@ -40,6 +40,7 @@ export function Toolbar() {
   const busy = useStore((s) => s.busy)
   const progress = useStore((s) => s.progress)
   const view = useStore((s) => s.view)
+  const terminalOpen = useStore((s) => s.terminal.open)
   const stashCount = useStore((s) => s.stashes.length)
   const pullsTitle = useStore((s) => capitalize(pullTerms(repoHost(s.remotes).kind).many))
   const openPulls = useStore((s) => (s.pulls.filter === 'open' ? (s.pulls.list?.pulls.length ?? 0) : 0))
@@ -221,6 +222,14 @@ export function Toolbar() {
           </span>
         )}
         <AccountButton />
+        <button
+          className={`ghost terminal-button ${terminalOpen ? 'active' : ''}`}
+          onClick={() => void useStore.getState().toggleTerminal()}
+          aria-pressed={terminalOpen}
+          title={`Terminal (${shortcut('Ctrl+`')})`}
+        >
+          Terminal
+        </button>
         <button
           className="ghost palette-button"
           onClick={() => setDialog('palette')}
