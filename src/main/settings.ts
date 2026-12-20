@@ -9,7 +9,7 @@ import { dataPath, writeDataFile } from './dataDir'
 
 const FILE = 'settings.json'
 const THEMES: readonly ThemeSetting[] = THEME_SETTINGS
-const DEFAULTS: AppSettings = { theme: 'system', defaultCloneFolder: null, autoUpdate: true, terminalShell: null }
+const DEFAULTS: AppSettings = { theme: 'system', defaultCloneFolder: null, autoUpdate: true, terminalShell: null, showAvatars: true }
 
 let cache: AppSettings | null = null
 
@@ -21,7 +21,8 @@ function sanitize(data: unknown): AppSettings {
     defaultCloneFolder:
       typeof d.defaultCloneFolder === 'string' && isAbsolute(d.defaultCloneFolder) ? d.defaultCloneFolder : null,
     autoUpdate: typeof d.autoUpdate === 'boolean' ? d.autoUpdate : DEFAULTS.autoUpdate,
-    terminalShell: typeof d.terminalShell === 'string' && isAbsolute(d.terminalShell) ? d.terminalShell : null
+    terminalShell: typeof d.terminalShell === 'string' && isAbsolute(d.terminalShell) ? d.terminalShell : null,
+    showAvatars: typeof d.showAvatars === 'boolean' ? d.showAvatars : DEFAULTS.showAvatars
   }
 }
 
@@ -69,6 +70,10 @@ export async function updateSettings(changes: Partial<AppSettings>): Promise<App
   if ('autoUpdate' in changes) {
     if (typeof changes.autoUpdate !== 'boolean') throw new Error('Invalid update setting')
     next.autoUpdate = changes.autoUpdate
+  }
+  if ('showAvatars' in changes) {
+    if (typeof changes.showAvatars !== 'boolean') throw new Error('Invalid picture setting')
+    next.showAvatars = changes.showAvatars
   }
   await writeDataFile(FILE, { version: 1, ...next })
   cache = next

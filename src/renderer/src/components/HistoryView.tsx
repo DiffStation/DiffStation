@@ -10,13 +10,16 @@ import { ContextMenu, type MenuItem } from './ContextMenu'
 import { DiffView } from './DiffView'
 import { Splitter } from './Splitter'
 import { ChangesDiff, ChangesPanel } from './ChangesView'
+import { Avatar } from './Avatar'
 import { Icon } from './Icon'
 import { OperationBanner } from './OperationBanner'
-import { commitFiles, initials, nameHue, type CommitFile } from '../commitFiles'
+import { commitFiles, type CommitFile } from '../commitFiles'
 import { CHANGE_LABELS } from '../format'
 
 const ROW_H = 30
-const LANE_W = 16
+const LANE_W = 24
+/** The author's picture on a commit's dot. */
+const AVATAR = 20
 /** Lanes drawn at most; wider graphs are cut off on the right (the commits are all still listed). */
 const MAX_LANES = 40
 /** Rows rendered above and below the visible ones. */
@@ -24,7 +27,7 @@ const OVERSCAN = 20
 /** Load more history when the last loaded commit is this many rows away. */
 const LOAD_AHEAD = 150
 
-function GraphCell({ row, width }: { row: GraphRow; width: number }) {
+function GraphCell({ row, width, commit }: { row: GraphRow; width: number; commit: Commit }) {
   const x = (i: number) => LANE_W / 2 + i * LANE_W
   const mid = ROW_H / 2
   const curve = (x1: number, y1: number, x2: number, y2: number) => {
@@ -43,21 +46,35 @@ function GraphCell({ row, width }: { row: GraphRow; width: number }) {
     if (j === -1 || row.bottom[j] !== p) return
     paths.push({ d: curve(x(row.col), mid, x(j), ROW_H), color: laneColor(j) })
   })
+  const merge = row.parents.length > 1
+  const shown = Math.min(width, MAX_LANES)
 
   return (
-    <svg className="graph" width={Math.min(width, MAX_LANES) * LANE_W} height={ROW_H} aria-hidden>
-      {paths.map((p, i) => (
-        <path key={i} d={p.d} style={{ stroke: p.color }} strokeWidth={2} fill="none" />
-      ))}
-      <circle
-        cx={x(row.col)}
-        cy={mid}
-        r={row.parents.length > 1 ? 4 : 5}
-        // A merge is a hollow ring in the page's background colour (follows the theme).
-        style={{ fill: row.parents.length > 1 ? 'var(--bg)' : laneColor(row.col), stroke: laneColor(row.col) }}
-        strokeWidth={2}
-      />
-    </svg>
+    <span className="graph-cell" style={{ width: shown * LANE_W, height: ROW_H }}>
+      <svg className="graph" width={shown * LANE_W} height={ROW_H} aria-hidden>
+        {paths.map((p, i) => (
+          <path key={i} d={p.d} style={{ stroke: p.color }} strokeWidth={2} fill="none" />
+        ))}
+        <circle
+          cx={x(row.col)}
+          cy={mid}
+          // A merge is a small hollow ring in the page's background colour (follows the theme);
+          // any other commit is a ring in its lane's colour around the author's picture.
+          r={merge ? 4 : AVATAR / 2 + 1.5}
+          style={{ fill: merge ? 'var(--bg)' : laneColor(row.col), stroke: laneColor(row.col) }}
+          strokeWidth={2}
+        />
+      </svg>
+      {!merge && row.col < MAX_LANES && (
+        <Avatar
+          className="graph-avatar"
+          name={commit.author}
+          email={commit.email}
+          size={AVATAR}
+          style={{ left: x(row.col) - AVATAR / 2, top: mid - AVATAR / 2 }}
+        />
+      )}
+    </span>
   )
 }
 
@@ -618,9 +635,9 @@ export function GraphView() {
               >
                 <svg className="graph" width={Math.max(1, Math.min(layout.width, MAX_LANES)) * LANE_W} height={ROW_H} aria-hidden>
                   {headIndex === 0 && (
-                    <path d={`M${LANE_W / 2 + headCol * LANE_W} ${ROW_H / 2 + 5} V${ROW_H}`} className="wip-line" strokeWidth={2} fill="none" />
+                    <path d={`M${LANE_W / 2 + headCol * LANE_W} ${ROW_H / 2 + AVATAR / 2} V${ROW_H}`} className="wip-line" strokeWidth={2} fill="none" />
                   )}
-                  <circle cx={LANE_W / 2 + headCol * LANE_W} cy={ROW_H / 2} r={5} className="wip-dot" strokeWidth={2} />
+                  <circle cx={LANE_W / 2 + headCol * LANE_W} cy={ROW_H / 2} r={AVATAR / 2} className="wip-dot" strokeWidth={2} />
                 </svg>
                 <span className="commit-subject">
                   <span className="wip-label">WIP</span>
@@ -652,7 +669,7 @@ export function GraphView() {
                 {!searching && first > 0 && <li className="commit-list-spacer" aria-hidden style={{ height: first * ROW_H }} />}
                 {searching
                   ? results.map((c) => row(c, <span className="search-dot" aria-hidden />, search.text))
-                  : visible.map((r, k) => row(commits[first + k], <GraphCell row={r} width={layout.width} />, '', first + k))}
+                  : visible.map((r, k) => row(commits[first + k], <GraphCell row={r} width={layout.width} commit={commits[first + k]} />, '', first + k))}
                 {!searching && last < total && <li className="commit-list-spacer" aria-hidden style={{ height: (total - last) * ROW_H }} />}
                 {!searching && last === total && (logMore || logLoadingMore || total >= LOG_MAX) && (
                   <li className="commit-list-end muted" style={{ height: ROW_H }}>
@@ -772,7 +789,6 @@ function CommitPanel({
 
   const added = files.reduce((n, f) => n + f.added, 0)
   const removed = files.reduce((n, f) => n + f.removed, 0)
-  const hue = nameHue(commit.email || commit.author)
 
   return (
     <div className="commit-panel">
@@ -780,9 +796,7 @@ function CommitPanel({
         <h2 className="commit-panel-subject">{commit.subject}</h2>
         {body && <pre className="commit-panel-body">{body}</pre>}
         <div className="commit-panel-author">
-          <span className="avatar" style={{ background: `hsl(${hue} 45% 38%)` }} aria-hidden>
-            {initials(commit.author)}
-          </span>
+          <Avatar name={commit.author} email={commit.email} size={36} />
           <span className="commit-panel-who">
             <strong title={commit.email}>{commit.author}</strong>
             <span className="muted" title={new Date(commit.timestamp).toLocaleString()}>

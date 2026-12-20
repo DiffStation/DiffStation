@@ -788,6 +788,8 @@ export interface AppSettings {
   autoUpdate: boolean
   /** The built-in terminal's shell (a path from terminalShells); null = the default. */
   terminalShell: string | null
+  /** Show commit authors' profile pictures (from GitHub and Gravatar, looked up by email); off = initials only. */
+  showAvatars: boolean
 }
 
 /** A shell the built-in terminal can start. */

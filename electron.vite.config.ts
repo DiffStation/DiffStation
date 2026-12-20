@@ -5,7 +5,7 @@ import type { Plugin } from 'vite'
 // The CSP is injected only into production builds: in dev, Vite's React
 // refresh preamble is an inline script that a strict CSP would block.
 const CSP =
-  "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://avatars.githubusercontent.com; font-src 'self' data:"
+  "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://avatars.githubusercontent.com https://gravatar.com https://*.gravatar.com; font-src 'self' data:"
 
 const injectCsp: Plugin = {
   name: 'inject-csp',

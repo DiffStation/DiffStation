@@ -415,6 +415,7 @@ const THEMES: { id: ThemeSetting; label: string; hint: string }[] = [
 
 function AppearanceSection() {
   const theme = useStore((s) => s.settings?.theme ?? 'system')
+  const showAvatars = useStore((s) => s.settings?.showAvatars ?? true)
   const { updateSettings } = useStore.getState()
   const [problem, setProblem] = useState<string | null>(null)
 
@@ -449,6 +450,25 @@ function AppearanceSection() {
           </label>
         ))}
       </fieldset>
+      <label className="check settings-check">
+        <input
+          type="checkbox"
+          checked={showAvatars}
+          onChange={async (e) => {
+            setProblem(null)
+            try {
+              await updateSettings({ showAvatars: e.target.checked })
+            } catch (err) {
+              setProblem(errorMessage(err))
+            }
+          }}
+        />
+        Show authors’ profile pictures in the graph
+      </label>
+      <p className="muted settings-note">
+        Pictures come from GitHub and Gravatar, looked up by each author’s email address: GitHub is sent the address,
+        Gravatar a hash of it. Turned off, authors are shown by their initials and nothing is sent.
+      </p>
       <Feedback saved={false} problem={problem} />
     </>
   )
