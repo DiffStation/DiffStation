@@ -32,6 +32,15 @@
   --ok-line: #2f6b3a;
   --backdrop: rgba(0, 0, 0, 0.5);
   --shadow: rgba(0, 0, 0, 0.45);
+  --lane-0: #4f9dff;
+  --lane-1: #f0883e;
+  --lane-2: #3fb950;
+  --lane-3: #d2a8ff;
+  --lane-4: #ff7b72;
+  --lane-5: #e3b341;
+  --lane-6: #39c5cf;
+  --lane-7: #f778ba;
+  --focus: var(--accent);
   --mono: 'Cascadia Code', 'JetBrains Mono', Consolas, 'SF Mono', Menlo, monospace;
   color-scheme: dark;
   font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
@@ -1776,6 +1785,187 @@ button.link {
   color-scheme: light;
 }
 
+/* ---- High-contrast themes: <html data-theme="hc-dark|hc-light"> (see theme.ts) ----
+   Pure black or white backgrounds, text and borders well above WCAG AAA contrast, solid
+   (not translucent) states, and outlines that show where focus and selection are. */
+:root[data-theme='hc-dark'] {
+  --bg: #000000;
+  --bg-2: #000000;
+  --bg-3: #141414;
+  --line: #a6a6a6;
+  --text: #ffffff;
+  --muted: #e0e0e0;
+  --accent: #5cc8ff;
+  --accent-2: #0050a8;
+  --add: #4ee26a;
+  --del: #ff7a73;
+  --mod: #ffd24d;
+  --ren: #d0a6ff;
+  --add-bg: #0a3315;
+  --del-bg: #4a0f0c;
+  --hunk-bg: #0a2340;
+  --strong: #ffffff;
+  --faint: #bdbdbd;
+  --hover: #1f1f1f;
+  --hover-bg: #262626;
+  --hover-line: #ffffff;
+  --selected: #003c78;
+  --highlight: #00264d;
+  --danger-bg: #3d0000;
+  --danger-line: #ff7a73;
+  --danger-text: #ffb3ae;
+  --warn-bg: #332600;
+  --warn-line: #ffd24d;
+  --warn-text: #ffd24d;
+  --info-bg: #00264d;
+  --info-line: #5cc8ff;
+  --ok-line: #4ee26a;
+  --backdrop: rgba(0, 0, 0, 0.75);
+  --shadow: rgba(0, 0, 0, 0);
+  --focus: #ffff00;
+  color-scheme: dark;
+}
+:root[data-theme='hc-light'] {
+  --bg: #ffffff;
+  --bg-2: #ffffff;
+  --bg-3: #f0f0f0;
+  --line: #595959;
+  --text: #000000;
+  --muted: #262626;
+  --accent: #0040a0;
+  --accent-2: #0040a0;
+  --add: #00661c;
+  --del: #b0000e;
+  --mod: #704600;
+  --ren: #5a1fb0;
+  --add-bg: #d4f5dc;
+  --del-bg: #fddcdc;
+  --hunk-bg: #dce9ff;
+  --strong: #000000;
+  --faint: #4d4d4d;
+  --hover: #ebebeb;
+  --hover-bg: #e0e0e0;
+  --hover-line: #000000;
+  --selected: #c2dbff;
+  --highlight: #e0ecff;
+  --danger-bg: #fde0e0;
+  --danger-line: #b0000e;
+  --danger-text: #8a0009;
+  --warn-bg: #fff1cc;
+  --warn-line: #704600;
+  --warn-text: #5c3a00;
+  --info-bg: #e0ecff;
+  --info-line: #0040a0;
+  --ok-line: #00661c;
+  --backdrop: rgba(0, 0, 0, 0.6);
+  --shadow: rgba(0, 0, 0, 0);
+  --focus: #b5009b;
+  color-scheme: light;
+}
+/* Focus is a thick outline in a colour used for nothing else. */
+:root[data-theme^='hc-'] :focus-visible {
+  outline: 3px solid var(--focus) !important;
+  outline-offset: 1px;
+}
+/* Every control has a visible edge, even "ghost" ones. */
+:root[data-theme^='hc-'] button.ghost,
+:root[data-theme^='hc-'] button.icon {
+  border: 1px solid var(--line);
+}
+:root[data-theme^='hc-'] button.ghost:hover:not(:disabled),
+:root[data-theme^='hc-'] button.icon:hover:not(:disabled) {
+  border-color: var(--hover-line);
+}
+:root[data-theme^='hc-'] button.primary {
+  border-color: var(--text);
+}
+:root[data-theme^='hc-'] button.primary:hover:not(:disabled) {
+  background: var(--accent-2);
+  outline: 2px solid var(--text);
+  outline-offset: -4px;
+}
+:root[data-theme^='hc-'] button:disabled {
+  opacity: 0.6;
+  border-style: dashed;
+}
+:root[data-theme^='hc-'] input,
+:root[data-theme^='hc-'] textarea,
+:root[data-theme^='hc-'] select {
+  border-color: var(--line);
+}
+/* Links are underlined, not only coloured. */
+:root[data-theme^='hc-'] a,
+:root[data-theme^='hc-'] button.link {
+  text-decoration: underline;
+}
+/* Selected rows carry an edge as well as a fill. */
+:root[data-theme^='hc-'] [aria-selected='true'],
+:root[data-theme^='hc-'] .selected,
+:root[data-theme^='hc-'] .active {
+  box-shadow: inset 0 0 0 1px var(--text);
+}
+:root[data-theme^='hc-'] .issue-label {
+  box-shadow: inset 0 0 0 1px var(--text);
+}
+:root[data-theme='hc-light'] {
+  --lane-0: #0040a0;
+  --lane-1: #a33a00;
+  --lane-2: #00661c;
+  --lane-3: #6a1fb0;
+  --lane-4: #b0000e;
+  --lane-5: #5c4300;
+  --lane-6: #005f66;
+  --lane-7: #a3005f;
+}
+:root[data-theme='hc-dark'] {
+  --lane-0: #5cc8ff;
+  --lane-1: #ffa25c;
+  --lane-2: #4ee26a;
+  --lane-3: #d0a6ff;
+  --lane-4: #ff7a73;
+  --lane-5: #ffd24d;
+  --lane-6: #4ee8f2;
+  --lane-7: #ff8cd0;
+}
+
+/* ---- Windows contrast themes (forced colors) ----
+   The OS replaces the page's colours with its own; keep meaning that colour alone carried. */
+@media (forced-colors: active) {
+  button,
+  select,
+  input,
+  textarea,
+  .issue-label,
+  .ref,
+  .pr-state,
+  .count {
+    border: 1px solid ButtonText;
+  }
+  :focus-visible {
+    outline: 3px solid Highlight !important;
+  }
+  [aria-selected='true'],
+  .selected,
+  .active {
+    forced-color-adjust: none;
+    background: Highlight !important;
+    color: HighlightText !important;
+  }
+  /* The graph and change markers draw meaning in colour: keep theirs. */
+  svg.graph {
+    forced-color-adjust: none;
+  }
+  button:disabled {
+    color: GrayText;
+    border-color: GrayText;
+  }
+  /* Links that are buttons stay plain underlined text. */
+  button.link {
+    border: none;
+    text-decoration: underline;
+  }
+}
+
 /* ---- Settings ---- */
 .settings-button {
   font-size: 16px;
@@ -1931,6 +2121,18 @@ button.link {
 .theme-swatch.system span:last-child {
   background: #16181d;
 }
+.theme-swatch.hc-dark span {
+  background: #000000;
+}
+.theme-swatch.hc-dark span:last-child {
+  background: linear-gradient(#000 0 40%, #ffff00 40% 60%, #000 60%);
+}
+.theme-swatch.hc-light span {
+  background: #ffffff;
+}
+.theme-swatch.hc-light span:last-child {
+  background: linear-gradient(#fff 0 40%, #000 40% 60%, #fff 60%);
+}
 .theme-text {
   display: flex;
   flex-direction: column;
@@ -2067,6 +2269,12 @@ button.link {
 }
 :root[data-theme='light'] {
   --mark-bg: rgba(255, 196, 0, 0.4);
+}
+:root[data-theme='hc-dark'] {
+  --mark-bg: #665000;
+}
+:root[data-theme='hc-light'] {
+  --mark-bg: #ffe066;
 }
 .create-ref-dialog textarea {
   width: 100%;
@@ -2892,6 +3100,30 @@ kbd {
   --tk-regexp: #116329;
   --md-target: rgba(31, 111, 214, 0.16);
 }
+:root[data-theme='hc-dark'] {
+  --tk-comment: #c8c8c8;
+  --tk-string: #b8e2ff;
+  --tk-keyword: #ff9d96;
+  --tk-number: #9fd2ff;
+  --tk-type: #ffbd80;
+  --tk-tag: #9cf0a8;
+  --tk-constant: #e2c8ff;
+  --tk-variable: #ffbfb8;
+  --tk-regexp: #9cf0a8;
+  --md-target: rgba(92, 200, 255, 0.35);
+}
+:root[data-theme='hc-light'] {
+  --tk-comment: #4d4d4d;
+  --tk-string: #00285c;
+  --tk-keyword: #a3000d;
+  --tk-number: #003d8f;
+  --tk-type: #7a2e00;
+  --tk-tag: #00521a;
+  --tk-constant: #5a1fb0;
+  --tk-variable: #7a2e00;
+  --tk-regexp: #00521a;
+  --md-target: rgba(0, 64, 160, 0.22);
+}
 .diff-toolbar .spacer {
   flex: 1;
 }
@@ -3112,6 +3344,14 @@ kbd {
 :root[data-theme='light'] {
   --md-word-add: rgba(26, 127, 55, 0.25);
   --md-word-del: rgba(201, 37, 47, 0.22);
+}
+:root[data-theme='hc-dark'] {
+  --md-word-add: #1d6b2c;
+  --md-word-del: #8a1d17;
+}
+:root[data-theme='hc-light'] {
+  --md-word-add: #9fe3ad;
+  --md-word-del: #f7aaaa;
 }
 .md-side .md-word-add {
   background: var(--md-word-add);

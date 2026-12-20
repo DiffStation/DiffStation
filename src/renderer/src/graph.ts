@@ -100,15 +100,7 @@ export function computeGraph(commits: Commit[]): { rows: GraphRow[]; width: numb
   return { rows: layout.rows(0, commits.length), width: layout.width }
 }
 
-export const LANE_COLORS = [
-  '#4f9dff',
-  '#f0883e',
-  '#3fb950',
-  '#d2a8ff',
-  '#ff7b72',
-  '#e3b341',
-  '#39c5cf',
-  '#f778ba'
-]
+/** Lane colours are CSS variables (--lane-0 … --lane-7 in styles.css), so each theme sets its own. */
+export const LANE_COUNT = 8
 
-export const laneColor = (i: number) => LANE_COLORS[i % LANE_COLORS.length]
+export const laneColor = (i: number) => `var(--lane-${i % LANE_COUNT})`

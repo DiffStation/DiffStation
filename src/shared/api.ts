@@ -755,8 +755,13 @@ export interface RepoChange {
   git: boolean
 }
 
-/** system = follow the operating system's light/dark setting. */
-export type ThemeSetting = 'system' | 'dark' | 'light'
+/**
+ * system = follow the operating system: its light/dark setting, and its high-contrast mode
+ * (Windows contrast themes) when that is on. hc-dark / hc-light = high contrast, always.
+ */
+export type ThemeSetting = 'system' | 'dark' | 'light' | 'hc-dark' | 'hc-light'
+
+export const THEME_SETTINGS: readonly ThemeSetting[] = ['system', 'dark', 'light', 'hc-dark', 'hc-light']
 
 /** App preferences, stored in settings.json in the app's data folder. */
 export interface AppSettings {

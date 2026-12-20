@@ -395,9 +395,11 @@ function CloningSection() {
 }
 
 const THEMES: { id: ThemeSetting; label: string; hint: string }[] = [
-  { id: 'system', label: 'System', hint: 'Follow your computer’s light or dark setting' },
+  { id: 'system', label: 'System', hint: 'Follow your computer’s light or dark setting, and its high-contrast mode' },
   { id: 'dark', label: 'Dark', hint: 'Light text on a dark background' },
-  { id: 'light', label: 'Light', hint: 'Dark text on a light background' }
+  { id: 'light', label: 'Light', hint: 'Dark text on a light background' },
+  { id: 'hc-dark', label: 'High contrast dark', hint: 'White text on black, with strong borders and focus outlines' },
+  { id: 'hc-light', label: 'High contrast light', hint: 'Black text on white, with strong borders and focus outlines' }
 ]
 
 function AppearanceSection() {

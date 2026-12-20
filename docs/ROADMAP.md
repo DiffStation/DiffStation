@@ -54,7 +54,8 @@ Goal: everyday simplicity together with the power features of advanced Git clien
 ## Phase 5: Polish & distribution
 - [x] Command palette (Ctrl+Shift+P, Ctrl+K or F1: fuzzy search over views, Git actions, branches, repositories, open issues, theme; recently used first) and keyboard shortcuts (Ctrl+1…7 views, Ctrl+Shift+N new branch, F5 refresh, Ctrl+/ shortcut list)
 - [x] Light theme (and following the system setting)
-- [ ] High-contrast theme, i18n
+- [x] High-contrast dark and light themes; "System" switches to them when Windows contrast themes (forced colors) or prefers-contrast is on
+- [ ] i18n: translatable UI strings, language setting, right-to-left layout
 - [x] Auto-update (electron-updater + GitHub Releases): Windows installer and Linux AppImage; background download, "Restart to update"; release workflow on version tags (see docs/RELEASING.md)
 - [ ] Code signing (SignPath.io for OSS) to avoid SmartScreen warnings
 - [ ] Windows extras: Explorer context menu, jump lists, `core.longpaths`

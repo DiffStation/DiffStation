@@ -1,7 +1,7 @@
 // Desktop (Electron) API: the shared core plus native folder pickers, the file manager,
 // the system trash, and signing in to GitHub, GitLab, Gitea and Bitbucket.
 import { BrowserWindow, dialog, ipcMain, nativeTheme, shell, type OpenDialogOptions } from 'electron'
-import { API_METHODS, PROGRESS_CHANNEL, REPO_CHANGED_CHANNEL, UPDATE_CHANNEL, type GitDesktopApi, type UpdateStatus } from '../shared/api'
+import { API_METHODS, PROGRESS_CHANNEL, REPO_CHANGED_CHANNEL, UPDATE_CHANNEL, type GitDesktopApi, type UpdateStatus, type ThemeSetting } from '../shared/api'
 import { createCore } from './core'
 import * as github from './github/auth'
 import { listAllRepos } from './github/repos'
@@ -31,8 +31,8 @@ const core = createCore({
 })
 
 /** Native parts (menus, scrollbars, file dialogs, prefers-color-scheme) follow the app's theme. */
-export function applyNativeTheme(theme: 'system' | 'dark' | 'light'): void {
-  nativeTheme.themeSource = theme
+export function applyNativeTheme(theme: ThemeSetting): void {
+  nativeTheme.themeSource = theme === 'hc-dark' ? 'dark' : theme === 'hc-light' ? 'light' : theme
 }
 
 /** Stop watching (app quit). */

@@ -324,13 +324,15 @@ export function buildCommands(s: State): Command[] {
   for (const [theme, title] of [
     ['dark', 'Dark'],
     ['light', 'Light'],
+    ['hc-dark', 'High contrast dark'],
+    ['hc-light', 'High contrast light'],
     ['system', 'Same as the system']
   ] as const) {
     add({
       id: `theme:${theme}`,
       group: 'Theme',
       title,
-      keywords: 'color appearance mode',
+      keywords: theme.startsWith('hc-') ? 'color appearance mode accessibility contrast a11y' : 'color appearance mode',
       disabled: s.settings?.theme === theme ? 'Already in use' : undefined,
       run: () => void s.updateSettings({ theme }).catch((e) => s.setError(String(e?.message ?? e)))
     })

@@ -3,11 +3,11 @@
 import { promises as fs } from 'node:fs'
 import { homedir } from 'node:os'
 import { isAbsolute, join, normalize, parse } from 'node:path'
-import type { AppSettings, ThemeSetting } from '../shared/api'
+import { THEME_SETTINGS, type AppSettings, type ThemeSetting } from '../shared/api'
 import { dataPath, writeDataFile } from './dataDir'
 
 const FILE = 'settings.json'
-const THEMES: readonly ThemeSetting[] = ['system', 'dark', 'light']
+const THEMES: readonly ThemeSetting[] = THEME_SETTINGS
 const DEFAULTS: AppSettings = { theme: 'system', defaultCloneFolder: null, autoUpdate: true }
 
 let cache: AppSettings | null = null

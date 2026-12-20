@@ -12,6 +12,7 @@ import 'monaco-editor/features/find/register'
 import 'monaco-editor/features/codicon/register'
 import EditorWorker from 'monaco-editor/editor/editor.worker?worker'
 import { languageFor } from './diffDoc'
+import { isHighContrast, isLightTheme, paintedTheme } from './theme'
 
 self.MonacoEnvironment = { getWorker: () => new EditorWorker() }
 
@@ -83,10 +84,13 @@ const TOKEN_RULES: [string, string][] = [
 ]
 
 function defineThemes(): void {
-  const dark = document.documentElement.dataset.theme !== 'light'
+  const painted = paintedTheme()
+  const dark = !isLightTheme(painted)
+  const hc = isHighContrast(painted)
   const color = (name: string) => hex(cssVar(name === 'plain' ? '--text' : `--tk-${name}`)).slice(1)
   monaco.editor.defineTheme('gitdesk', {
-    base: dark ? 'vs-dark' : 'vs',
+    // Monaco's own high-contrast bases add borders around widgets and the current line.
+    base: hc ? (dark ? 'hc-black' : 'hc-light') : dark ? 'vs-dark' : 'vs',
     inherit: true,
     rules: [{ token: '', foreground: color('plain') }, ...TOKEN_RULES.map(([token, c]) => ({ token, foreground: color(c) }))],
     colors: {
@@ -94,9 +98,10 @@ function defineThemes(): void {
       'editor.foreground': hex(cssVar('--text')),
       'editorLineNumber.foreground': hex(cssVar('--faint')),
       'editorLineNumber.activeForeground': hex(cssVar('--muted')),
-      'editor.selectionBackground': hex(cssVar('--accent'), dark ? 0.35 : 0.25),
-      'editor.inactiveSelectionBackground': hex(cssVar('--accent'), dark ? 0.22 : 0.15),
+      'editor.selectionBackground': hex(cssVar('--accent'), hc ? 0.5 : dark ? 0.35 : 0.25),
+      'editor.inactiveSelectionBackground': hex(cssVar('--accent'), hc ? 0.3 : dark ? 0.22 : 0.15),
       'editor.lineHighlightBackground': '#00000000',
+      ...(hc ? { contrastBorder: hex(cssVar('--line')), contrastActiveBorder: hex(cssVar('--accent')) } : {}),
       'editor.lineHighlightBorder': hex(cssVar('--line')),
       'editorCursor.foreground': hex(cssVar('--accent')),
       'editorOverviewRuler.border': '#00000000',
