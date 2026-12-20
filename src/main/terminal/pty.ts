@@ -1,6 +1,8 @@
-// Pseudo-terminals for the built-in terminal. node-pty is an optional dependency (native code:
-// prebuilt for Windows and macOS, compiled on Linux), so the terminal says why it is missing
-// instead of breaking the app when it could not be installed.
+// Pseudo-terminals for the built-in terminal, from node-pty (the code VS Code's terminal runs on).
+// It comes as @lydell/node-pty: the same code, with the native part ready-built for Windows,
+// macOS and Linux (x64 and arm64), one small package per platform that npm picks; nothing is
+// compiled or downloaded on install. It is loaded when a terminal opens, so a platform with no
+// build (say 32-bit Linux) gets a message in the terminal instead of an app that won't start.
 // No Electron import: the browser preview server reuses this module.
 import { spawn as spawnChild } from 'node:child_process'
 import { readFileSync } from 'node:fs'
@@ -24,7 +26,7 @@ export interface PtyOptions {
 
 export type PtySpawner = (file: string, args: string[], opts: PtyOptions) => PtyProcess
 
-/** The node-pty API used here (the package is optional, so no compile-time import). */
+/** The node-pty API used here (loaded at run time: see above). */
 interface NodePty {
   spawn(
     file: string,
@@ -46,7 +48,7 @@ let loaded: PtySpawner | string | null = null
 export function nodePtySpawner(): PtySpawner | string {
   if (loaded) return loaded
   try {
-    const pty = createRequire(__filename)('node-pty') as NodePty
+    const pty = createRequire(__filename)('@lydell/node-pty') as NodePty
     loaded = (file, args, opts) => {
       const p = pty.spawn(file, args, { name: 'xterm-256color', ...opts })
       return {
@@ -59,14 +61,14 @@ export function nodePtySpawner(): PtySpawner | string {
       }
     }
   } catch (e) {
-    loaded = `The terminal needs the node-pty module, which could not be loaded (${e instanceof Error ? e.message.split('\n')[0] : String(e)}). On Linux, install a C++ compiler (build-essential) and run npm install again.`
+    loaded = `The terminal is not available on this computer (${process.platform}-${process.arch}): its pseudo-terminal module could not be loaded (${e instanceof Error ? e.message.split('\n')[0] : String(e)}).`
   }
   return loaded
 }
 
 /**
- * For tests and the browser preview on Linux without node-pty: util-linux's script(1) gives the
- * shell a real terminal; resizing is not passed on.
+ * For tests only (GITDESK_TEST_PTY / GITDESK_PREVIEW_PTY=script): util-linux's script(1) gives
+ * the shell a real terminal; resizing is not passed on.
  */
 export const scriptSpawner: PtySpawner = (file, args, opts) => {
   const command = [file, ...args].map((a) => `'${a.replace(/'/g, `'\\''`)}'`).join(' ')

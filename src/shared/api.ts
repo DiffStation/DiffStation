@@ -801,7 +801,7 @@ export interface TerminalShell {
 
 export interface TerminalShells {
   shells: TerminalShell[]
-  /** Why there is no terminal (node-pty missing), else null. */
+  /** Why there is no terminal (no pseudo-terminal module for this platform), else null. */
   unavailable: string | null
 }
 

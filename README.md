@@ -34,9 +34,8 @@ See [docs/ROADMAP.md](docs/ROADMAP.md) for what comes next.
 Requirements: **Node.js 22+**. You don't need Git installed to run the app, but you need it to work on this repository.
 
 ```bash
-npm install        # also downloads Electron and dugite's bundled Git
-                   # (Linux: node-pty, the terminal's native module, compiles here and needs
-                   # build-essential and python3; without them the app runs, minus the terminal)
+npm install        # also downloads Electron and dugite's bundled Git; the terminal's
+                   # native module comes ready-built (no compiler needed on any OS)
 npm run dev        # start the app with hot reload
 npm run typecheck
 npm run build
