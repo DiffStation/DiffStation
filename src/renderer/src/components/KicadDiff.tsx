@@ -546,8 +546,13 @@ export default function KicadDiff({ repoId, file, fill = false, wheelZoom = fals
     const r = engine === 'none' ? (side === 'before' ? okBefore : okAfter) : null
     const urls = side === 'before' ? urlsBefore : urlsAfter
     const p = problem(side)
+    // Pictures (no WebGL) are cut at the swipe line here; the GPU cuts its own drawing.
     const style =
-      mode !== 'swipe' ? undefined : side === 'after' ? { clipPath: `inset(0 0 0 ${swipe * 100}%)` } : { clipPath: `inset(0 ${100 - swipe * 100}% 0 0)` }
+      mode !== 'swipe' || engine !== 'none'
+        ? undefined
+        : side === 'after'
+          ? { clipPath: `inset(0 0 0 ${swipe * 100}%)` }
+          : { clipPath: `inset(0 ${100 - swipe * 100}% 0 0)` }
     return (
       <div key={side} className={`img-pane kicad-pane ${side}`} style={style}>
         {r && box && (

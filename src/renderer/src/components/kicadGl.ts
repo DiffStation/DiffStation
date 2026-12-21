@@ -115,6 +115,7 @@ export class KicadGl {
   private used = new Map<string, number>()
   private tick = 0
   private empty: WebGLTexture
+  private quad: WebGLBuffer
 
   /** Null when the computer has no WebGL. */
   static create(canvas: HTMLCanvasElement): KicadGl | null {
@@ -131,15 +132,21 @@ export class KicadGl {
     this.maxTexture = Math.min(4096, gl.getParameter(gl.MAX_TEXTURE_SIZE) as number)
     this.stack = compile(gl, VERTEX, STACK)
     this.overlay = compile(gl, VERTEX, OVERLAY)
-    const buf = gl.createBuffer()
-    gl.bindBuffer(gl.ARRAY_BUFFER, buf)
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW)
-    gl.enableVertexAttribArray(0)
-    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0)
+    this.quad = gl.createBuffer()!
+    this.bindQuad()
     gl.enable(gl.BLEND)
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
     this.empty = this.makeTexture()
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4))
+  }
+
+  /** The unit square every layer is drawn with. Uploaded again each frame: some drivers lose it. */
+  private bindQuad(): void {
+    const gl = this.gl
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.quad)
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW)
+    gl.enableVertexAttribArray(0)
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0)
   }
 
   private makeTexture(): WebGLTexture {
@@ -224,6 +231,7 @@ export class KicadGl {
 
   clear(): void {
     const gl = this.gl
+    this.bindQuad()
     gl.disable(gl.SCISSOR_TEST)
     gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight)
     gl.clearColor(0, 0, 0, 0)
