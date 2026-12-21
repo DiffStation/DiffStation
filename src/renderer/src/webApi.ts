@@ -15,7 +15,10 @@ async function call(method: string, args: unknown[]): Promise<unknown> {
   return body.value
 }
 
-if (!('api' in window)) {
+/** Running in the browser preview, not the desktop app (whose preload script provides window.api). */
+export const isPreview = !('api' in window)
+
+if (isPreview) {
   const methods = Object.fromEntries(API_METHODS.map((name) => [name, (...args: unknown[]) => call(name, args)]))
   const listeners = new Set<(p: OperationProgress) => void>()
   const changeListeners = new Set<(c: RepoChange) => void>()
