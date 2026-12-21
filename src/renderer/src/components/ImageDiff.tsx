@@ -26,6 +26,7 @@ const extension = (path: string) => /\.([A-Za-z0-9]+)$/.exec(path)?.[1].toLowerC
 /** The MIME type of an image the viewer can show, by file name; null for anything else. */
 export const imageMime = (path: string): string | null => MIME[extension(path)] ?? null
 export const isSvg = (path: string) => extension(path) === 'svg'
+export const isPdf = (path: string) => extension(path) === 'pdf'
 
 export interface ImageFile {
   path: string
@@ -37,19 +38,20 @@ export interface ImageFile {
 
 // ---------------------------------------------------------------- loading
 
-type Loaded =
+export type Loaded =
   | { state: 'loading' }
-  | { state: 'ok'; url: string; size: number }
+  /** url shows it (an <img>); blob is its bytes (pdf.js reads those: fetching a blob: URL is against the CSP). */
+  | { state: 'ok'; url: string; size: number; blob: Blob }
   | { state: 'too-large'; size: number }
   | { state: 'lfs'; size: number }
   | { state: 'missing' }
   | { state: 'error'; message: string }
 
 /** Object URLs by repository and blob id (a blob never changes). The oldest are let go. */
-const cache = new Map<string, { url: string; size: number }>()
+const cache = new Map<string, { url: string; size: number; blob: Blob }>()
 const CACHE_MAX = 60
 
-function remember(key: string, value: { url: string; size: number }): void {
+function remember(key: string, value: { url: string; size: number; blob: Blob }): void {
   cache.delete(key)
   cache.set(key, value)
   while (cache.size > CACHE_MAX) {
@@ -59,14 +61,15 @@ function remember(key: string, value: { url: string; size: number }): void {
   }
 }
 
-function toUrl(blob: Extract<ImageBlob, { status: 'ok' }>, mime: string): string {
+function toBlob(blob: Extract<ImageBlob, { status: 'ok' }>, mime: string): Blob {
   const bin = atob(blob.data)
   const bytes = new Uint8Array(bin.length)
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
-  return URL.createObjectURL(new Blob([bytes], { type: mime }))
+  return new Blob([bytes], { type: mime })
 }
 
-function useImageVersion(repoId: string, oid: string | undefined, path: string): [Loaded, () => void] {
+/** One version of a file in a diff, loaded once per blob (as an object URL). Also used for PDFs. */
+export function useImageVersion(repoId: string, oid: string | undefined, path: string): [Loaded, () => void] {
   const key = `${repoId}:${oid}`
   const [loaded, setLoaded] = useState<Loaded>(() => {
     const hit = oid ? cache.get(key) : undefined
@@ -87,7 +90,8 @@ function useImageVersion(repoId: string, oid: string | undefined, path: string):
       (blob) => {
         if (!live) return
         if (blob.status === 'ok') {
-          const value = { url: toUrl(blob, imageMime(path) ?? 'application/octet-stream'), size: blob.size }
+          const bytes = toBlob(blob, imageMime(path) ?? 'application/octet-stream')
+          const value = { url: URL.createObjectURL(bytes), size: blob.size, blob: bytes }
           remember(key, value)
           setLoaded({ state: 'ok', ...value })
         } else setLoaded(blob.status === 'missing' ? { state: 'missing' } : { state: blob.status, size: blob.size })
@@ -104,7 +108,7 @@ function useImageVersion(repoId: string, oid: string | undefined, path: string):
 
 // ---------------------------------------------------------------- preferences
 
-type Mode = 'side' | 'swipe'
+export type Mode = 'side' | 'swipe'
 type Backdrop = 'checker' | 'light' | 'dark'
 const MODE_KEY = 'gitdesk.imageDiff.mode'
 const BACKDROP_KEY = 'gitdesk.imageDiff.backdrop'
@@ -118,7 +122,7 @@ function stored<T extends string>(key: string, allowed: readonly T[], fallback: 
   }
 }
 
-function usePref<T extends string>(key: string, allowed: readonly T[], fallback: T): [T, (v: T) => void] {
+export function usePref<T extends string>(key: string, allowed: readonly T[], fallback: T): [T, (v: T) => void] {
   const [value, setValue] = useState<T>(() => stored(key, allowed, fallback))
   const set = (v: T) => {
     setValue(v)
@@ -483,8 +487,8 @@ export function ImageDiff({ repoId, file, fill = false, wheelZoom = false, title
   )
 }
 
-/** The images of one file in a large window over the app. */
-export function ImageDiffDialog({ repoId, file, onClose }: { repoId: string; file: ImageFile; onClose(): void }) {
+/** The images (or another viewer, as children) of one file in a large window over the app. */
+export function ImageDiffDialog({ repoId, file, onClose, children }: { repoId: string; file: ImageFile; onClose(): void; children?: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     ref.current?.showModal()
@@ -505,7 +509,7 @@ export function ImageDiffDialog({ repoId, file, onClose }: { repoId: string; fil
           Close
         </button>
       </div>
-      <ImageDiff repoId={repoId} file={file} fill wheelZoom />
+      {children ?? <ImageDiff repoId={repoId} file={file} fill wheelZoom />}
     </dialog>
   )
 }

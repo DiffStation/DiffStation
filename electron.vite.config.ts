@@ -1,11 +1,12 @@
 import { defineConfig, externalizeDepsPlugin } from 'electron-vite'
 import react from '@vitejs/plugin-react'
 import type { Plugin } from 'vite'
+import { pdfjsAssets } from './src/build/pdfjsAssets'
 
 // The CSP is injected only into production builds: in dev, Vite's React
 // refresh preamble is an inline script that a strict CSP would block.
 const CSP =
-  "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://avatars.githubusercontent.com https://gravatar.com https://*.gravatar.com; font-src 'self' data:"
+  "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://avatars.githubusercontent.com https://gravatar.com https://*.gravatar.com; font-src 'self' data:"
 
 const injectCsp: Plugin = {
   name: 'inject-csp',
@@ -17,5 +18,5 @@ const injectCsp: Plugin = {
 export default defineConfig({
   main: { plugins: [externalizeDepsPlugin()] },
   preload: { plugins: [externalizeDepsPlugin()] },
-  renderer: { plugins: [react(), injectCsp] }
+  renderer: { plugins: [react(), injectCsp, pdfjsAssets(__dirname)] }
 })

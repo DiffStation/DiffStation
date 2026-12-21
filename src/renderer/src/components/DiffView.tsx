@@ -1,11 +1,14 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { LineAction } from '../../../shared/patch'
 import { buildDiffDoc, type DiffDoc, type DocFile } from '../diffDoc'
 import { setDiffPrefs, useDiffPrefs } from '../diffPrefs'
 import { useStore } from '../store'
 import { DiffEditors, type ZoneSlot } from './diffEditors'
-import { ImageDiff, ImageDiffDialog, imageMime, isSvg, type ImageFile } from './ImageDiff'
+import { ImageDiff, ImageDiffDialog, imageMime, isPdf, isSvg, type ImageFile } from './ImageDiff'
+
+// pdf.js is large: loaded the first time a PDF is shown.
+const PdfDiff = lazy(() => import('./PdfDiff'))
 import { useMonaco } from '../useMonaco'
 
 const ACTION_LABELS: Record<LineAction, string> = {
@@ -29,7 +32,10 @@ interface Props {
 /** A file whose versions can be shown as pictures: a binary image, or an SVG (text that is a picture). */
 const LFS_LINE = 'version https://git-lfs.github.com/spec/v1'
 const isLfsPointer = (f: DocFile) => f.oldText.includes(LFS_LINE) || f.newText.includes(LFS_LINE)
-const isPicture = (f: DocFile) => !!imageMime(f.path) && (f.binary || isSvg(f.path) || isLfsPointer(f)) && !!(f.oldOid || f.newOid)
+const isPicture = (f: DocFile) =>
+  !!(f.oldOid || f.newOid) && (isPdf(f.path) || (!!imageMime(f.path) && (f.binary || isSvg(f.path) || isLfsPointer(f))))
+/** Shown as pictures, but also has a text diff to switch to: SVGs, and PDFs Git sees as text. */
+const hasText = (f: DocFile) => isSvg(f.path) || (isPdf(f.path) && !f.binary && !isLfsPointer(f) && f.hunkCount > 0)
 const pictureOf = (f: DocFile): ImageFile => ({ path: f.path, oldOid: f.oldOid, newOid: f.newOid })
 
 const plural = (n: number, one: string) => `${n.toLocaleString()} ${one}${n === 1 ? '' : 's'}`
@@ -118,7 +124,7 @@ export function DiffView({ text, empty, actions = [], onLineAction, busy = false
   /** The file whose images are open in the larger window. */
   const [bigImage, setBigImage] = useState<ImageFile | null>(null)
   const pictures = base.files.length > 0 && base.files.every(isPicture)
-  const hasSvg = base.files.some((f) => isSvg(f.path))
+  const hasSvg = base.files.some(hasText)
   // Only pictures: the image viewer instead of the text editors.
   const picturesOnly = pictures && !(hasSvg && svgText)
   const hasCode = doc.files.length > 0 && !picturesOnly
@@ -173,40 +179,45 @@ export function DiffView({ text, empty, actions = [], onLineAction, busy = false
 
   if (!text) return <div className="diff empty">{empty}</div>
 
-  const bigDialog = bigImage && repoId && <ImageDiffDialog repoId={repoId} file={bigImage} onClose={() => setBigImage(null)} />
+  /** The viewer for one file: images, or a PDF's pages. */
+  const viewer = (file: ImageFile, props: { fill?: boolean; wheelZoom?: boolean; title?: boolean; onExpand?(): void; onShowText?(): void; extra?: ReactNode }) =>
+    isPdf(file.path) ? (
+      <Suspense key={file.path} fallback={<div className="diff empty">Loading the PDF viewer…</div>}>
+        <PdfDiff repoId={repoId!} file={file} fill={props.fill} title={props.title} onExpand={props.onExpand} onShowText={props.onShowText} extra={props.extra} />
+      </Suspense>
+    ) : (
+      <ImageDiff key={file.path} repoId={repoId!} file={file} {...props} />
+    )
+  const bigDialog = bigImage && repoId && (
+    <ImageDiffDialog repoId={repoId} file={bigImage} onClose={() => setBigImage(null)}>
+      {isPdf(bigImage.path) ? viewer(bigImage, { fill: true, wheelZoom: true }) : undefined}
+    </ImageDiffDialog>
+  )
 
   if (picturesOnly && repoId) {
     const files = base.files
     return (
       <div className="diff-pane">
         {files.length === 1 ? (
-          <ImageDiff
-            key={files[0].path}
-            repoId={repoId}
-            file={pictureOf(files[0])}
-            fill
-            wheelZoom
-            onShowText={isSvg(files[0].path) ? () => setSvgText(true) : undefined}
-            extra={
-              onOpenFile && (
-                <button className="small" onClick={() => onOpenFile(files[0].path, 'history')} title={`History of ${files[0].path}`}>
-                  History
-                </button>
-              )
-            }
-          />
+          viewer(pictureOf(files[0]), {
+            fill: true,
+            wheelZoom: true,
+            onShowText: hasText(files[0]) ? () => setSvgText(true) : undefined,
+            extra: onOpenFile && (
+              <button className="small" onClick={() => onOpenFile(files[0].path, 'history')} title={`History of ${files[0].path}`}>
+                History
+              </button>
+            )
+          })
         ) : (
-          <div className="img-diff-list" aria-label={plural(files.length, 'image')}>
-            {files.map((f) => (
-              <ImageDiff
-                key={f.path}
-                repoId={repoId}
-                file={pictureOf(f)}
-                title
-                onExpand={() => setBigImage(pictureOf(f))}
-                onShowText={isSvg(f.path) ? () => setSvgText(true) : undefined}
-              />
-            ))}
+          <div className="img-diff-list" aria-label={plural(files.length, 'file')}>
+            {files.map((f) =>
+              viewer(pictureOf(f), {
+                title: true,
+                onExpand: () => setBigImage(pictureOf(f)),
+                onShowText: hasText(f) ? () => setSvgText(true) : undefined
+              })
+            )}
           </div>
         )}
         {bigDialog}
@@ -261,8 +272,8 @@ export function DiffView({ text, empty, actions = [], onLineAction, busy = false
           )}
           <span className="spacer" />
           {pictures && hasSvg && svgText && (
-            <button className="small" onClick={() => setSvgText(false)} title="Show the SVG as a picture">
-              Picture
+            <button className="small" onClick={() => setSvgText(false)} title="Show the pictures or pages">
+              {base.files.some((f) => isPdf(f.path)) ? 'Pages' : 'Picture'}
             </button>
           )}
           {doc.files.length > 1 && (
@@ -413,8 +424,8 @@ function ZoneContent({ slot, doc, split, actions, busy, run, onOpenFile, onShowG
           )}
           {showButtons && onImages && isPicture(f) && (
             <span className="md-actions">
-              <button className="small" onClick={() => onImages(zone.file)} title="Compare the images before and after">
-                Compare images
+              <button className="small" onClick={() => onImages(zone.file)} title={isPdf(f.path) ? 'Compare the pages before and after' : 'Compare the images before and after'}>
+                {isPdf(f.path) ? 'Compare pages' : 'Compare images'}
               </button>
             </span>
           )}

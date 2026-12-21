@@ -10,6 +10,7 @@
 // Security: this server can run Git on your repositories, so it only listens on 127.0.0.1,
 // checks the Host header (DNS rebinding), and requires same-origin requests carrying a custom
 // `X-GitDesk` header, which another website cannot send without a CORS preflight we never grant.
+import { pdfjsAssets } from '../build/pdfjsAssets'
 import { setGitCredentials } from '../main/git/credentials'
 import { gitServerSession, serverCredential, withSession, type GitServerSession } from '../main/git/servers'
 import { loadSshKeys } from '../main/git/sshKeys'
@@ -340,7 +341,7 @@ async function main(): Promise<void> {
   const vite = await createViteServer({
     configFile: false,
     root: join(ROOT, 'src/renderer'),
-    plugins: [react()],
+    plugins: [react(), pdfjsAssets(ROOT)],
     appType: 'spa',
     server: { middlewareMode: true, hmr: { server: httpServer } }
   })
