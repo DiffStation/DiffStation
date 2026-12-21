@@ -10,16 +10,18 @@ Releases are GitHub releases of this repository. Installed copies check them for
    git tag v0.2.0
    git push origin v0.2.0
    ```
-3. The `release` workflow (`.github/workflows/release.yml`) builds on Windows, Linux and macOS. It uploads these files to a **draft** release:
+3. The `release` workflow (`.github/workflows/release.yml`) first makes one **draft** release for the tag. Then it builds on Windows, Linux and macOS and uploads these files to that draft:
    - `GitDesk-0.2.0-x64-nsis.exe`: the Windows installer
    - `GitDesk-0.2.0-x64-portable.exe`: Windows, no install
-   - `GitDesk-0.2.0-x86_64.AppImage`: Linux
+   - `GitDesk-0.2.0.AppImage`: Linux
    - `GitDesk-0.2.0-mac-arm64.dmg` and `.zip`: macOS on Apple Silicon (M1 and later)
    - `GitDesk-0.2.0-mac-x64.dmg` and `.zip`: macOS on Intel
-   - `latest.yml` and `latest-linux.yml` (the update feeds), plus `.blockmap` files
+   - `latest.yml`, `latest-linux.yml` and `latest-mac.yml` (the update feeds), plus `.blockmap` files
 4. Check the draft, write the release notes and publish it.
 
 The workflow stops if the tag doesn't match `package.json`. The update files must describe the same version as the installers.
+
+It also stops if the tag already has a published release, or more than one draft. To build a version again, delete its release first. If a build fails, **Re-run failed jobs** uploads into the same draft.
 
 The same files are attached to the workflow run as artifacts.
 

@@ -14,7 +14,48 @@ permissions:
   contents: write
 
 jobs:
+  # One draft for the tag, made before the builds start. Left to themselves, builds that finish
+  # together each find no release yet and each make one, splitting the files across drafts.
+  # electron-builder then uploads into this draft (it reuses a draft with the same tag).
+  draft:
+    name: Draft release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check that the tag matches package.json
+        shell: bash
+        run: |
+          version="v$(node -p "require('./package.json').version")"
+          if [ "$version" != "$GITHUB_REF_NAME" ]; then
+            echo "Tag $GITHUB_REF_NAME doesn't match package.json ($version)" >&2
+            exit 1
+          fi
+      - name: Make the draft, or reuse it
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # Drafts are listed only by the releases API (not by tag), so look through all of them.
+          found=$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate \
+            --jq ".[] | select(.tag_name == \"$GITHUB_REF_NAME\") | if .draft then \"draft\" else \"published\" end")
+          drafts=$(grep -c '^draft$' <<< "$found" || true)
+          published=$(grep -c '^published$' <<< "$found" || true)
+          if [ "$published" -gt 0 ]; then
+            echo "$GITHUB_REF_NAME is already published. Delete that release first to rebuild it." >&2
+            exit 1
+          elif [ "$drafts" -gt 1 ]; then
+            echo "$GITHUB_REF_NAME has $drafts drafts. Delete all but one, then run this again." >&2
+            exit 1
+          elif [ "$drafts" -eq 1 ]; then
+            echo "Reusing the draft for $GITHUB_REF_NAME (a re-run)."
+          else
+            # Titled like electron-builder titles its releases: the version without the v.
+            gh release create "$GITHUB_REF_NAME" --draft --verify-tag \
+              --title "${GITHUB_REF_NAME#v}" --notes ""
+          fi
+
   release:
+    needs: draft
     strategy:
       fail-fast: true
       matrix:
@@ -41,14 +82,6 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: Check that the tag matches package.json
-        shell: bash
-        run: |
-          version="v$(node -p "require('./package.json').version")"
-          if [ "$version" != "$GITHUB_REF_NAME" ]; then
-            echo "Tag $GITHUB_REF_NAME doesn't match package.json ($version)" >&2
-            exit 1
-          fi
       - run: npm run typecheck
       - run: npm run build
       - name: Use the ${{ matrix.arch }} native modules
