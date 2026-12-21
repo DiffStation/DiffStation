@@ -1,38 +1,59 @@
 name: build
 
+# Every push to main and every pull request: check, build and package for Windows, Linux and
+# macOS (Apple Silicon and Intel). The packages are kept as the run's artifacts for 30 days
+# (Actions → the run → Artifacts). Releases are made by release.yml from a tag.
+
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 jobs:
   build:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest]
+        include:
+          - name: Windows
+            os: windows-latest
+            package: npx electron-builder --win --x64 --publish never
+          - name: Linux
+            os: ubuntu-latest
+            package: npx electron-builder --linux --x64 --publish never
+          - name: macOS-arm64
+            os: macos-latest
+            package: npx electron-builder --mac --arm64 --publish never
+          # Built on the Apple Silicon runner with the Intel versions of the native parts.
+          - name: macOS-x64
+            os: macos-latest
+            arch: x64
+            package: npx electron-builder --mac --x64 --publish never
+    name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
       - run: npm ci
       - run: npm run typecheck
       - run: npm run build
+      - name: Use the ${{ matrix.arch }} native modules
+        if: matrix.arch
+        run: node scripts/use-native-arch.mjs ${{ matrix.arch }}
+      - name: Package
+        run: ${{ matrix.package }}
 
-      - name: Package (Windows)
-        if: runner.os == 'Windows'
-        run: npx electron-builder --win --publish never
-      - name: Package (Linux)
-        if: runner.os == 'Linux'
-        run: npx electron-builder --linux --publish never
-
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
-          name: gitdesk-${{ runner.os }}
+          name: GitDesk-${{ matrix.name }}
           path: |
             dist/*.exe
             dist/*.AppImage
-          if-no-files-found: ignore
+            dist/*.dmg
+            dist/*.zip
+          if-no-files-found: error
+          retention-days: 30

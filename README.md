@@ -18,7 +18,7 @@ Built with Electron, React, TypeScript and [dugite](https://github.com/desktop/d
 - Local and remote branches: double-click to check out, create a branch
 - Fetch, pull and push (sets the upstream on the first push)
 - **Sign in to GitHub** (Device Flow). Private repos then work over HTTPS with no extra setup. See [docs/GITHUB_OAUTH.md](docs/GITHUB_OAUTH.md) for the one-time OAuth App registration.
-- **Updates itself** from GitHub Releases (Windows installer and Linux AppImage); see [docs/RELEASING.md](docs/RELEASING.md)
+- **Updates itself** from GitHub Releases (Windows installer and Linux AppImage; the macOS build is downloaded from the release page); see [docs/RELEASING.md](docs/RELEASING.md)
 - **Publish** a local repository to GitHub, or **fork** the one you cloned to push your work to your own copy
 - **Issues**: browse the repository's issues; type `#` in the commit message to link one, or start a branch from it. History shows the issues each commit refers to.
 - **GitHub Enterprise Server**: sign in with your server's address and a personal access token (Settings → Accounts). Its repositories get the same pull requests, publishing, forking, clone list and HTTPS sign-in as github.com.
@@ -47,9 +47,10 @@ npm run build
 ```bash
 npm run dist:win     # run on Windows → dist/*.exe (NSIS installer + portable)
 npm run dist:linux   # run on Linux   → dist/*.AppImage
+npm run dist:mac     # run on a Mac   → dist/*.dmg and *.zip for that Mac's CPU
 ```
 
-dugite downloads the Git build for the OS it is installed on, so **build each platform on that platform**. CI does this; see `.github/workflows/build.yml`.
+dugite downloads the Git build for the OS it is installed on, so **build each platform on that platform**. CI does this for Windows, Linux and both kinds of Mac: every push to `main` leaves the packages as downloadable artifacts of the `build` run, and a version tag makes a draft release. See [docs/RELEASING.md](docs/RELEASING.md).
 
 ## Project layout
 

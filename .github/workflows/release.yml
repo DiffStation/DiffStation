@@ -1,9 +1,10 @@
 name: release
 
-# Push a tag like v0.2.0 (matching "version" in package.json) to build the Windows installer
-# and the Linux AppImage and upload them, with the update feed files (latest.yml,
-# latest-linux.yml), to a draft GitHub release. Publish the draft to ship it: installed copies
-# then find the update. See docs/RELEASING.md.
+# Push a tag like v0.2.0 (matching "version" in package.json) to build every package and upload
+# them to a draft GitHub release:
+#   Windows: installer and portable .exe   Linux: AppImage   macOS: .dmg and .zip (Apple Silicon and Intel)
+# plus the update feed files (latest.yml, latest-linux.yml). Publish the draft to ship it:
+# installed copies then find the update. See docs/RELEASING.md.
 
 on:
   push:
@@ -17,11 +18,25 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        os: [windows-latest, ubuntu-latest]
+        include:
+          - name: Windows
+            os: windows-latest
+            package: npx electron-builder --win --x64 --publish always
+          - name: Linux
+            os: ubuntu-latest
+            package: npx electron-builder --linux --x64 --publish always
+          - name: macOS-arm64
+            os: macos-latest
+            package: npx electron-builder --mac --arm64 --publish always
+          - name: macOS-x64
+            os: macos-latest
+            arch: x64
+            package: npx electron-builder --mac --x64 --publish always
+    name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -36,15 +51,25 @@ jobs:
           fi
       - run: npm run typecheck
       - run: npm run build
+      - name: Use the ${{ matrix.arch }} native modules
+        if: matrix.arch
+        run: node scripts/use-native-arch.mjs ${{ matrix.arch }}
 
-      # Code signing (Windows) is not set up yet: see docs/RELEASING.md.
-      - name: Package and upload (Windows)
-        if: runner.os == 'Windows'
-        run: npx electron-builder --win --publish always
+      # Code signing is not set up yet (Windows: SmartScreen warns; macOS: signed ad hoc only):
+      # see docs/RELEASING.md.
+      - name: Package and upload
+        run: ${{ matrix.package }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      - name: Package and upload (Linux)
-        if: runner.os == 'Linux'
-        run: npx electron-builder --linux --publish always
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # The same files as the run's artifacts too, for a quick download without the release.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: GitDesk-${{ matrix.name }}
+          path: |
+            dist/*.exe
+            dist/*.AppImage
+            dist/*.dmg
+            dist/*.zip
+            dist/*.yml
+          if-no-files-found: error

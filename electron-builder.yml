@@ -50,4 +50,11 @@ linux:
 mac:
   target:
     - dmg
+    - zip
   category: public.app-category.developer-tools
+  # No Apple Developer ID yet: sign ad hoc, which Apple Silicon needs to start the app at all.
+  # People open it the first time with right-click → Open (see docs/RELEASING.md). Hardened
+  # runtime is for notarized builds, and stops ad-hoc ones from loading their own libraries.
+  identity: '-'
+  hardenedRuntime: false
+  artifactName: ${productName}-${version}-mac-${arch}.${ext}

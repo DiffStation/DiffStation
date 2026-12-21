@@ -10,14 +10,31 @@ Releases are GitHub releases of this repository. Installed copies check them for
    git tag v0.2.0
    git push origin v0.2.0
    ```
-3. The `release` workflow (`.github/workflows/release.yml`) builds on Windows and Linux. It uploads these files to a **draft** release:
-   - `GitDesk-0.2.0-x64-nsis.exe`: the installer
-   - `GitDesk-0.2.0-x64-portable.exe`
-   - `GitDesk-0.2.0-x86_64.AppImage`
-   - `latest.yml` and `latest-linux.yml`, plus the `.blockmap` files
+3. The `release` workflow (`.github/workflows/release.yml`) builds on Windows, Linux and macOS. It uploads these files to a **draft** release:
+   - `GitDesk-0.2.0-x64-nsis.exe`: the Windows installer
+   - `GitDesk-0.2.0-x64-portable.exe`: Windows, no install
+   - `GitDesk-0.2.0-x86_64.AppImage`: Linux
+   - `GitDesk-0.2.0-mac-arm64.dmg` and `.zip`: macOS on Apple Silicon (M1 and later)
+   - `GitDesk-0.2.0-mac-x64.dmg` and `.zip`: macOS on Intel
+   - `latest.yml` and `latest-linux.yml` (the update feeds), plus `.blockmap` files
 4. Check the draft, write the release notes and publish it.
 
 The workflow stops if the tag doesn't match `package.json`. The update files must describe the same version as the installers.
+
+The same files are attached to the workflow run as artifacts.
+
+## Builds without a release
+
+Every push to `main` and every pull request runs the `build` workflow (`.github/workflows/build.yml`). It makes the same packages, without uploading them anywhere public. Download them from the run's page: **Actions → build → the run → Artifacts**, one zip per platform (`GitDesk-Windows`, `GitDesk-Linux`, `GitDesk-macOS-arm64`, `GitDesk-macOS-x64`). They are kept for 30 days. You can also start the workflow by hand: **Actions → build → Run workflow**.
+
+### How the Intel Mac build is made
+
+GitHub's macOS runners are Apple Silicon. The Intel package is built on one too: after `npm run build`, `scripts/use-native-arch.mjs x64` replaces the parts of `node_modules` that are machine code with their Intel versions:
+- dugite's bundled Git, downloaded again with its checksum checked;
+- the terminal's `@lydell/node-pty-darwin-x64`;
+- the file watcher's `@parcel/watcher-darwin-x64`.
+
+The JavaScript is the same for both. The script stops if the Git it got is not an Intel binary.
 
 ## How updates reach users
 
@@ -35,7 +52,7 @@ What updates itself:
 | Windows installer (NSIS) | Yes |
 | Windows portable `.exe` | No: Settings says to download the new version |
 | Linux AppImage | Yes: the AppImage file is replaced |
-| macOS | No: updates on macOS need a signed and notarized app |
+| macOS | No: updates on macOS need a signed and notarized app. Download the new version from the release |
 
 The update feed is configured by `publish` in `electron-builder.yml`. `RELEASES_URL` in `src/renderer/src/appInfo.ts` must point to the same repository.
 
@@ -56,3 +73,16 @@ Windows builds are unsigned, so SmartScreen warns on first download. Open-source
 
 1. Sign during packaging, using electron-builder's custom `sign` hook (`win.signtoolOptions.sign`), which calls SignPath for each `.exe`. Don't sign after packaging: signing changes the files, so the checksums in `latest.yml` would no longer match and every update would fail its check.
 2. Set `win.publisherName` in `electron-builder.yml` to the certificate's name. electron-updater then accepts only updates signed by that publisher.
+
+### macOS
+
+The Mac app is signed *ad hoc* (`mac.identity: '-'` in `electron-builder.yml`), not with an Apple Developer ID, and isn't notarized. Apple Silicon Macs need at least that signature to start the app. Gatekeeper still warns the first time:
+
+- Right-click (or Control-click) GitDesk in Applications → **Open** → **Open**. Later starts work normally.
+- On macOS 15 and later, if there is no Open button: try to open it once, then **System Settings → Privacy & Security → Open Anyway**.
+- From a terminal, removing the download mark also works: `xattr -dr com.apple.quarantine /Applications/GitDesk.app`
+
+To sign and notarize properly later, you need an Apple Developer account. Then:
+1. Remove `identity: '-'` and `hardenedRuntime: false` from `electron-builder.yml`.
+2. Give the workflow the certificate (`CSC_LINK`, `CSC_KEY_PASSWORD`) and notarization credentials (`APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID`) as secrets.
+3. Automatic updates could then be turned on for macOS (`src/main/updater.ts`). For updates, both Mac builds must share one `latest-mac.yml`, so the two Mac jobs would need to become one.
