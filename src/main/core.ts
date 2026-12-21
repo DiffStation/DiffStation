@@ -1,6 +1,7 @@
 // API handlers that need no Electron. Shared by the desktop app (ipc.ts) and the
 // browser preview server (src/web/server.ts), which each add their own host-specific parts:
 // folder pickers, the file manager, the trash, and GitHub sign-in.
+import * as ssh from './git/sshKeys'
 import type { ChildProcess } from 'node:child_process'
 import { existsSync, promises as fs } from 'node:fs'
 import { homedir } from 'node:os'
@@ -96,6 +97,9 @@ export type CoreHandlers = Omit<
   | 'hostAccounts'
   | 'hostSignIn'
   | 'hostSignOut'
+  | 'gitServers'
+  | 'gitServerAdd'
+  | 'gitServerRemove'
   | 'updateStatus'
   | 'checkForUpdates'
   | 'installUpdate'
@@ -336,6 +340,14 @@ export function createCore(host: Host) {
     async terminalKill(id) {
       terminals.kill(id)
     },
+
+    sshKeys: () => ssh.sshKeys(),
+    sshKeyCreate: (name, comment) => ssh.createSshKey(name, comment),
+    sshKeyAdd: async (path) => {
+      if (path === null) throw new Error('Enter the private key’s file')
+      return ssh.addSshKey(path)
+    },
+    sshKeyRemove: (path) => ssh.removeSshKey(path),
 
     getSettings: () => settings.getSettings(),
     updateSettings: (changes) => settings.updateSettings(changes),

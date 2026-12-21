@@ -579,6 +579,59 @@ export interface HostSignInRequest {
   email?: string
 }
 
+/** A Git server with no API GitDesk knows (a company's own server, a self-hosted one): Git signs in
+ *  to it over HTTP(S) with a user name and a password or token. */
+export interface GitServerLogin {
+  /** The address the sign-in is for, ending in "/": https://git.example.com/ or https://example.com/git/. */
+  url: string
+  host: string
+  username: string
+  /** Plain http: the password is sent unencrypted. */
+  insecure: boolean
+  /** Kept encrypted for next time (false when the system has no secure storage). */
+  remembered: boolean
+}
+
+export interface GitServerRequest {
+  /** The server's address as typed: git.example.com, https://example.com/git, http://192.168.1.5:3000 */
+  server: string
+  username: string
+  password: string
+}
+
+/** An SSH key pair: Git uses it for ssh:// and git@host:owner/repo addresses, with no password. */
+export interface SshKey {
+  /** The private key's file. */
+  path: string
+  /** The public key line to paste into the server's "SSH keys" page. */
+  publicKey: string
+  /** ssh-ed25519, ssh-rsa, ecdsa-sha2-nistp256… */
+  type: string
+  comment: string
+  /** SHA256:… as ssh-keygen -l shows it. */
+  fingerprint: string
+  /** gitdesk: created by GitDesk, in its own folder (removing deletes it); ssh-folder: the user's ~/.ssh;
+   *  added: a key from another folder the user added (removing only stops using it). */
+  source: 'gitdesk' | 'ssh-folder' | 'added'
+  /** One of the names SSH tries by itself (id_ed25519, id_rsa…) in ~/.ssh. */
+  automatic: boolean
+  /** Git in GitDesk signs in with it. */
+  used: boolean
+}
+
+export interface SshKeys {
+  /** ~/.ssh: read, never written by GitDesk. */
+  folder: string
+  /** Where GitDesk keeps the keys it creates. */
+  ownFolder: string
+  keys: SshKey[]
+  /** Why GitDesk can't create keys here (no ssh-keygen found); null when it can. */
+  cannotCreate: string | null
+  /** The user's own SSH command (GIT_SSH_COMMAND, GIT_SSH or core.sshCommand), which GitDesk leaves alone:
+   *  then keys GitDesk adds aren't used. null when GitDesk sets the command. */
+  ownCommand: string | null
+}
+
 /** A GitHub repository a local repository's remote points to. */
 export interface GitHubRepoRef {
   /** The service, and its host: github.com, a GitHub Enterprise Server, gitlab.com, codeberg.org… */
@@ -1096,6 +1149,21 @@ export interface GitDesktopApi {
   hostSignIn(request: HostSignInRequest): Promise<HostAccount>
   hostSignOut(kind: HostKind, host: string): Promise<void>
 
+  // Other Git servers (no API: a user name and password or token Git sends over http(s))
+  gitServers(): Promise<GitServerLogin[]>
+  /** Remember a sign-in; replaces an earlier one for the same address. */
+  gitServerAdd(request: GitServerRequest): Promise<GitServerLogin>
+  gitServerRemove(url: string): Promise<void>
+
+  // SSH keys
+  sshKeys(): Promise<SshKeys>
+  /** Create an ed25519 key pair with no passphrase in GitDesk's own folder (name: a file name, like github_work). */
+  sshKeyCreate(name: string, comment: string): Promise<SshKeys>
+  /** Give Git a key from another file. The desktop app asks for the file when path is null. */
+  sshKeyAdd(path: string | null): Promise<SshKeys>
+  /** Stop using a key: one GitDesk created is deleted (both files); any other only stops being used, its files stay. */
+  sshKeyRemove(path: string): Promise<SshKeys>
+
   // Built-in terminal
   terminalShells(): Promise<TerminalShells>
   /** Start the chosen shell in the repository's folder (null: the home folder). Output comes through onTerminal. */
@@ -1240,6 +1308,13 @@ export const API_METHODS = [
   'hostAccounts',
   'hostSignIn',
   'hostSignOut',
+  'gitServers',
+  'gitServerAdd',
+  'gitServerRemove',
+  'sshKeys',
+  'sshKeyCreate',
+  'sshKeyAdd',
+  'sshKeyRemove',
   'terminalShells',
   'terminalStart',
   'terminalWrite',

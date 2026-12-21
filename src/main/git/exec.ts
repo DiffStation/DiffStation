@@ -39,11 +39,14 @@ export function baseEnv(platform: NodeJS.Platform = process.platform): Record<st
 
 const ENV = baseEnv()
 
-// Extra environment for authentication (set by github/auth.ts when signed in).
+// Extra environment for authentication: https sign-ins (git/credentials.ts) and the SSH command
+// (git/sshKeys.ts), each set by its own part so neither replaces the other.
+const authParts = new Map<string, Record<string, string>>()
 let authEnv: Record<string, string> = {}
 
-export function setAuthEnv(env: Record<string, string>): void {
-  authEnv = env
+export function setAuthEnv(part: 'https' | 'ssh', env: Record<string, string>): void {
+  authParts.set(part, env)
+  authEnv = Object.assign({}, ...authParts.values())
 }
 
 /** Run Git (the copy bundled by dugite) in `cwd` and return stdout. */

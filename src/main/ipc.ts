@@ -1,13 +1,15 @@
 // Desktop (Electron) API: the shared core plus native folder pickers, the file manager,
 // the system trash, and signing in to GitHub, GitLab, Gitea and Bitbucket.
 import { promises as fs } from 'node:fs'
-import { basename } from 'node:path'
+import { basename, join } from 'node:path'
 import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme, shell, type OpenDialogOptions, type SaveDialogOptions } from 'electron'
 import { API_METHODS, LAUNCH_CHANNEL, TERMINAL_CHANNEL, PROGRESS_CHANNEL, REPO_CHANGED_CHANNEL, UPDATE_CHANNEL, type GitDesktopApi, type UpdateStatus, type ThemeSetting } from '../shared/api'
 import { createCore } from './core'
 import * as github from './github/auth'
 import { listAllRepos } from './github/repos'
 import * as hosting from './hosting/store'
+import * as servers from './hosting/serverStore'
+import { addSshKey } from './git/sshKeys'
 import * as repos from './repos'
 import * as settings from './settings'
 import * as updater from './updater'
@@ -158,6 +160,22 @@ const handlers: GitDesktopApi = {
   hostAccounts: async () => hosting.hostAccounts(),
   hostSignIn: (request) => hosting.hostSignIn(request),
   hostSignOut: (kind, host) => hosting.hostSignOut(kind, host),
+  gitServers: async () => servers.gitServers(),
+  gitServerAdd: (request) => servers.gitServerAdd(request),
+  gitServerRemove: (url) => servers.gitServerRemove(url),
+  async sshKeyAdd(path) {
+    if (path !== null) return addSshKey(path)
+    const win = BrowserWindow.getFocusedWindow()
+    const opts: OpenDialogOptions = {
+      title: 'Add an SSH key',
+      buttonLabel: 'Add key',
+      defaultPath: join(app.getPath('home'), '.ssh'),
+      properties: ['openFile', 'showHiddenFiles']
+    }
+    const result = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
+    if (result.canceled || !result.filePaths[0]) return core.handlers.sshKeys()
+    return addSshKey(result.filePaths[0])
+  },
 
   takeLaunchRequests: () => launcher.take(),
   windowsIntegration: () => windows.windowsIntegration(),

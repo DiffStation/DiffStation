@@ -2,6 +2,8 @@ import { app, BrowserWindow, nativeTheme, shell } from 'electron'
 import { join } from 'node:path'
 import { loadAccount } from './github/auth'
 import { loadHostAccounts } from './hosting/store'
+import { loadGitServers } from './hosting/serverStore'
+import { loadSshKeys } from './git/sshKeys'
 import { applyNativeTheme, launcher, registerIpc, sendUpdateStatus, stopWatching } from './ipc'
 import { parseLaunchArgs } from './launch'
 import { listRepos, onReposChanged } from './repos'
@@ -83,6 +85,8 @@ app.whenReady().then(async () => {
   applyNativeTheme(appSettings.theme)
   await loadAccount()
   await loadHostAccounts()
+  await loadGitServers()
+  await loadSshKeys()
   registerIpc()
   createWindow()
   initUpdater(sendUpdateStatus, appSettings.autoUpdate)

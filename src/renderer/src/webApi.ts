@@ -76,6 +76,11 @@ if (!('api' in window)) {
       return true
     },
     copyText: (text) => navigator.clipboard.writeText(text),
+    async sshKeyAdd(path) {
+      const file = path ?? window.prompt('Add an SSH key: the full path of its private key file (like ~/.ssh/work_key).', '~/.ssh/')
+      const keys = file?.trim() ? call('sshKeyAdd', [file.trim()]) : call('sshKeys', [])
+      return (await keys) as Awaited<ReturnType<WindowApi['sshKeyAdd']>>
+    },
     openTextFile(_title, kind) {
       return new Promise((resolve, reject) => {
         const input = document.createElement('input')

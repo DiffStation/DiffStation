@@ -5228,3 +5228,32 @@ button.tool-more {
   text-align: center;
   color: var(--text);
 }
+
+/* Git servers and SSH keys in Settings → Accounts */
+.settings-account + .settings-account {
+  margin-top: 8px;
+}
+.settings-account-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--hover-bg);
+  color: var(--muted);
+}
+.ssh-key .mono {
+  font-family: var(--mono);
+  overflow-wrap: anywhere;
+}
+.ssh-key-actions,
+.ssh-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: flex-end;
+}
+.ssh-pages {
+  margin-top: 10px;
+}

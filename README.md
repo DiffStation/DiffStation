@@ -23,6 +23,8 @@ Built with Electron, React, TypeScript and [dugite](https://github.com/desktop/d
 - **Issues**: browse the repository's issues; type `#` in the commit message to link one, or start a branch from it. History shows the issues each commit refers to.
 - **GitHub Enterprise Server**: sign in with your server's address and a personal access token (Settings → Accounts). Its repositories get the same pull requests, publishing, forking, clone list and HTTPS sign-in as github.com.
 - **GitLab, Gitea / Forgejo and Bitbucket Cloud**: sign in with an access token (Settings → Accounts). Merge and pull requests, issues, publishing, forking, the clone list and HTTPS sign-in work there too, on gitlab.com, Codeberg, bitbucket.org or a company's own GitLab or Gitea server. See [docs/OTHER_HOSTS.md](docs/OTHER_HOSTS.md).
+- **Any other Git server**: add its address with your user name and a password or token (Settings → Accounts → Add an account or server → Other Git server). Git then clones, fetches, pulls and pushes there over HTTPS without asking. The address can be a whole server, a folder or one repository.
+- **SSH keys**: create an ed25519 key, add a key you already have, and copy the public key to paste into your server (Settings → Accounts → SSH keys). Git then signs in to `git@…` addresses with no password. Keys GitDesk creates are kept in its own data folder and deleted with their files when you delete them there; your keys in `~/.ssh` keep working too. GitDesk never writes to `~/.ssh`: servers it connects to are remembered in its own known-hosts file. If you set your own SSH command (`core.sshCommand`), GitDesk leaves SSH to it.
 - **Terminal**: a built-in terminal under the views (Ctrl+` or the Terminal button), in tabs, opened in the repository's folder. Pick the shell in Settings → Terminal.
 - **Windows**: right-click a folder in File Explorer → "Open in GitDesk" (on Windows 11 under "Show more options"; switch it in Settings → Windows), recent repositories in the taskbar jump list, and `GitDesk.exe <folder>` from a terminal. Paths longer than 260 characters work.
 - **Patches**: save a commit, a branch's commits (Compare), your uncommitted changes or the difference between any two files as a `.patch` file, or copy it. Apply one from the repository menu or by dropping it on the window: GitDesk shows its commits and files and whether it applies, then makes the commits (`git am`, keeping authors and messages) or only changes the files, with an optional 3-way merge.
@@ -62,7 +64,9 @@ src/
     git/commands.ts    status, diff, stage, commit, log, branches, fetch/pull/push…
     git/parse.ts       Parsers for porcelain v2 / log / for-each-ref output
     git/patch.ts       Make patches (format-patch / diff) and apply them (am / apply)
-    git/credentials.ts Each account's token for Git, for its own host only
+    git/credentials.ts Each account's token for Git, for its own server only
+    git/servers.ts     Plain Git server sign-ins (no API: a user name and password)
+    git/sshKeys.ts     SSH keys: list, create, and give to Git
     github/auth.ts     GitHub Device Flow sign-in, Enterprise token sign-in, token storage
     github/hosts.ts    github.com and the Enterprise host: remote URL parsing, API addresses
     hosting/provider.ts  What GitDesk needs from a host; github.ts, gitlab.ts, gitea.ts, bitbucket.ts implement it
@@ -70,6 +74,7 @@ src/
     hosting/issues.ts  Issues on any host: list and details with comments
     hosting/publish.ts Remotes, publishing a repository and forking, on any host
     hosting/store.ts   GitLab, Gitea and Bitbucket accounts and their token storage
+    hosting/serverStore.ts Plain Git server sign-ins and their password storage
     repos.ts           Saved repository list
     updater.ts         App updates (electron-updater, GitHub Releases)
     ipc.ts             IPC handlers (dialogs, validation, queueing)

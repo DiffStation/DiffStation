@@ -10,6 +10,9 @@
 // Security: this server can run Git on your repositories, so it only listens on 127.0.0.1,
 // checks the Host header (DNS rebinding), and requires same-origin requests carrying a custom
 // `X-GitDesk` header, which another website cannot send without a CORS preflight we never grant.
+import { setGitCredentials } from '../main/git/credentials'
+import { gitServerSession, serverCredential, withSession, type GitServerSession } from '../main/git/servers'
+import { loadSshKeys } from '../main/git/sshKeys'
 import react from '@vitejs/plugin-react'
 import { spawn } from 'node:child_process'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
@@ -36,6 +39,7 @@ const ALLOWED_ORIGINS = new Set([...ALLOWED_HOSTS].map((h) => `http://${h}`))
 
 // GITDESK_PREVIEW_DATA_DIR: another folder, e.g. for a second preview server running tests.
 setDataDir(process.env.GITDESK_PREVIEW_DATA_DIR?.trim() || join(homedir(), '.config', 'gitdesk-web-preview'))
+void loadSshKeys()
 
 const eventClients = new Set<ServerResponse>()
 
@@ -78,6 +82,7 @@ async function enterpriseSignIn(server: string, token: string): Promise<GitHubAc
 // sends their API calls to another address instead of https://<host> (e.g. a test double).
 const hostApiOrigin = process.env.GITDESK_HOST_API_URL?.trim() || undefined
 let hostSessions: HostSession[] = []
+let serverSessions: GitServerSession[] = []
 const fetchFn = (url: string, init: { method?: string; headers: Record<string, string>; body?: string }) => fetch(url, init)
 const syncHosts = () => setSignedInHosts(hostSessions.map((h) => ({ host: h.account.host, kind: h.account.kind })))
 
@@ -251,6 +256,18 @@ const handlers: Record<keyof GitDesktopApi, (...args: never[]) => Promise<unknow
     hostSessions = [...hostSessions.filter((h) => h.account.host !== session.account.host), session]
     syncHosts()
     return session.account
+  },
+  gitServers: async () => serverSessions.map((s) => s.login),
+  async gitServerAdd(request: Parameters<GitDesktopApi['gitServerAdd']>[0]) {
+    // Kept in memory only: the preview has no secure storage.
+    const session = gitServerSession(request, false)
+    serverSessions = withSession(serverSessions, session)
+    setGitCredentials('servers', serverSessions.map(serverCredential))
+    return session.login
+  },
+  async gitServerRemove(url: string) {
+    serverSessions = serverSessions.filter((s) => s.login.url !== url)
+    setGitCredentials('servers', serverSessions.map(serverCredential))
   },
   async hostSignOut(kind: string, host: string) {
     if (!isOtherKind(kind)) return

@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import type { GitHubAccount, GitIdentity, HostKind, IdentityInfo, TerminalShells, ThemeSetting, WindowsIntegration } from '../../../shared/api'
+import type { GitHubAccount, GitIdentity, GitServerLogin, HostAccount, HostKind, SshKey, SshKeys, IdentityInfo, TerminalShells, ThemeSetting, WindowsIntegration } from '../../../shared/api'
 import { KIND_LABEL, newTokenUrl as hostTokenUrl, siteLabel, TOKEN_SCOPES } from '../../../shared/hosting'
 import { RELEASES_URL } from '../appInfo'
 import { relativeTime } from '../format'
 import { errorMessage, useStore } from '../store'
 import { newTokenUrl, typedHost } from '../githubHosts'
+import { Icon } from './Icon'
 
 type Section = 'git' | 'cloning' | 'appearance' | 'terminal' | 'accounts' | 'windows' | 'updates'
 
@@ -516,6 +517,7 @@ function AccountsSection() {
       )}
       <EnterpriseAccount />
       <HostAccounts />
+      <SshKeysBlock />
     </>
   )
 }
@@ -629,42 +631,70 @@ function EnterpriseAccount() {
 }
 
 type OtherKind = Exclude<HostKind, 'github'>
+type Choice = OtherKind | 'server'
 
-const HOST_CHOICES: { kind: OtherKind; label: string; server: string }[] = [
+const HOST_CHOICES: { kind: Choice; label: string; server: string }[] = [
   { kind: 'gitlab', label: 'GitLab', server: 'gitlab.com' },
   { kind: 'gitea', label: 'Gitea or Forgejo', server: 'codeberg.org' },
-  { kind: 'bitbucket', label: 'Bitbucket Cloud', server: 'bitbucket.org' }
+  { kind: 'bitbucket', label: 'Bitbucket Cloud', server: 'bitbucket.org' },
+  { kind: 'server', label: 'Other Git server', server: '' }
 ]
 
-/** GitLab, Gitea / Forgejo and Bitbucket Cloud accounts: one per server, signed in with a token. */
+/** "git.example.com" or "example.com/git" for a server sign-in's address. */
+const serverLabel = (url: string) => url.replace(/^https?:\/\//, '').replace(/\/$/, '')
+
+/**
+ * GitLab, Gitea / Forgejo and Bitbucket Cloud accounts (one per server, signed in with a token), and any
+ * other Git server (a user name and password Git sends; no API).
+ */
 function HostAccounts() {
   const accounts = useStore((s) => s.hostAccounts)
   const { hostSignIn, hostSignOut } = useStore.getState()
-  const [kind, setKind] = useState<OtherKind>('gitlab')
+  const [servers, setServers] = useState<GitServerLogin[]>([])
+  const [kind, setKind] = useState<Choice>('gitlab')
   const [server, setServer] = useState('gitlab.com')
   const [email, setEmail] = useState('')
+  const [username, setUsername] = useState('')
   const [token, setToken] = useState('')
   const [working, setWorking] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
   const isBitbucket = kind === 'bitbucket'
+  const isServer = kind === 'server'
   const host = isBitbucket ? 'bitbucket.org' : typedHost(server)
-  const ready = !!token.trim() && (isBitbucket ? !!email.trim() : !!server.trim())
+  const ready = !!token.trim() && (isBitbucket ? !!email.trim() : !!server.trim()) && (!isServer || !!username.trim())
 
-  const choose = (k: OtherKind) => {
+  useEffect(() => {
+    void window.api.gitServers().then(setServers, () => undefined)
+  }, [])
+
+  const choose = (k: Choice) => {
     // Keep a server the user typed; swap the suggested one.
     if (!server.trim() || HOST_CHOICES.some((c) => c.server === server.trim())) setServer(HOST_CHOICES.find((c) => c.kind === k)!.server)
     setKind(k)
     setProblem(null)
   }
 
+  const close = () => {
+    setAdding(false)
+    setProblem(null)
+    setToken('')
+  }
+
   const submit = async () => {
     setProblem(null)
     setWorking(true)
     try {
-      await hostSignIn({ kind, server: server.trim(), token: token.trim(), ...(isBitbucket ? { email: email.trim() } : {}) })
-      setToken('')
-      setAdding(false)
+      if (isServer) {
+        const login = await window.api.gitServerAdd({ server: server.trim(), username: username.trim(), password: token })
+        setServers((list) => [...list.filter((s) => s.url !== login.url), login])
+        // The next one starts blank.
+        setServer('')
+        setUsername('')
+      } else {
+        await hostSignIn({ kind: kind as OtherKind, server: server.trim(), token: token.trim(), ...(isBitbucket ? { email: email.trim() } : {}) })
+      }
+      close()
     } catch (e) {
       setProblem(errorMessage(e))
     } finally {
@@ -672,12 +702,24 @@ function HostAccounts() {
     }
   }
 
+  const remove = async (s: GitServerLogin) => {
+    if (!confirm(`Remove the sign-in for ${serverLabel(s.url)} (${s.username})?`)) return
+    try {
+      await window.api.gitServerRemove(s.url)
+      setServers((list) => list.filter((x) => x.url !== s.url))
+    } catch (e) {
+      setProblem(errorMessage(e))
+    }
+  }
+
+  const empty = !accounts.length && !servers.length
+
   return (
     <div className="settings-enterprise-block">
-      <SectionHead title="GitLab, Gitea and Bitbucket">
-        Sign in with an access token to list your repositories when cloning, work with merge and pull requests and
-        issues, and fetch, pull and push over HTTPS. GitLab and Gitea can be gitlab.com, Codeberg or a company’s own
-        server.
+      <SectionHead title="GitLab, Gitea, Bitbucket and other Git servers">
+        Sign in to GitLab, Gitea or Bitbucket with an access token to list your repositories when cloning, work with
+        merge and pull requests and issues, and fetch, pull and push over HTTPS. For any other server, add your user
+        name and password, and Git uses them to clone, fetch, pull and push.
       </SectionHead>
       {accounts.map((a) => (
         <div key={`${a.kind}:${a.host}`} className="settings-account" aria-label={`${KIND_LABEL[a.kind]} account on ${a.host}`}>
@@ -701,18 +743,36 @@ function HostAccounts() {
           </button>
         </div>
       ))}
+      {servers.map((s) => (
+        <div key={s.url} className="settings-account" aria-label={`Git server ${serverLabel(s.url)}`}>
+          <span className="settings-account-icon" aria-hidden="true">
+            <Icon name="server" />
+          </span>
+          <div className="grow">
+            <div>{serverLabel(s.url)}</div>
+            <div className="muted">{s.username} · Git server</div>
+            {s.insecure && <div className="warn small-print">Plain http: the password is sent unencrypted.</div>}
+            {!s.remembered && (
+              <div className="warn small-print">No secure storage is available, so you will need to add it again next time.</div>
+            )}
+          </div>
+          <button type="button" onClick={() => void remove(s)}>
+            Remove
+          </button>
+        </div>
+      ))}
       {!adding && (
         <div className="settings-row">
-          <p className="settings-value">{accounts.length ? '' : 'No accounts yet.'}</p>
+          <p className="settings-value">{empty ? 'No accounts yet.' : ''}</p>
           <button type="button" onClick={() => setAdding(true)}>
-            Add an account…
+            Add an account or server…
           </button>
         </div>
       )}
       {adding && (
         <form
           className="settings-enterprise"
-          aria-label="Sign in to GitLab, Gitea or Bitbucket"
+          aria-label="Add an account or Git server"
           onSubmit={(e) => {
             e.preventDefault()
             if (ready && !working) void submit()
@@ -720,7 +780,7 @@ function HostAccounts() {
         >
           <label>
             Service
-            <select value={kind} onChange={(e) => choose(e.target.value as OtherKind)}>
+            <select value={kind} onChange={(e) => choose(e.target.value as Choice)}>
               {HOST_CHOICES.map((c) => (
                 <option key={c.kind} value={c.kind}>
                   {c.label}
@@ -736,44 +796,298 @@ function HostAccounts() {
           ) : (
             <label>
               Server address
-              <input value={server} placeholder={kind === 'gitlab' ? 'gitlab.com' : 'codeberg.org'} spellCheck={false} onChange={(e) => setServer(e.target.value)} />
+              <input
+                value={server}
+                placeholder={isServer ? 'git.example.com' : kind === 'gitlab' ? 'gitlab.com' : 'codeberg.org'}
+                spellCheck={false}
+                onChange={(e) => setServer(e.target.value)}
+              />
+            </label>
+          )}
+          {isServer && (
+            <label>
+              User name
+              <input value={username} spellCheck={false} autoComplete="username" onChange={(e) => setUsername(e.target.value)} />
             </label>
           )}
           <label>
-            {isBitbucket ? 'API token' : 'Access token'}
+            {isServer ? 'Password or access token' : isBitbucket ? 'API token' : 'Access token'}
             <input type="password" value={token} autoComplete="off" spellCheck={false} onChange={(e) => setToken(e.target.value)} />
           </label>
-          <p className="muted small-print">
-            The token needs the {TOKEN_SCOPES[kind]}.{' '}
-            {host ? (
-              <a href={hostTokenUrl(kind, host)} target="_blank" rel="noreferrer">
-                Create a token{isBitbucket ? '' : ` on ${host}`}
-              </a>
-            ) : (
-              'Enter the server address to get a link for creating one.'
-            )}
-          </p>
+          {isServer ? (
+            <p className="muted small-print">
+              The address of the server, or of a folder or repository on it (like example.com/git) to use this sign-in
+              only there. GitDesk can’t check it now: you’ll know when you fetch. For an address like git@host:repo, add
+              an SSH key below instead.
+              {/^\s*http:\/\//i.test(server) && <span className="warn"> With plain http the password is sent unencrypted.</span>}
+            </p>
+          ) : (
+            <p className="muted small-print">
+              The token needs the {TOKEN_SCOPES[kind as OtherKind]}.{' '}
+              {host ? (
+                <a href={hostTokenUrl(kind as OtherKind, host)} target="_blank" rel="noreferrer">
+                  Create a token{isBitbucket ? '' : ` on ${host}`}
+                </a>
+              ) : (
+                'Enter the server address to get a link for creating one.'
+              )}
+            </p>
+          )}
           {problem && (
             <p className="field-error" role="alert">
               {problem}
             </p>
           )}
           <div className="settings-row">
-            <button
-              type="button"
-              onClick={() => {
-                setAdding(false)
-                setProblem(null)
-              }}
-            >
+            <button type="button" onClick={close}>
               Cancel
             </button>
             <button type="submit" className="primary" disabled={!ready || working}>
-              {working ? 'Signing in…' : 'Sign in'}
+              {working ? (isServer ? 'Adding…' : 'Signing in…') : isServer ? 'Add server' : 'Sign in'}
             </button>
           </div>
         </form>
       )}
+      {!adding && problem && (
+        <p className="field-error" role="alert">
+          {problem}
+        </p>
+      )}
+    </div>
+  )
+}
+
+/** Where each signed-in service takes a new SSH public key. */
+function sshKeyPages(enterprise: GitHubAccount | null, hosts: HostAccount[]): { label: string; url: string }[] {
+  const pages = [{ label: 'GitHub', url: 'https://github.com/settings/ssh/new' }]
+  if (enterprise) pages.push({ label: enterprise.host, url: `https://${enterprise.host}/settings/ssh/new` })
+  for (const a of hosts) {
+    const label = siteLabel(a.host)
+    if (a.kind === 'gitlab') pages.push({ label, url: `https://${a.host}/-/user_settings/ssh_keys` })
+    else if (a.kind === 'gitea') pages.push({ label, url: `https://${a.host}/user/settings/keys` })
+    else pages.push({ label, url: 'https://bitbucket.org/account/settings/ssh-keys/' })
+  }
+  return pages
+}
+
+/** Where a key is and whether Git in GitDesk uses it. */
+function keyStatus(key: SshKey): ReactNode {
+  if (key.source === 'gitdesk') return 'Created by GitDesk · used by Git in GitDesk'
+  if (key.source === 'added') return `From ${key.path.replace(/[\\/][^\\/]*$/, '')} · used by Git in GitDesk`
+  if (key.automatic) return 'In ~/.ssh · used by SSH automatically'
+  if (key.used) return 'In ~/.ssh · used by Git in GitDesk'
+  return <span className="muted">In ~/.ssh · not used (SSH looks only for the usual names, like id_ed25519)</span>
+}
+
+const keyName = (path: string) => path.split(/[\\/]/).pop() ?? path
+const keyType = (type: string) => type.replace(/^ssh-/, '').replace(/^ecdsa-sha2-nistp/, 'ecdsa ').replace(/^sk-/, 'security key ').replace(/@openssh\.com$/, '')
+
+/** SSH keys: list, create, add and copy them, for ssh:// and git@ addresses with no password. */
+function SshKeysBlock() {
+  const enterprise = useStore((s) => s.enterpriseAccount)
+  const hosts = useStore((s) => s.hostAccounts)
+  const identityEmail = useStore((s) => s.identity?.global.email || s.identity?.effective.email || null)
+  const [info, setInfo] = useState<SshKeys | null>(null)
+  const [problem, setProblem] = useState<string | null>(null)
+  const [note, setNote] = useState<string | null>(null)
+  const [creating, setCreating] = useState(false)
+  const [name, setName] = useState('')
+  const [label, setLabel] = useState('')
+  const [working, setWorking] = useState(false)
+
+  useEffect(() => {
+    void window.api.sshKeys().then(setInfo, (e) => setProblem(errorMessage(e)))
+  }, [])
+
+  const act = async (what: () => Promise<SshKeys>, done?: (keys: SshKeys) => string | null) => {
+    setProblem(null)
+    setNote(null)
+    setWorking(true)
+    try {
+      const keys = await what()
+      setInfo(keys)
+      setNote(done?.(keys) ?? null)
+      return true
+    } catch (e) {
+      setProblem(errorMessage(e))
+      return false
+    } finally {
+      setWorking(false)
+    }
+  }
+
+  const copy = async (key: SshKey) => {
+    try {
+      await window.api.copyText(key.publicKey)
+      setNote(`Copied the public key of ${keyName(key.path)}. Paste it into your server’s SSH keys page.`)
+      setProblem(null)
+    } catch (e) {
+      setProblem(errorMessage(e))
+    }
+  }
+
+  const startCreate = () => {
+    const taken = new Set((info?.keys ?? []).filter((k) => k.source === 'gitdesk').map((k) => keyName(k.path)))
+    let suggestion = 'id_ed25519'
+    for (let n = 2; taken.has(suggestion); n++) suggestion = `id_ed25519_${n}`
+    setName(suggestion)
+    setLabel(identityEmail ?? '')
+    setCreating(true)
+    setProblem(null)
+    setNote(null)
+  }
+
+  const create = async () => {
+    const ok = await act(
+      () => window.api.sshKeyCreate(name.trim(), label.trim()),
+      (keys) => {
+        const key = keys.keys.find((k) => k.source === 'gitdesk' && keyName(k.path) === name.trim())
+        if (key) void window.api.copyText(key.publicKey).catch(() => undefined)
+        return `Created ${keyName(key?.path ?? name)}${key ? ' and copied its public key' : ''}. Add the public key to your server, then use its SSH address (git@…) for your repositories.`
+      }
+    )
+    if (ok) setCreating(false)
+  }
+
+  const pages = sshKeyPages(enterprise, hosts)
+
+  return (
+    <div className="settings-enterprise-block">
+      <SectionHead title="SSH keys">
+        With an SSH key, Git signs in to SSH addresses (git@github.com:owner/repo.git) with no user name or password.
+        Create a key or add one you have, then add its public key to your account on the server. Keys GitDesk creates
+        stay in its own folder, and your keys in ~/.ssh keep working too: GitDesk never changes ~/.ssh.
+      </SectionHead>
+      {info?.ownCommand && (
+        <p className="warn small-print" role="note">
+          Git uses your own SSH command ({info.ownCommand}), so GitDesk leaves SSH to it: keys added here aren’t given to Git.
+        </p>
+      )}
+      {info && !info.keys.length && <p className="settings-value">No SSH keys yet.</p>}
+      {info?.keys.map((key) => (
+        <div key={key.path} className="settings-account ssh-key" aria-label={`SSH key ${keyName(key.path)}`}>
+          <span className="settings-account-icon" aria-hidden="true">
+            <Icon name="key" />
+          </span>
+          <div className="grow">
+            <div>
+              {keyName(key.path)} <span className="muted">· {keyType(key.type)}</span>
+              {key.comment && <span className="muted"> · {key.comment}</span>}
+            </div>
+            <div className="muted small-print mono" title={key.path}>
+              {key.fingerprint}
+            </div>
+            <div className="small-print">{keyStatus(key)}</div>
+          </div>
+          <div className="ssh-key-actions">
+            <button type="button" onClick={() => void copy(key)}>
+              Copy public key
+            </button>
+            {!key.used && (
+              <button type="button" disabled={working} onClick={() => void act(() => window.api.sshKeyAdd(key.path), () => `Git now uses ${keyName(key.path)}.`)}>
+                Use with Git
+              </button>
+            )}
+            {key.source === 'gitdesk' && (
+              <button
+                type="button"
+                className="danger"
+                disabled={working}
+                onClick={() => {
+                  if (
+                    confirm(
+                      `Delete the SSH key ${keyName(key.path)}?\n\nBoth of its files are deleted and can’t be brought back. Also remove its public key from the servers you added it to.`
+                    )
+                  ) {
+                    void act(() => window.api.sshKeyRemove(key.path), () => `Deleted ${keyName(key.path)}.`)
+                  }
+                }}
+              >
+                Delete
+              </button>
+            )}
+            {key.source !== 'gitdesk' && key.used && !key.automatic && (
+              <button
+                type="button"
+                disabled={working}
+                onClick={() => {
+                  if (confirm(`Stop using ${keyName(key.path)} in GitDesk? Its files stay where they are.`)) {
+                    void act(() => window.api.sshKeyRemove(key.path), () => `GitDesk no longer uses ${keyName(key.path)}. Its files are still in ${key.path.replace(/[\\/][^\\/]*$/, '')}.`)
+                  }
+                }}
+              >
+                {key.source === 'added' ? 'Remove' : 'Stop using'}
+              </button>
+            )}
+          </div>
+        </div>
+      ))}
+      {note && (
+        <p className="settings-saved" role="status">
+          {note}
+        </p>
+      )}
+      {problem && (
+        <p className="field-error" role="alert">
+          {problem}
+        </p>
+      )}
+      {creating ? (
+        <form
+          className="settings-enterprise"
+          aria-label="Create an SSH key"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (name.trim() && !working) void create()
+          }}
+        >
+          <label>
+            File name
+            <input value={name} spellCheck={false} onChange={(e) => setName(e.target.value)} />
+          </label>
+          <label>
+            Label
+            <input value={label} placeholder="you@example.com" spellCheck={false} onChange={(e) => setLabel(e.target.value)} />
+          </label>
+          <p className="muted small-print">
+            An ed25519 key kept in GitDesk’s own folder ({info?.ownFolder ?? 'its data folder'}), used only by Git in GitDesk,
+            with no passphrase so Git never has to ask. Delete it here when you no longer need it. The label helps you
+            recognize it on the server.
+          </p>
+          <div className="settings-row">
+            <button type="button" onClick={() => setCreating(false)}>
+              Cancel
+            </button>
+            <button type="submit" className="primary" disabled={!name.trim() || working}>
+              {working ? 'Creating…' : 'Create key'}
+            </button>
+          </div>
+        </form>
+      ) : (
+        <div className="settings-row">
+          <span />
+          <span className="ssh-buttons">
+            <button type="button" disabled={working} onClick={() => void act(() => window.api.sshKeyAdd(null), (keys) => (keys.keys.length !== info?.keys.length ? 'Added the key.' : null))}>
+              Add a key file…
+            </button>
+            <button type="button" className="primary" disabled={working || !!info?.cannotCreate} title={info?.cannotCreate ?? undefined} onClick={startCreate}>
+              Create a key…
+            </button>
+          </span>
+        </div>
+      )}
+      {info?.cannotCreate && <p className="muted small-print">{info.cannotCreate}</p>}
+      <p className="muted small-print ssh-pages">
+        Add a public key on:{' '}
+        {pages.map((p, i) => (
+          <span key={p.url}>
+            {i > 0 && ' · '}
+            <a href={p.url} target="_blank" rel="noreferrer">
+              {p.label}
+            </a>
+          </span>
+        ))}
+      </p>
     </div>
   )
 }
