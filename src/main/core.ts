@@ -378,6 +378,9 @@ export function createCore(host: Host) {
     async refNames(repoId) {
       return compareCmd.refNames((await repos.getRepo(repoId)).path)
     },
+    async refCommits(repoId, ref, limit) {
+      return compareCmd.refCommits((await repos.getRepo(repoId)).path, ref, limit)
+    },
     async compare(repoId, base, head, mode) {
       return compareCmd.compare((await repos.getRepo(repoId)).path, base, head, mode)
     },

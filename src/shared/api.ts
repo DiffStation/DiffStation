@@ -449,6 +449,14 @@ export interface CompareResult {
   mode: CompareMode
 }
 
+/** A branch's (tag's, commit's) newest commits, to pick one to compare. */
+export interface RefCommits {
+  ref: string
+  commits: Commit[]
+  /** Older commits exist beyond the limit. */
+  more: boolean
+}
+
 /** Names to offer when choosing what to compare. */
 export interface RefNames {
   local: string[]
@@ -1081,6 +1089,8 @@ export interface GitDesktopApi {
   branches(repoId: string): Promise<Branch[]>
   /** Branch, remote branch and tag names. */
   refNames(repoId: string): Promise<RefNames>
+  /** The newest `limit` commits of a branch, tag or commit (at most 5,000). */
+  refCommits(repoId: string, ref: string, limit: number): Promise<RefCommits>
   /** Compare two branches, tags or commits. */
   compare(repoId: string, base: string, head: string, mode: CompareMode): Promise<CompareResult>
   /** The diff of a comparison: all files, or one (oldPath for a rename). */
@@ -1317,6 +1327,7 @@ export const API_METHODS = [
   'showCommit',
   'branches',
   'refNames',
+  'refCommits',
   'compare',
   'compareDiff',
   'checkout',

@@ -5789,3 +5789,106 @@ button.tool-more {
 .kicad-key.same {
   background: #9aa0aa;
 }
+
+/* Compare: picking a side from any branch's commits */
+.compare-side {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 200px;
+  min-width: 0;
+  max-width: 380px;
+}
+.compare-side .compare-ref {
+  max-width: none;
+  flex: none;
+}
+.compare-pick {
+  flex: none;
+  padding: 4px 6px;
+}
+.compare-caption {
+  padding-left: calc(4em + 6px);
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.commit-picker {
+  position: fixed;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  width: min(520px, calc(100vw - 16px));
+  max-height: min(480px, calc(100vh - 16px));
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 0 10px 30px var(--shadow);
+}
+.commit-picker-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.commit-picker-ref {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.commit-picker-ref select {
+  flex: 1;
+  min-width: 0;
+}
+.commit-picker-bar input[type='search'] {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+.commit-picker-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+}
+.commit-picker-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  text-align: left;
+}
+.commit-picker-item:hover,
+.commit-picker-item:focus-visible {
+  background: var(--hover);
+}
+.commit-picker-item.tip {
+  border-bottom: 1px solid var(--line);
+  border-radius: 6px 6px 0 0;
+}
+.commit-picker-subject {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.commit-picker-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 34px;
+  padding: 4px 10px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+}

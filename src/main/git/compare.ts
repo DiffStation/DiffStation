@@ -1,11 +1,13 @@
 // Compare two branches, tags or commits: the commits only on each side, the changed files and their diff.
-import type { CompareFile, CompareMode, CompareResult, CompareSide, RefNames } from '../../shared/api'
+import type { CompareFile, CompareMode, CompareResult, CompareSide, RefCommits, RefNames } from '../../shared/api'
 import { MAX_DIFF_CHARS } from './commands'
 import { git } from './exec'
 import { LOG_FORMAT, parseLog } from './parse'
 
 /** At most this many commits per side are listed (the counts are exact). */
 export const MAX_COMMITS = 300
+/** The most commits refCommits lists at once. */
+export const REF_COMMITS_MAX = 5000
 
 /**
  * A branch, remote branch, tag or commit id as typed or picked. Options and revision syntax that could
@@ -39,6 +41,14 @@ export async function refNames(repo: string): Promise<RefNames> {
     else if (ref.startsWith('refs/remotes/') && !ref.endsWith('/HEAD')) names.remote.push(ref.slice(13))
   }
   return names
+}
+
+/** The newest commits of a branch, tag or commit (to pick one to compare), newest first. */
+export async function refCommits(repo: string, ref: string, limit: number): Promise<RefCommits> {
+  const side = await resolve(repo, ref)
+  const n = Math.max(1, Math.min(REF_COMMITS_MAX, Math.floor(Number(limit)) || 1))
+  const commits = parseLog(await git(['log', '--date-order', `--max-count=${n + 1}`, `--format=${LOG_FORMAT}`, side.sha], repo))
+  return { ref: side.ref, commits: commits.slice(0, n), more: commits.length > n }
 }
 
 async function commitsOnlyIn(repo: string, tip: string, not: string): Promise<{ commits: ReturnType<typeof parseLog>; count: number }> {

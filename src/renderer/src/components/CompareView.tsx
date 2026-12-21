@@ -7,6 +7,7 @@ import { Splitter } from './Splitter'
 import { ContextMenu } from './ContextMenu'
 import { Icon } from './Icon'
 import { FileTree, FileViewSwitch, type FileRowOptions } from './FileTree'
+import { CommitPicker } from './CommitPicker'
 
 const comparePath = (f: CompareFile) => f.path
 
@@ -57,6 +58,47 @@ export function CompareView() {
       live = false
     }
   }, [repoId, branches])
+
+  // Picking a side from a branch's commits; picked commits are labelled with their message.
+  const [picker, setPicker] = useState<{ side: 'base' | 'head'; anchor: DOMRect; from: HTMLElement } | null>(null)
+  const [picked, setPicked] = useState<Record<string, Commit>>({})
+  const closePicker = () => {
+    picker?.from.focus()
+    setPicker(null)
+  }
+  const pick = (ref: string, commit: Commit | null) => {
+    if (commit) setPicked((m) => ({ ...m, [ref]: commit }))
+    const b = picker?.side === 'base' ? ref : base
+    const h = picker?.side === 'head' ? ref : head
+    setBase(b)
+    setHead(h)
+    closePicker()
+    if (b.trim() && h.trim()) submit(b, h)
+  }
+  const pickButton = (side: 'base' | 'head') => (
+    <button
+      type="button"
+      className="ghost compare-pick"
+      aria-haspopup="dialog"
+      aria-expanded={picker?.side === side}
+      title={`Pick a branch, tag or any commit for the ${side === 'base' ? 'base' : 'compare'} side`}
+      aria-label={`Pick a branch, tag or commit for the ${side === 'base' ? 'base' : 'compare'} side`}
+      onClick={(e) => {
+        const from = e.currentTarget
+        setPicker(picker?.side === side ? null : { side, anchor: from.getBoundingClientRect(), from })
+      }}
+    >
+      <Icon name="graph" />
+    </button>
+  )
+  const caption = (value: string) => {
+    const cm = picked[value.trim()]
+    return cm ? (
+      <span className="compare-caption muted" title={`${cm.subject}\n${cm.author} · ${new Date(cm.timestamp).toLocaleString()}`}>
+        {cm.subject || '(no message)'}
+      </span>
+    ) : null
+  }
 
   const submit = (b = base, h = head, mode = c.mode) => void runCompare(b, h, mode)
   const swap = () => {
@@ -221,7 +263,7 @@ export function CompareView() {
     if (!r) {
       return (
         <div className="compare-empty">
-          <p className="muted">Choose two branches, tags or commits above to see how they differ.</p>
+          <p className="muted">Choose two branches, tags or commits above to see how they differ. The button next to each box picks any commit from any branch.</p>
         </div>
       )
     }
@@ -305,17 +347,25 @@ export function CompareView() {
         <datalist id="compare-refs">
           {names && [...names.local, ...names.remote, ...names.tags].map((n) => <option key={n} value={n} />)}
         </datalist>
-        <label className="compare-ref">
-          <span className="muted">Base</span>
-          <input list="compare-refs" value={base} onChange={(e) => setBase(e.target.value)} placeholder="main" spellCheck={false} aria-label="Base: branch, tag or commit" />
-        </label>
+        <div className="compare-side">
+          <label className="compare-ref">
+            <span className="muted">Base</span>
+            <input list="compare-refs" value={base} onChange={(e) => setBase(e.target.value)} placeholder="main" spellCheck={false} aria-label="Base: branch, tag or commit" />
+            {pickButton('base')}
+          </label>
+          {caption(base)}
+        </div>
         <button type="button" className="ghost" onClick={swap} title="Swap base and compare" aria-label="Swap base and compare">
           ⇄
         </button>
-        <label className="compare-ref">
-          <span className="muted">Compare</span>
-          <input list="compare-refs" value={head} onChange={(e) => setHead(e.target.value)} placeholder={current ?? 'feature'} spellCheck={false} aria-label="Compare: branch, tag or commit" />
-        </label>
+        <div className="compare-side">
+          <label className="compare-ref">
+            <span className="muted">Compare</span>
+            <input list="compare-refs" value={head} onChange={(e) => setHead(e.target.value)} placeholder={current ?? 'feature'} spellCheck={false} aria-label="Compare: branch, tag or commit" />
+            {pickButton('head')}
+          </label>
+          {caption(head)}
+        </div>
         <select value={c.mode} onChange={(e) => submit(base, head, e.target.value as CompareMode)} aria-label="What to show" title={MODES.find((m) => m.id === c.mode)?.hint}>
           {MODES.map((m) => (
             <option key={m.id} value={m.id}>
@@ -344,6 +394,18 @@ export function CompareView() {
         </div>
         <Splitter id="compare" kind="grid" min={260} minRest={320} label="Resize the list of commits and files" />
       </div>
+      {picker && repoId && (
+        <CommitPicker
+          repoId={repoId}
+          names={names}
+          value={picker.side === 'base' ? base : head}
+          fallback={current}
+          side={picker.side === 'base' ? 'base' : 'compare'}
+          anchor={picker.anchor}
+          onPick={pick}
+          onClose={closePicker}
+        />
+      )}
       {patchMenu && r && (
         <ContextMenu
           x={patchMenu.x}
