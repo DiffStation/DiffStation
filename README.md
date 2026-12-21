@@ -38,6 +38,30 @@ Built with Electron, React, TypeScript and [dugite](https://github.com/desktop/d
 
 See [docs/ROADMAP.md](docs/ROADMAP.md) for what comes next.
 
+## Install
+
+Download GitDesk for Windows, macOS or Linux from the [releases page](https://github.com/its-ahsanhabib/git_desktop/releases/latest).
+
+### Linux
+
+GitDesk for Linux is an AppImage: make it executable and run it.
+
+```bash
+chmod +x GitDesk-*.AppImage
+./GitDesk-*.AppImage
+```
+
+AppImages need FUSE 2. If it doesn't start and says `error loading libfuse.so.2` (Ubuntu 22.04 and later ship without it), install it:
+
+```bash
+sudo apt install libfuse2t64   # Ubuntu 24.04 and later
+sudo apt install libfuse2      # Ubuntu 22.04
+```
+
+Install only that package: the older `fuse` package can remove parts of Ubuntu's desktop. To run GitDesk without installing anything, start it with `--appimage-extract-and-run` instead. It then unpacks itself on every start, so it opens a few seconds slower.
+
+On its first start, GitDesk adds itself to your app menu (`~/.local/share/applications`), so the dock shows its icon and you can pin it.
+
 ## Develop
 
 Requirements: **Node.js 22+**. You don't need Git installed to run the app, but you need it to work on this repository.
