@@ -33,6 +33,7 @@ import { TerminalPanel } from './components/TerminalPanel'
 import { Splitter } from './components/Splitter'
 import { Welcome } from './components/Welcome'
 import { createBranchUndo, useStore } from './store'
+import { hideSplash } from './splash'
 
 export function App() {
   const repoId = useStore((s) => s.repoId)
@@ -48,7 +49,7 @@ export function App() {
   const { init, refresh, setError, setNotice, setDialog, run } = useStore.getState()
 
   useEffect(() => {
-    void init()
+    void init().finally(hideSplash)
     // Pick up changes made outside the app (editor, terminal) when the window regains focus.
     const onFocus = () => void refresh()
     window.addEventListener('focus', onFocus)

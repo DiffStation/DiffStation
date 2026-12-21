@@ -13,6 +13,9 @@ import { initUpdater } from './updater'
 import { setDataDir } from './dataDir'
 import { getSettings } from './settings'
 import { applyGpuSetting } from './gpu'
+import { integrateAppImage } from './appImage'
+// The window and taskbar icon on Windows and Linux (macOS takes the app bundle's icon).
+import icon from '../../resources/icon.png?asset'
 
 // In the packaged app, dugite's Git binary lives outside app.asar (see electron-builder.yml).
 if (app.isPackaged) {
@@ -57,6 +60,7 @@ function createWindow(): void {
     // Matches --bg in styles.css, so the window doesn't flash the wrong colour while loading.
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#16181d' : '#ffffff',
     autoHideMenuBar: true,
+    ...(process.platform === 'darwin' ? {} : { icon }),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,
@@ -94,6 +98,8 @@ app.whenReady().then(async () => {
   await loadSshKeys()
   if (!app.isPackaged) setKicadOverride(process.env.GITDESK_KICAD_CLI ?? null)
   registerIpc()
+  // Before the window opens, so the dock already finds the launcher for it.
+  await integrateAppImage()
   createWindow()
   initUpdater(sendUpdateStatus, appSettings.autoUpdate)
   updateJumpList(await listRepos())

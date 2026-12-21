@@ -6,6 +6,8 @@ directories:
 files:
   - out/**
   - package.json
+  # The window icon (src/main/index.ts imports it with ?asset, which points here).
+  - resources/**
   # Debug symbols of the terminal's native module, if a build ships any: large, not needed to run.
   - '!node_modules/@lydell/node-pty*/**/*.pdb'
 # dugite ships a real Git binary; it must live outside the asar archive to be executable.
@@ -29,7 +31,9 @@ publish:
   owner: its-ahsanhabib
   repo: git_desktop
   releaseType: draft
+# App icons. The design is build/icon.svg; the PNGs and ICO are drawn from it.
 win:
+  icon: build/icon.ico
   target:
     - nsis
     - portable
@@ -44,10 +48,13 @@ nsis:
 portable:
   artifactName: ${productName}-${version}-${arch}-portable.${ext}
 linux:
+  icon: build/icon.png
   target:
     - AppImage
   category: Development
 mac:
+  # The same tile inside Apple's icon grid (smaller, with a shadow), so it sits right in the Dock.
+  icon: build/icon-mac.png
   target:
     - dmg
     - zip

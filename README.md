@@ -1,4 +1,6 @@
-# GitDesk
+<p align="center"><img src="build/icon.svg" width="128" height="128" alt="GitDesk logo"></p>
+
+<h1 align="center">GitDesk</h1>
 
 > Working title. Pick the final name before the first public release.
 
