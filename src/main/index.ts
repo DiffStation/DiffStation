@@ -12,6 +12,7 @@ import { appCommand, updateJumpList } from './windows/integration'
 import { initUpdater } from './updater'
 import { setDataDir } from './dataDir'
 import { getSettings } from './settings'
+import { applyGpuSetting } from './gpu'
 
 // In the packaged app, dugite's Git binary lives outside app.asar (see electron-builder.yml).
 if (app.isPackaged) {
@@ -23,6 +24,9 @@ if (app.isPackaged) {
     'git'
   )
 }
+
+// The graphics card, or the CPU only (Settings): Electron needs to know before it is ready.
+applyGpuSetting()
 
 // One GitDesk at a time: starting it again (from File Explorer, the jump list or a command
 // line) hands the folder or task to the running one.

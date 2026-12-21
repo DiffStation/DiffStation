@@ -9,7 +9,7 @@ import { dataPath, writeDataFile } from './dataDir'
 
 const FILE = 'settings.json'
 const THEMES: readonly ThemeSetting[] = THEME_SETTINGS
-const DEFAULTS: AppSettings = { theme: 'system', defaultCloneFolder: null, autoUpdate: true, terminalShell: null, showAvatars: true }
+const DEFAULTS: AppSettings = { theme: 'system', defaultCloneFolder: null, autoUpdate: true, terminalShell: null, showAvatars: true, gpuAcceleration: true }
 
 let cache: AppSettings | null = null
 
@@ -22,7 +22,8 @@ function sanitize(data: unknown): AppSettings {
       typeof d.defaultCloneFolder === 'string' && isAbsolute(d.defaultCloneFolder) ? d.defaultCloneFolder : null,
     autoUpdate: typeof d.autoUpdate === 'boolean' ? d.autoUpdate : DEFAULTS.autoUpdate,
     terminalShell: typeof d.terminalShell === 'string' && isAbsolute(d.terminalShell) ? d.terminalShell : null,
-    showAvatars: typeof d.showAvatars === 'boolean' ? d.showAvatars : DEFAULTS.showAvatars
+    showAvatars: typeof d.showAvatars === 'boolean' ? d.showAvatars : DEFAULTS.showAvatars,
+    gpuAcceleration: typeof d.gpuAcceleration === 'boolean' ? d.gpuAcceleration : DEFAULTS.gpuAcceleration
   }
 }
 
@@ -74,6 +75,10 @@ export async function updateSettings(changes: Partial<AppSettings>): Promise<App
   if ('showAvatars' in changes) {
     if (typeof changes.showAvatars !== 'boolean') throw new Error('Invalid picture setting')
     next.showAvatars = changes.showAvatars
+  }
+  if ('gpuAcceleration' in changes) {
+    if (typeof changes.gpuAcceleration !== 'boolean') throw new Error('Invalid graphics setting')
+    next.gpuAcceleration = changes.gpuAcceleration
   }
   await writeDataFile(FILE, { version: 1, ...next })
   cache = next

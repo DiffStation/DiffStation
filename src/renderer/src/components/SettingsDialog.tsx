@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import type { GitHubAccount, GitIdentity, GitServerLogin, HostAccount, HostKind, SshKey, SshKeys, IdentityInfo, TerminalShells, ThemeSetting, WindowsIntegration } from '../../../shared/api'
+import type { GitHubAccount, GitIdentity, GpuStatus, GitServerLogin, HostAccount, HostKind, SshKey, SshKeys, IdentityInfo, TerminalShells, ThemeSetting, WindowsIntegration } from '../../../shared/api'
 import { KIND_LABEL, newTokenUrl as hostTokenUrl, siteLabel, TOKEN_SCOPES } from '../../../shared/hosting'
 import { RELEASES_URL } from '../appInfo'
 import { relativeTime } from '../format'
@@ -470,6 +470,78 @@ function AppearanceSection() {
         Pictures come from GitHub and Gravatar, looked up by each author’s email address: GitHub is sent the address,
         Gravatar a hash of it. Turned off, authors are shown by their initials and nothing is sent.
       </p>
+      <GpuSetting />
+      <Feedback saved={false} problem={problem} />
+    </>
+  )
+}
+
+/** Graphics card or CPU: saved now, used from the next start (with a button to restart). */
+function GpuSetting() {
+  const wanted = useStore((s) => s.settings?.gpuAcceleration ?? true)
+  const { updateSettings } = useStore.getState()
+  const [status, setStatus] = useState<GpuStatus | null>(null)
+  const [problem, setProblem] = useState<string | null>(null)
+  const [restarting, setRestarting] = useState(false)
+  useEffect(() => {
+    let live = true
+    window.api.gpuStatus().then(
+      (s) => live && setStatus(s),
+      () => undefined
+    )
+    return () => {
+      live = false
+    }
+  }, [])
+  const pending = !!status?.applies && status.accelerated !== wanted
+
+  return (
+    <>
+      <h3 className="settings-sub">Drawing</h3>
+      <label className="check settings-check">
+        <input
+          type="checkbox"
+          checked={wanted}
+          onChange={async (e) => {
+            setProblem(null)
+            try {
+              await updateSettings({ gpuAcceleration: e.target.checked })
+            } catch (err) {
+              setProblem(errorMessage(err))
+            }
+          }}
+        />
+        Use the graphics card (GPU acceleration)
+      </label>
+      <p className="muted settings-note">
+        {status && !status.applies
+          ? 'In the browser preview, the browser decides how pages are drawn; this setting is for the desktop app.'
+          : 'Smooth scrolling, and fast comparison of boards and schematics. Turn it off if windows flicker, go blank or draw wrongly with your graphics driver: GitDesk then draws everything on the CPU, which is slower. Takes effect when GitDesk starts again.'}
+      </p>
+      {pending && (
+        <div className="settings-row">
+          <span className="warn">
+            {wanted ? 'GitDesk is drawing on the CPU until it starts again.' : 'GitDesk is still using the graphics card until it starts again.'}
+          </span>
+          <button
+            type="button"
+            className="primary"
+            disabled={restarting}
+            onClick={async () => {
+              setProblem(null)
+              setRestarting(true)
+              try {
+                await window.api.restartApp()
+              } catch (err) {
+                setRestarting(false)
+                setProblem(errorMessage(err))
+              }
+            }}
+          >
+            {restarting ? 'Restarting…' : 'Restart now'}
+          </button>
+        </div>
+      )}
       <Feedback saved={false} problem={problem} />
     </>
   )

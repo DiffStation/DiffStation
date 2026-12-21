@@ -227,6 +227,8 @@ const handlers: Record<keyof GitDesktopApi, (...args: never[]) => Promise<unknow
   updateStatus: async () => previewUpdateStatus,
   checkForUpdates: async () => previewUpdateStatus,
   installUpdate: desktopOnly('Installing updates'),
+  gpuStatus: async () => ({ accelerated: true, applies: false }),
+  restartApp: desktopOnly('Restarting'),
   takeLaunchRequests: () => launcher.take(),
   windowsIntegration: previewIntegration,
   async setExplorerMenu(enabled: boolean) {

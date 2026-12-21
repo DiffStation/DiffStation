@@ -13,6 +13,7 @@ import { addSshKey } from './git/sshKeys'
 import * as repos from './repos'
 import * as settings from './settings'
 import * as updater from './updater'
+import { gpuStatus, restartApp } from './gpu'
 import { Launcher } from './launch'
 import { nodePtySpawner, scriptSpawner } from './terminal/pty'
 import * as windows from './windows/integration'
@@ -183,7 +184,9 @@ const handlers: GitDesktopApi = {
 
   updateStatus: updater.updateStatus,
   checkForUpdates: updater.checkForUpdates,
-  installUpdate: updater.installUpdate
+  installUpdate: updater.installUpdate,
+  gpuStatus,
+  restartApp
 }
 
 /** Send update status changes to every window. */

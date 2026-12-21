@@ -105,6 +105,8 @@ export type CoreHandlers = Omit<
   | 'updateStatus'
   | 'checkForUpdates'
   | 'installUpdate'
+  | 'gpuStatus'
+  | 'restartApp'
 >
 
 /** Resolve a repo id to its path and run the command in that repo's queue. */

@@ -625,7 +625,7 @@ export default function KicadDiff({ repoId, file, fill = false, wheelZoom = fals
               className={`small ${mode === 'overlay' ? 'active' : ''}`}
               aria-pressed={mode === 'overlay'}
               disabled={engine === 'none'}
-              title={engine === 'none' ? 'The overlay needs WebGL, which isn’t available here' : 'Both versions in one view: red only before, green only after'}
+              title={engine === 'none' ? 'The overlay needs the graphics card (GPU acceleration in Settings, and a graphics driver that supports WebGL)' : 'Both versions in one view: red only before, green only after'}
               onClick={() => setMode('overlay')}
             >
               Overlay

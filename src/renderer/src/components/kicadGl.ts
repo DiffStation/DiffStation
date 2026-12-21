@@ -117,10 +117,13 @@ export class KicadGl {
   private empty: WebGLTexture
   private quad: WebGLBuffer
 
-  /** Null when the computer has no WebGL. */
+  /**
+   * Null without a graphics card to draw with: no WebGL, or only WebGL on the CPU (GPU acceleration off
+   * in Settings, or a driver Chromium won't use). Plain pictures are the better way to draw on the CPU.
+   */
   static create(canvas: HTMLCanvasElement): KicadGl | null {
     try {
-      const gl = canvas.getContext('webgl', { premultipliedAlpha: true, antialias: false, alpha: true, depth: false, stencil: false })
+      const gl = canvas.getContext('webgl', { premultipliedAlpha: true, antialias: false, alpha: true, depth: false, stencil: false, failIfMajorPerformanceCaveat: true })
       return gl ? new KicadGl(gl) : null
     } catch {
       return null

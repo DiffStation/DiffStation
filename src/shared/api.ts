@@ -956,6 +956,16 @@ export interface AppSettings {
   terminalShell: string | null
   /** Show commit authors' profile pictures (from GitHub and Gravatar, looked up by email); off = initials only. */
   showAvatars: boolean
+  /** Draw with the graphics card; off = everything on the CPU. Takes effect when GitDesk starts. */
+  gpuAcceleration: boolean
+}
+
+/** How this run of GitDesk draws. */
+export interface GpuStatus {
+  /** The graphics card is in use (the setting as it was when GitDesk started). */
+  accelerated: boolean
+  /** False in the browser preview, where the browser decides. */
+  applies: boolean
 }
 
 /** A shell the built-in terminal can start. */
@@ -1246,6 +1256,11 @@ export interface GitDesktopApi {
   /** Quit, install the downloaded version and start it. */
   installUpdate(): Promise<void>
 
+  // Drawing
+  gpuStatus(): Promise<GpuStatus>
+  /** Quit and start GitDesk again (to apply the GPU setting). */
+  restartApp(): Promise<void>
+
   // Remotes, publishing and forks
   remotes(repoId: string): Promise<RemoteInfo[]>
   /** Create a GitHub repository, add it as a remote and push the current branch to it. */
@@ -1387,6 +1402,8 @@ export const API_METHODS = [
   'updateStatus',
   'checkForUpdates',
   'installUpdate',
+  'gpuStatus',
+  'restartApp',
   'remotes',
   'publishRepository',
   'forkInfo',
