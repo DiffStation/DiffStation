@@ -21,6 +21,7 @@ import type {
 import { KIND_LABEL, pullTerms, siteLabel } from '../shared/hosting'
 import { repoNameFromUrl } from '../shared/repoName'
 import * as blobCmd from './git/blobs'
+import * as images from './git/images'
 import * as cmd from './git/commands'
 import * as compareCmd from './git/compare'
 import * as undoCmd from './git/undo'
@@ -419,6 +420,9 @@ export function createCore(host: Host) {
     listFiles: inRepo(files.listFiles),
     fileHistory: inRepo(files.fileHistory),
     fileInfo: inRepo(files.fileInfo),
+    // Not queued: only reads, and the viewer shouldn't wait behind a fetch.
+    imageBlob: async (repoId: string, oid: string, path: string, force?: boolean) =>
+      images.imageBlob((await repos.getRepo(repoId)).path, oid, path, force === true),
     fileDiff: inRepo(files.fileDiff),
     blame: inRepo(files.blame),
     stashes: inRepo(stash.list),

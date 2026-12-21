@@ -10,7 +10,7 @@ const MAX_DIFF_CHARS = 2_000_000
 const MAX_BLAME_BYTES = 5_000_000
 const UNCOMMITTED = /^0{40}(0{24})?$/
 
-function assertFilePath(repo: string, path: unknown): asserts path is string {
+export function assertFilePath(repo: string, path: unknown): asserts path is string {
   if (typeof path !== 'string' || !path || path.includes('\0')) throw new Error('Invalid path')
   if (!resolve(repo, path).startsWith(resolve(repo) + sep)) throw new Error(`Path is outside the repository: ${path}`)
 }

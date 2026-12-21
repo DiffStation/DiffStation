@@ -579,6 +579,16 @@ export interface HostSignInRequest {
   email?: string
 }
 
+/** One version of an image in a diff, read for the image viewer. */
+export type ImageBlob =
+  | { status: 'ok'; size: number; /** The file's bytes, base64. */ data: string }
+  /** Bigger than the limit: ask again with force to load it anyway. */
+  | { status: 'too-large'; size: number }
+  /** A Git LFS pointer: the image itself is on the LFS server, not in the repository. */
+  | { status: 'lfs'; size: number }
+  /** Not in the repository or the working copy (any more). */
+  | { status: 'missing' }
+
 /** A Git server with no API GitDesk knows (a company's own server, a self-hosted one): Git signs in
  *  to it over HTTP(S) with a user name and a password or token. */
 export interface GitServerLogin {
@@ -1103,6 +1113,12 @@ export interface GitDesktopApi {
   fileHistory(repoId: string, path: string): Promise<FileHistoryEntry[]>
   /** Size, line count and kind of a working-copy file. */
   fileInfo(repoId: string, path: string): Promise<FileInfo>
+  /**
+   * One version of an image in a diff: the blob `oid` (from the diff's index line, may be abbreviated), or,
+   * when Git hasn't stored that version (unstaged and untracked changes), the working copy of `path` if it
+   * is that version. Over 20 MB only with force.
+   */
+  imageBlob(repoId: string, oid: string, path: string, force?: boolean): Promise<ImageBlob>
   /** One commit's change to one file. Pass oldPath for a rename. */
   fileDiff(repoId: string, sha: string, path: string, oldPath: string | null): Promise<string>
   /** Blame the working-copy file (rev null) or the file as of a commit. */
@@ -1283,6 +1299,7 @@ export const API_METHODS = [
   'listFiles',
   'fileHistory',
   'fileInfo',
+  'imageBlob',
   'fileDiff',
   'blame',
   'stashes',

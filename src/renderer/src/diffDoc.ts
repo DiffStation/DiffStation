@@ -60,6 +60,11 @@ export interface DocFile {
   removed: number
   /** Blob of the old side, from the `index` line (absent for new files and when Git didn't print one). */
   oldOid?: string
+  /** Blob of the new side, from the `index` line (absent for deleted files). For unstaged and untracked
+   *  changes Git hasn't stored it: it is the hash of the working-copy file. */
+  newOid?: string
+  /** Git printed "Binary files … differ": no lines to show. */
+  binary: boolean
   hunkCount: number
   /** The whole old and new file, when the old text was given and matches the diff. */
   fullOld?: string[]
@@ -274,12 +279,15 @@ export function buildDiffDoc(text: string, options: DiffDocOptions = {}): DiffDo
     delta = 0
     // The index line ("index <old>..<new> <mode>") isn't a row: read it from the raw text.
     let oldOid: string | undefined
+    let newOid: string | undefined
+    let binary = false
     for (let k = row.raw + 1; k < raw.length && !raw[k].startsWith('diff ') && !raw[k].startsWith('@@'); k++) {
       const m = /^index ([0-9a-f]+)\.\.([0-9a-f]+)/.exec(raw[k])
       if (m) {
         if (!/^0+$/.test(m[1])) oldOid = m[1]
-        break
+        if (!/^0+$/.test(m[2])) newOid = m[2]
       }
+      if (/^Binary files .* differ$|^GIT binary patch$/.test(raw[k])) binary = true
     }
     const fullFile = full[file]
     doc.files.push({
@@ -291,6 +299,8 @@ export function buildDiffDoc(text: string, options: DiffDocOptions = {}): DiffDo
       added: 0,
       removed: 0,
       oldOid,
+      newOid,
+      binary,
       hunkCount: parsed[file]?.length ?? 0,
       fullOld: fullFile?.old,
       fullNew: fullFile?.new,
