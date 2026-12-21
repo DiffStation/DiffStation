@@ -6,10 +6,12 @@ import { setDiffPrefs, useDiffPrefs } from '../diffPrefs'
 import { useStore } from '../store'
 import { DiffEditors, type ZoneSlot } from './diffEditors'
 import { ImageDiff, ImageDiffDialog, imageMime, isDxf, isPdf, isSvg, type ImageFile } from './ImageDiff'
+import { isKicad, isKicadBoard } from './kicadFiles'
 
 // pdf.js is large: loaded the first time a PDF is shown.
 const PdfDiff = lazy(() => import('./PdfDiff'))
 const DxfDiff = lazy(() => import('./DxfDiff'))
+const KicadDiff = lazy(() => import('./KicadDiff'))
 import { useMonaco } from '../useMonaco'
 
 const ACTION_LABELS: Record<LineAction, string> = {
@@ -34,9 +36,9 @@ interface Props {
 const LFS_LINE = 'version https://git-lfs.github.com/spec/v1'
 const isLfsPointer = (f: DocFile) => f.oldText.includes(LFS_LINE) || f.newText.includes(LFS_LINE)
 const isPicture = (f: DocFile) =>
-  !!(f.oldOid || f.newOid) && (isPdf(f.path) || isDxf(f.path) || (!!imageMime(f.path) && (f.binary || isSvg(f.path) || isLfsPointer(f))))
+  !!(f.oldOid || f.newOid) && (isPdf(f.path) || isDxf(f.path) || isKicad(f.path) || (!!imageMime(f.path) && (f.binary || isSvg(f.path) || isLfsPointer(f))))
 /** Shown as pictures, but also has a text diff to switch to: SVGs, and PDFs Git sees as text. */
-const hasText = (f: DocFile) => isSvg(f.path) || ((isPdf(f.path) || isDxf(f.path)) && !f.binary && !isLfsPointer(f) && f.hunkCount > 0)
+const hasText = (f: DocFile) => isSvg(f.path) || ((isPdf(f.path) || isDxf(f.path) || isKicad(f.path)) && !f.binary && !isLfsPointer(f) && f.hunkCount > 0)
 const pictureOf = (f: DocFile): ImageFile => ({ path: f.path, oldOid: f.oldOid, newOid: f.newOid })
 
 const plural = (n: number, one: string) => `${n.toLocaleString()} ${one}${n === 1 ? '' : 's'}`
@@ -180,11 +182,15 @@ export function DiffView({ text, empty, actions = [], onLineAction, busy = false
 
   if (!text) return <div className="diff empty">{empty}</div>
 
-  /** The viewer for one file: images, a PDF's pages or a DXF drawing. */
+  /** The viewer for one file: images, a PDF's pages, a DXF drawing or a KiCad schematic or board. */
   const viewer = (file: ImageFile, props: { fill?: boolean; wheelZoom?: boolean; title?: boolean; onExpand?(): void; onShowText?(): void; extra?: ReactNode }) =>
     isPdf(file.path) ? (
       <Suspense key={file.path} fallback={<div className="diff empty">Loading the PDF viewer…</div>}>
         <PdfDiff repoId={repoId!} file={file} fill={props.fill} title={props.title} onExpand={props.onExpand} onShowText={props.onShowText} extra={props.extra} />
+      </Suspense>
+    ) : isKicad(file.path) ? (
+      <Suspense key={file.path} fallback={<div className="diff empty">Loading the KiCad viewer…</div>}>
+        <KicadDiff repoId={repoId!} file={file} {...props} />
       </Suspense>
     ) : isDxf(file.path) ? (
       <Suspense key={file.path} fallback={<div className="diff empty">Loading the drawing viewer…</div>}>
@@ -195,7 +201,7 @@ export function DiffView({ text, empty, actions = [], onLineAction, busy = false
     )
   const bigDialog = bigImage && repoId && (
     <ImageDiffDialog repoId={repoId} file={bigImage} onClose={() => setBigImage(null)}>
-      {isPdf(bigImage.path) || isDxf(bigImage.path) ? viewer(bigImage, { fill: true, wheelZoom: true }) : undefined}
+      {isPdf(bigImage.path) || isDxf(bigImage.path) || isKicad(bigImage.path) ? viewer(bigImage, { fill: true, wheelZoom: true }) : undefined}
     </ImageDiffDialog>
   )
 
@@ -278,7 +284,7 @@ export function DiffView({ text, empty, actions = [], onLineAction, busy = false
           <span className="spacer" />
           {pictures && hasSvg && svgText && (
             <button className="small" onClick={() => setSvgText(false)} title="Show the pictures, pages or drawings">
-              {base.files.some((f) => isPdf(f.path)) ? 'Pages' : base.files.some((f) => isDxf(f.path)) ? 'Drawing' : 'Picture'}
+              {base.files.some((f) => isPdf(f.path)) ? 'Pages' : base.files.some((f) => isDxf(f.path) || isKicad(f.path)) ? 'Drawing' : 'Picture'}
             </button>
           )}
           {doc.files.length > 1 && (
@@ -429,8 +435,8 @@ function ZoneContent({ slot, doc, split, actions, busy, run, onOpenFile, onShowG
           )}
           {showButtons && onImages && isPicture(f) && (
             <span className="md-actions">
-              <button className="small" onClick={() => onImages(zone.file)} title={isPdf(f.path) ? 'Compare the pages before and after' : isDxf(f.path) ? 'Compare the drawings before and after' : 'Compare the images before and after'}>
-                {isPdf(f.path) ? 'Compare pages' : isDxf(f.path) ? 'Compare drawings' : 'Compare images'}
+              <button className="small" onClick={() => onImages(zone.file)} title={isPdf(f.path) ? 'Compare the pages before and after' : isDxf(f.path) ? 'Compare the drawings before and after' : isKicad(f.path) ? `Compare the ${isKicadBoard(f.path) ? 'board' : 'schematic'} before and after` : 'Compare the images before and after'}>
+                {isPdf(f.path) ? 'Compare pages' : isDxf(f.path) ? 'Compare drawings' : isKicad(f.path) ? (isKicadBoard(f.path) ? 'Compare boards' : 'Compare schematics') : 'Compare images'}
               </button>
             </span>
           )}

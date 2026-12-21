@@ -24,15 +24,27 @@ function readBlob(repo: string, oid: string): Promise<Buffer> {
   })
 }
 
-function answer(bytes: Buffer): ImageBlob {
+/** One version of a file: its bytes, or why there are none. */
+export type FileVersion = { status: 'ok'; bytes: Buffer } | Exclude<ImageBlob, { status: 'ok' }>
+
+function answer(bytes: Buffer): FileVersion {
   if (bytes.length < 1024 && LFS_POINTER.test(bytes.toString('utf8'))) {
     const size = Number(/^size (\d+)$/m.exec(bytes.toString('utf8'))?.[1] ?? 0)
     return { status: 'lfs', size }
   }
-  return { status: 'ok', size: bytes.length, data: bytes.toString('base64') }
+  return { status: 'ok', bytes }
 }
 
 export async function imageBlob(repo: string, oid: string, path: string, force = false): Promise<ImageBlob> {
+  const v = await fileVersion(repo, oid, path, force)
+  return v.status === 'ok' ? { status: 'ok', size: v.bytes.length, data: v.bytes.toString('base64') } : v
+}
+
+/**
+ * A version of a file in a diff: the blob by id, or the working copy when it is that version. Over
+ * IMAGE_LIMIT only with force.
+ */
+export async function fileVersion(repo: string, oid: string, path: string, force = false): Promise<FileVersion> {
   if (typeof oid !== 'string' || !/^[0-9a-f]{4,64}$/i.test(oid) || /^0+$/.test(oid)) throw new Error('Invalid object id')
   assertFilePath(repo, path)
   const limit = force ? IMAGE_MAX : IMAGE_LIMIT

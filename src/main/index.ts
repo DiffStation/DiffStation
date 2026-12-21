@@ -4,6 +4,7 @@ import { loadAccount } from './github/auth'
 import { loadHostAccounts } from './hosting/store'
 import { loadGitServers } from './hosting/serverStore'
 import { loadSshKeys } from './git/sshKeys'
+import { setKicadOverride } from './kicad'
 import { applyNativeTheme, launcher, registerIpc, sendUpdateStatus, stopWatching } from './ipc'
 import { parseLaunchArgs } from './launch'
 import { listRepos, onReposChanged } from './repos'
@@ -87,6 +88,7 @@ app.whenReady().then(async () => {
   await loadHostAccounts()
   await loadGitServers()
   await loadSshKeys()
+  if (!app.isPackaged) setKicadOverride(process.env.GITDESK_KICAD_CLI ?? null)
   registerIpc()
   createWindow()
   initUpdater(sendUpdateStatus, appSettings.autoUpdate)

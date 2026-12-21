@@ -1,6 +1,7 @@
 // API handlers that need no Electron. Shared by the desktop app (ipc.ts) and the
 // browser preview server (src/web/server.ts), which each add their own host-specific parts:
 // folder pickers, the file manager, the trash, and GitHub sign-in.
+import * as kicad from './kicad'
 import * as ssh from './git/sshKeys'
 import type { ChildProcess } from 'node:child_process'
 import { existsSync, promises as fs } from 'node:fs'
@@ -423,6 +424,9 @@ export function createCore(host: Host) {
     // Not queued: only reads, and the viewer shouldn't wait behind a fetch.
     imageBlob: async (repoId: string, oid: string, path: string, force?: boolean) =>
       images.imageBlob((await repos.getRepo(repoId)).path, oid, path, force === true),
+    kicadRender: async (repoId: string, oid: string, path: string, force?: boolean) =>
+      kicad.kicadRender((await repos.getRepo(repoId)).path, oid, path, force === true),
+    kicadInfo: (again?: boolean) => kicad.kicadInfo(again === true),
     fileDiff: inRepo(files.fileDiff),
     blame: inRepo(files.blame),
     stashes: inRepo(stash.list),

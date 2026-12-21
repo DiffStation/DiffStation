@@ -5676,3 +5676,116 @@ button.tool-more {
 .dxf-diff.boxed {
   height: 520px;
 }
+
+/* KiCad diff: schematics and boards as KiCad draws them, layers stacked */
+.kicad-stage {
+  position: relative;
+}
+.kicad-stage.swipe .kicad-pane {
+  position: absolute;
+  inset: 0;
+}
+.kicad-stage.swipe .img-label.after {
+  left: auto;
+  right: 8px;
+}
+.kicad-sheet {
+  position: absolute;
+  pointer-events: none;
+}
+.kicad-sheet img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+}
+.kicad-message {
+  z-index: 1;
+}
+.kicad-missing {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  max-width: 360px;
+}
+.kicad-layers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-2);
+  font-size: 12px;
+}
+.kicad-layer {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  opacity: 0.6;
+}
+.kicad-layer.active {
+  opacity: 1;
+}
+.kicad-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  border: 1px solid var(--line);
+}
+.kicad-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--mod);
+}
+.kicad-layer-sets {
+  display: inline-flex;
+  gap: 4px;
+  margin-left: auto;
+}
+.kicad-diff.boxed {
+  height: 560px;
+}
+.kicad-gl {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  pointer-events: none;
+}
+.kicad-stage .img-label,
+.kicad-stage .img-swipe-handle {
+  z-index: 3;
+}
+.kicad-stage .kicad-message {
+  z-index: 4;
+}
+.kicad-stage.overlay .kicad-pane {
+  position: absolute;
+  inset: 0;
+}
+.kicad-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.kicad-key {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  margin-left: 6px;
+}
+.kicad-key.gone {
+  background: #f54242;
+}
+.kicad-key.added {
+  background: #38db73;
+}
+.kicad-key.same {
+  background: #9aa0aa;
+}

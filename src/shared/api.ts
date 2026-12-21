@@ -579,6 +579,44 @@ export interface HostSignInRequest {
   email?: string
 }
 
+/** The KiCad GitDesk found on this computer, for drawing schematics and boards. */
+export type KicadInfo = { found: false } | { found: true; version: string; where: string; tooOld: boolean }
+
+/** One layer of a board (or a schematic's sheet) as KiCad drew it. */
+export interface KicadLayer {
+  /** KiCad's own name, e.g. F.Cu. */
+  name: string
+  /** What to call it, with the board's own name for it if it has one. */
+  label: string
+  /** The colour KiCad drew it in. */
+  colour: string | null
+  /** Same hash, same picture: tells changed layers apart. */
+  hash: string
+  svg: string
+}
+
+/** One version of a KiCad schematic or board, drawn by the user's KiCad. */
+export type KicadRender =
+  | {
+      status: 'ok'
+      kind: 'sch' | 'pcb'
+      /** KiCad's version. */
+      kicad: string
+      size: number
+      /** Page size, mm: every layer's SVG covers this page. */
+      page: { w: number; h: number }
+      /** The board's outline on the page (mm); null for a schematic, or a board with nothing drawn. */
+      bounds: { x: number; y: number; w: number; h: number } | null
+      /** Bottom of the stack first. */
+      layers: KicadLayer[]
+    }
+  | { status: 'no-kicad' }
+  | { status: 'old-kicad'; version: string }
+  | { status: 'error'; message: string }
+  | { status: 'too-large'; size: number }
+  | { status: 'lfs'; size: number }
+  | { status: 'missing' }
+
 /** One version of an image in a diff, read for the image viewer. */
 export type ImageBlob =
   | { status: 'ok'; size: number; /** The file's bytes, base64. */ data: string }
@@ -1119,6 +1157,10 @@ export interface GitDesktopApi {
    * is that version. Over 20 MB only with force.
    */
   imageBlob(repoId: string, oid: string, path: string, force?: boolean): Promise<ImageBlob>
+  /** A version of a .kicad_sch or .kicad_pcb, drawn by the user's KiCad. Over 20 MB only with force. */
+  kicadRender(repoId: string, oid: string, path: string, force?: boolean): Promise<KicadRender>
+  /** The KiCad in use; with again, look for it again (after installing it). */
+  kicadInfo(again?: boolean): Promise<KicadInfo>
   /** One commit's change to one file. Pass oldPath for a rename. */
   fileDiff(repoId: string, sha: string, path: string, oldPath: string | null): Promise<string>
   /** Blame the working-copy file (rev null) or the file as of a commit. */
@@ -1300,6 +1342,8 @@ export const API_METHODS = [
   'fileHistory',
   'fileInfo',
   'imageBlob',
+  'kicadRender',
+  'kicadInfo',
   'fileDiff',
   'blame',
   'stashes',

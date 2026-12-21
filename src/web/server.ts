@@ -14,6 +14,7 @@ import { pdfjsAssets } from '../build/pdfjsAssets'
 import { setGitCredentials } from '../main/git/credentials'
 import { gitServerSession, serverCredential, withSession, type GitServerSession } from '../main/git/servers'
 import { loadSshKeys } from '../main/git/sshKeys'
+import { setKicadOverride } from '../main/kicad'
 import react from '@vitejs/plugin-react'
 import { spawn } from 'node:child_process'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
@@ -41,6 +42,8 @@ const ALLOWED_ORIGINS = new Set([...ALLOWED_HOSTS].map((h) => `http://${h}`))
 // GITDESK_PREVIEW_DATA_DIR: another folder, e.g. for a second preview server running tests.
 setDataDir(process.env.GITDESK_PREVIEW_DATA_DIR?.trim() || join(homedir(), '.config', 'gitdesk-web-preview'))
 void loadSshKeys()
+// GITDESK_KICAD_CLI: use this kicad-cli (or 'none': no KiCad), e.g. in tests.
+setKicadOverride(process.env.GITDESK_KICAD_CLI ?? null)
 
 const eventClients = new Set<ServerResponse>()
 
