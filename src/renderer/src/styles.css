@@ -5649,3 +5649,30 @@ button.tool-more {
 .pdf-diff.boxed {
   height: 620px;
 }
+
+/* DXF diff: the drawing before and after, side by side or with a swipe */
+.dxf-stage {
+  position: relative;
+}
+.dxf-stage.swipe .dxf-pane {
+  position: absolute;
+  inset: 0;
+}
+.dxf-stage.swipe .img-label.after {
+  left: auto;
+  right: 8px;
+}
+.dxf-host {
+  width: 100%;
+  height: 100%;
+}
+.dxf-host canvas {
+  display: block;
+  pointer-events: none;
+}
+.dxf-message {
+  z-index: 1;
+}
+.dxf-diff.boxed {
+  height: 520px;
+}

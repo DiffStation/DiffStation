@@ -27,6 +27,7 @@ const extension = (path: string) => /\.([A-Za-z0-9]+)$/.exec(path)?.[1].toLowerC
 export const imageMime = (path: string): string | null => MIME[extension(path)] ?? null
 export const isSvg = (path: string) => extension(path) === 'svg'
 export const isPdf = (path: string) => extension(path) === 'pdf'
+export const isDxf = (path: string) => extension(path) === 'dxf'
 
 export interface ImageFile {
   path: string
