@@ -2,7 +2,7 @@
   "name": "gitdesk",
   "productName": "GitDesk",
   "desktopName": "gitdesk.desktop",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Open-source desktop Git client: simple for everyday work, powerful like a full Git GUI (commit graph, line staging, merge editor).",
   "main": "./out/main/index.js",
   "license": "GPL-3.0-or-later",
