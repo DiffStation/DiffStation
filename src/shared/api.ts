@@ -968,6 +968,19 @@ export interface AppSettings {
   gpuAcceleration: boolean
 }
 
+/** What Settings → About shows: this GitDesk and what it runs on. */
+export interface AboutInfo {
+  version: string
+  /** Electron, Chromium and Node.js versions. Electron and Chromium are null in the browser preview. */
+  electron: string | null
+  chrome: string | null
+  node: string
+  /** The Git that GitDesk runs (bundled with it), e.g. "2.47.1"; null if it couldn't be asked. */
+  git: string | null
+  /** The operating system, e.g. "Linux 6.8.0 (x64)". */
+  os: string
+}
+
 /** How this run of GitDesk draws. */
 export interface GpuStatus {
   /** The graphics card is in use (the setting as it was when GitDesk started). */
@@ -1266,6 +1279,9 @@ export interface GitDesktopApi {
   /** Quit, install the downloaded version and start it. */
   installUpdate(): Promise<void>
 
+  /** This GitDesk's version and what it runs on (Settings → About). */
+  aboutInfo(): Promise<AboutInfo>
+
   // Drawing
   gpuStatus(): Promise<GpuStatus>
   /** Quit and start GitDesk again (to apply the GPU setting). */
@@ -1411,6 +1427,7 @@ export const API_METHODS = [
   'windowsIntegration',
   'setExplorerMenu',
   'updateStatus',
+  'aboutInfo',
   'checkForUpdates',
   'installUpdate',
   'gpuStatus',

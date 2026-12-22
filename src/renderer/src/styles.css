@@ -5905,3 +5905,37 @@ button.tool-more {
   flex: none;
   align-items: center;
 }
+
+/* Settings → About GitDesk */
+.about-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 8px;
+}
+.about-head .settings-title {
+  margin: 0;
+}
+.about-head p {
+  margin: 2px 0 0;
+}
+.about-details {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 16px;
+  margin: 0 0 10px;
+}
+.about-details > div {
+  display: contents;
+}
+.about-details dt {
+  color: var(--muted);
+}
+.about-details dd {
+  margin: 0;
+  font-family: var(--mono, ui-monospace, monospace);
+  user-select: text;
+}
+.about-links {
+  gap: 16px;
+}

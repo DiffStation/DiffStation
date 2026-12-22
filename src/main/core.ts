@@ -5,7 +5,7 @@ import * as kicad from './kicad'
 import * as ssh from './git/sshKeys'
 import type { ChildProcess } from 'node:child_process'
 import { existsSync, promises as fs } from 'node:fs'
-import { homedir } from 'node:os'
+import { homedir, release } from 'node:os'
 import { dirname, join, resolve, sep } from 'node:path'
 import type {
   TerminalEvent,
@@ -27,7 +27,7 @@ import * as cmd from './git/commands'
 import * as compareCmd from './git/compare'
 import * as undoCmd from './git/undo'
 import * as conflicts from './git/conflicts'
-import { enqueue } from './git/exec'
+import { enqueue, git } from './git/exec'
 import * as identity from './git/identity'
 import * as branchOps from './git/branchOps'
 import * as files from './git/files'
@@ -71,6 +71,8 @@ export interface Host {
   sendTerminal(event: TerminalEvent): void
   /** How to start pseudo-terminals (node-pty), or why there are none. */
   ptySpawner(): PtySpawner | string
+  /** GitDesk's version. */
+  appVersion(): string
 }
 
 /** The handlers in this file; the host adds the rest of GitDesktopApi. */
@@ -121,6 +123,9 @@ interface CloneJob {
   process: ChildProcess | null
   cancelled: boolean
 }
+
+/** Operating system names for Settings → About. */
+const OS_NAMES: Partial<Record<NodeJS.Platform, string>> = { win32: 'Windows', darwin: 'macOS', linux: 'Linux' }
 
 export function createCore(host: Host) {
   /** Report progress at most every 100 ms, but always when the phase changes or it completes. */
@@ -432,6 +437,20 @@ export function createCore(host: Host) {
     kicadRender: async (repoId: string, oid: string, path: string, force?: boolean) =>
       kicad.kicadRender((await repos.getRepo(repoId)).path, oid, path, force === true),
     kicadInfo: (again?: boolean) => kicad.kicadInfo(again === true),
+    aboutInfo: async () => {
+      // "git version 2.47.1" → "2.47.1" (Windows adds ".windows.1", kept).
+      const gitVersion = await git(['--version'], homedir())
+        .then((out) => out.trim().replace(/^git version /, '') || null)
+        .catch(() => null)
+      return {
+        version: host.appVersion(),
+        electron: process.versions.electron ?? null,
+        chrome: process.versions.chrome ?? null,
+        node: process.versions.node,
+        git: gitVersion,
+        os: `${OS_NAMES[process.platform] ?? process.platform} ${release()} (${process.arch})`
+      }
+    },
     fileDiff: inRepo(files.fileDiff),
     blame: inRepo(files.blame),
     stashes: inRepo(stash.list),

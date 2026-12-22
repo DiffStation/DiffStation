@@ -17,6 +17,7 @@ import { loadSshKeys } from '../main/git/sshKeys'
 import { setKicadOverride } from '../main/kicad'
 import react from '@vitejs/plugin-react'
 import { spawn } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -147,6 +148,7 @@ const core = createCore({
   },
   // GITDESK_PREVIEW_PTY=script: util-linux's script(1) instead of node-pty (Linux, for testing).
   ptySpawner: () => (process.env.GITDESK_PREVIEW_PTY === 'script' ? scriptSpawner : nodePtySpawner()),
+  appVersion: () => (JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as { version: string }).version,
   async trash(path) {
     if (process.platform !== 'linux') throw new Error('Moving files to the trash is only supported on Linux in the browser preview.')
     await run('gio', ['trash', '--', path])

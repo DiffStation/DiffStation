@@ -34,6 +34,7 @@ const core = createCore({
     for (const win of BrowserWindow.getAllWindows()) win.webContents.send(REPO_CHANGED_CHANNEL, change)
   },
   trash: (path) => shell.trashItem(path),
+  appVersion: () => app.getVersion(),
   githubClient: (host) => github.githubClient(host),
   hostProvider: (kind, host) => hosting.hostProvider(kind, host),
   sendTerminal(event) {

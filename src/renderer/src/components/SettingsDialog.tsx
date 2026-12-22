@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import type { GitHubAccount, GitIdentity, GpuStatus, GitServerLogin, HostAccount, HostKind, SshKey, SshKeys, IdentityInfo, TerminalShells, ThemeSetting, WindowsIntegration } from '../../../shared/api'
+import type { AboutInfo, GitHubAccount, GitIdentity, GpuStatus, GitServerLogin, HostAccount, HostKind, SshKey, SshKeys, IdentityInfo, TerminalShells, ThemeSetting, WindowsIntegration } from '../../../shared/api'
 import { KIND_LABEL, newTokenUrl as hostTokenUrl, siteLabel, TOKEN_SCOPES } from '../../../shared/hosting'
-import { RELEASES_URL } from '../appInfo'
+import { ISSUES_URL, LICENSE_URL, RELEASES_URL, REPO_URL } from '../appInfo'
 import { relativeTime } from '../format'
 import { errorMessage, useStore } from '../store'
 import { newTokenUrl, typedHost } from '../githubHosts'
+import { AppLogo } from './AppLogo'
 import { Icon } from './Icon'
 
-type Section = 'git' | 'cloning' | 'appearance' | 'terminal' | 'accounts' | 'windows' | 'updates'
+type Section = 'git' | 'cloning' | 'appearance' | 'terminal' | 'accounts' | 'windows' | 'updates' | 'about'
 
 const SECTIONS: { id: Section; label: string }[] = [
   { id: 'git', label: 'Git' },
@@ -16,7 +17,8 @@ const SECTIONS: { id: Section; label: string }[] = [
   { id: 'terminal', label: 'Terminal' },
   { id: 'accounts', label: 'Accounts' },
   { id: 'windows', label: 'Windows' },
-  { id: 'updates', label: 'Updates' }
+  { id: 'updates', label: 'Updates' },
+  { id: 'about', label: 'About GitDesk' }
 ]
 
 /** App settings: Git identity, default clone folder, theme, and accounts on GitHub and other hosts. */
@@ -70,6 +72,7 @@ export function SettingsDialog() {
           {section === 'accounts' && <AccountsSection />}
           {section === 'windows' && windows?.supported && <WindowsSection integration={windows} onChange={setWindows} />}
           {section === 'updates' && <UpdatesSection />}
+          {section === 'about' && <AboutSection />}
         </div>
       </div>
       <div className="dialog-actions">
@@ -1250,6 +1253,92 @@ function WindowsSection({ integration, onChange }: { integration: WindowsIntegra
         than 260 characters in every repository.
       </p>
       <Feedback saved={false} problem={problem} />
+    </>
+  )
+}
+
+function AboutSection() {
+  const [info, setInfo] = useState<AboutInfo | null>(null)
+  const [copied, setCopied] = useState(false)
+  useEffect(() => {
+    let live = true
+    void window.api.aboutInfo().then((i) => live && setInfo(i), () => {})
+    return () => {
+      live = false
+    }
+  }, [])
+
+  // What a bug report needs, in the order a reader looks for it.
+  const rows: [string, string | null | undefined][] = [
+    ['GitDesk', info?.version],
+    ['Git', info?.git ?? (info ? 'not found' : undefined)],
+    ['Electron', info?.electron],
+    ['Chromium', info?.chrome],
+    ['Node.js', info?.node],
+    ['System', info?.os]
+  ]
+  const shown = rows.filter(([, v]) => v !== null)
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(shown.map(([k, v]) => `${k}: ${v ?? '…'}`).join('\n'))
+    } catch {
+      return // the clipboard refused (the window isn't focused); the button just stays as it is
+    }
+    setCopied(true)
+    setTimeout(() => setCopied(false), 1500)
+  }
+
+  return (
+    <>
+      <div className="about-head">
+        <AppLogo size={64} />
+        <div>
+          <h2 className="settings-title">GitDesk</h2>
+          <p className="muted">Version {info?.version ?? '…'}</p>
+        </div>
+      </div>
+      <p className="settings-intro">
+        An open-source desktop Git client: simple for everyday work, with the power features of a full Git GUI.
+      </p>
+
+      <h3 className="settings-sub">Details</h3>
+      <dl className="about-details" aria-busy={!info}>
+        {shown.map(([k, v]) => (
+          <div key={k}>
+            <dt>{k}</dt>
+            <dd>{v ?? '…'}</dd>
+          </div>
+        ))}
+      </dl>
+      <div className="settings-row">
+        <button type="button" disabled={!info} onClick={() => void copy()}>
+          {copied ? 'Copied' : 'Copy details'}
+        </button>
+        <span className="muted">For a bug report</span>
+      </div>
+
+      <h3 className="settings-sub">Links</h3>
+      <div className="settings-row about-links">
+        <a href={REPO_URL} target="_blank" rel="noreferrer">
+          Project page
+        </a>
+        <a href={RELEASES_URL} target="_blank" rel="noreferrer">
+          Releases
+        </a>
+        <a href={`${ISSUES_URL}/new`} target="_blank" rel="noreferrer">
+          Report a problem
+        </a>
+      </div>
+
+      <h3 className="settings-sub">License</h3>
+      <p className="settings-value">
+        GitDesk is free software under the{' '}
+        <a href={LICENSE_URL} target="_blank" rel="noreferrer">
+          GNU General Public License, version 3 or later
+        </a>{' '}
+        (GPL-3.0-or-later). It comes with no warranty. It is built on open-source software, including Electron, React,
+        Monaco Editor, dugite (which brings its own Git), pdf.js and dxf-viewer.
+      </p>
     </>
   )
 }
