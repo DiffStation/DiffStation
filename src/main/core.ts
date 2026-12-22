@@ -26,6 +26,7 @@ import * as images from './git/images'
 import * as cmd from './git/commands'
 import * as compareCmd from './git/compare'
 import * as historyCmd from './git/history'
+import * as changelogCmd from './git/changelog'
 import * as undoCmd from './git/undo'
 import * as conflicts from './git/conflicts'
 import { enqueue, git } from './git/exec'
@@ -88,6 +89,8 @@ export type CoreHandlers = Omit<
   | 'chooseFolder'
   | 'openInFileManager'
   | 'saveTextFile'
+  | 'downloadTextFile'
+  | 'showDownload'
   | 'openTextFile'
   | 'copyText'
   | 'githubAccount'
@@ -383,6 +386,8 @@ export function createCore(host: Host) {
     hasCommitGraph: async (repoId: string) => historyCmd.hasCommitGraph((await repos.getRepo(repoId)).path),
     // Outside the queue too: it takes a while in a large repository, and Git locks what it writes.
     writeCommitGraph: async (repoId: string) => historyCmd.writeCommitGraph((await repos.getRepo(repoId)).path),
+    changelog: async (repoId: string, from: string | null, to: string, merges: boolean) => changelogCmd.changelog((await repos.getRepo(repoId)).path, from, to, merges),
+    changelogStart: async (repoId: string, to: string) => changelogCmd.changelogStart((await repos.getRepo(repoId)).path, to),
     commitSummary: async (repoId: string, sha: string) => historyCmd.commitSummary((await repos.getRepo(repoId)).path, sha),
     commitFileDiff: async (repoId: string, sha: string, path: string, oldPath: string | null) =>
       historyCmd.commitFileDiff((await repos.getRepo(repoId)).path, sha, path, oldPath),

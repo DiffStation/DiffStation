@@ -5,6 +5,7 @@ import { basename, join } from 'node:path'
 import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme, shell, type OpenDialogOptions, type SaveDialogOptions } from 'electron'
 import { API_METHODS, LAUNCH_CHANNEL, TERMINAL_CHANNEL, PROGRESS_CHANNEL, REPO_CHANGED_CHANNEL, UPDATE_CHANNEL, type GitDesktopApi, type UpdateStatus, type ThemeSetting } from '../shared/api'
 import { createCore } from './core'
+import { saveNew } from './downloads'
 import * as github from './github/auth'
 import { listAllRepos } from './github/repos'
 import * as hosting from './hosting/store'
@@ -63,6 +64,9 @@ export const stopWatching = () => {
   return core.stopWatching()
 }
 
+/** Files saved in Downloads this run: the only ones showDownload reveals. */
+const downloaded = new Set<string>()
+
 const handlers: GitDesktopApi = {
   ...core.handlers,
 
@@ -99,7 +103,12 @@ const handlers: GitDesktopApi = {
       title: typeof title === 'string' ? title : 'Save',
       defaultPath: safe,
       filters: [
-        { name: 'Patches', extensions: ['patch', 'diff'] },
+        // Offered by the name's extension: patches, or a changelog as Markdown or text.
+        /\.md$/i.test(safe)
+          ? { name: 'Markdown', extensions: ['md'] }
+          : /\.txt$/i.test(safe)
+            ? { name: 'Text', extensions: ['txt'] }
+            : { name: 'Patches', extensions: ['patch', 'diff'] },
         { name: 'All files', extensions: ['*'] }
       ]
     }
@@ -107,6 +116,19 @@ const handlers: GitDesktopApi = {
     if (result.canceled || !result.filePath) return false
     await fs.writeFile(result.filePath, text)
     return true
+  },
+
+  async downloadTextFile(name, text) {
+    if (typeof text !== 'string') throw new Error('Nothing to save')
+    const path = await saveNew(app.getPath('downloads'), name, text)
+    downloaded.add(path)
+    return path
+  },
+
+  async showDownload(path) {
+    // Only files GitDesk itself saved there.
+    if (typeof path !== 'string' || !downloaded.has(path)) throw new Error('Unknown file')
+    shell.showItemInFolder(path)
   },
 
   async copyText(text) {

@@ -18,6 +18,7 @@ import { GraphView } from './components/HistoryView'
 import { IdentityDialog } from './components/IdentityDialog'
 import { InteractiveRebaseDialog } from './components/InteractiveRebaseDialog'
 import { ResetDialog } from './components/ResetDialog'
+import { ChangelogDialog } from './components/ChangelogDialog'
 import { Sidebar } from './components/Sidebar'
 import { SettingsDialog } from './components/SettingsDialog'
 import { SignInDialog } from './components/SignInDialog'
@@ -218,6 +219,7 @@ export function App() {
       {dialog === 'applyPatch' && <ApplyPatchDialog />}
       {dialog === 'filesPatch' && <FilesPatchDialog />}
       {dialog === 'reset' && <ResetDialog />}
+      {dialog === 'changelog' && <ChangelogDialog />}
       {dialog === 'renameBranch' && <RenameBranchDialog />}
       {dialog === 'deleteBranch' && <DeleteBranchDialog />}
       {dialog === 'rebase' && <RebaseDialog />}

@@ -136,6 +136,13 @@ function branchesOn(c: Commit, branches: Branch[]): { local: Branch[]; remote: B
   return { local: on.filter((b) => !b.remote), remote: on.filter((b) => b.remote) }
 }
 
+/** A commit's date and time as 2026-12-22 14:05, in the computer's time zone. */
+const exactDate = (ms: number) => {
+  const d = new Date(ms)
+  const two = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`
+}
+
 const tagsOn = (c: Commit) => c.refs.filter((r) => r.startsWith('tag: ')).map((r) => r.slice(5))
 
 /**
@@ -456,6 +463,13 @@ export function GraphView() {
       )
     })
 
+    items.push({
+      label: 'Changelog since this commit…',
+      separator: true,
+      hint: 'Release notes of the commits after this one, up to HEAD',
+      onSelect: () => useStore.getState().openChangelog(c.sha)
+    })
+
     // Compare
     const short = (sha: string) => sha.slice(0, 12)
     items.push({
@@ -533,6 +547,7 @@ export function GraphView() {
         </span>
         <span className="commit-date" title={new Date(c.timestamp).toLocaleString()}>
           {relativeTime(c.timestamp)}
+          <span className="commit-date-exact"> · {exactDate(c.timestamp)}</span>
         </span>
         <span className="commit-sha">
           {(search.field === 'sha' || search.field === 'all') && q && c.sha.startsWith(q.trim().toLowerCase()) ? (
@@ -630,6 +645,14 @@ export function GraphView() {
                   </option>
                 ))}
               </select>
+              <button
+                type="button"
+                className="history-changelog"
+                onClick={() => useStore.getState().openChangelog()}
+                title="Create a changelog: the commits since the last tag (or any range) as release notes"
+              >
+                Changelog…
+              </button>
             </form>
             {summary && (
               <div className={`search-summary ${search.error ? 'warn' : 'muted'}`} role="status">

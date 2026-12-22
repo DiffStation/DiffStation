@@ -210,6 +210,8 @@ const handlers: Record<keyof GitDesktopApi, (...args: never[]) => Promise<unknow
   chooseFolder: async () => null,
   // The page saves and opens files itself (a download, a file input: webApi.ts), so these are never called.
   saveTextFile: async () => false,
+  downloadTextFile: async () => '',
+  showDownload: async () => undefined,
   openTextFile: async () => null,
   copyText: async () => undefined,
   async openInFileManager(repoId: string) {

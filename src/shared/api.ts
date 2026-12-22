@@ -502,6 +502,27 @@ export interface ChangedFile {
   binary: boolean
 }
 
+/** A commit as a changelog lists it: its whole message. */
+export interface ChangelogCommit {
+  sha: string
+  author: string
+  email: string
+  timestamp: number
+  subject: string
+  /** The message after the subject line ('' if none). */
+  body: string
+}
+
+/** The commits from one point to another for a changelog, newest first. */
+export interface ChangelogRange {
+  /** The start (not included); null for the whole history. */
+  fromSha: string | null
+  toSha: string
+  commits: ChangelogCommit[]
+  /** More commits than a changelog lists (5,000): only the newest are here. */
+  truncated: boolean
+}
+
 /** A commit's header and message as `git show --format=fuller` writes them, and its files. */
 export interface CommitSummary {
   sha: string
@@ -1144,6 +1165,10 @@ export interface GitDesktopApi {
   hasCommitGraph(repoId: string): Promise<boolean>
   /** Write that index, so History loads quickly in a large repository. */
   writeCommitGraph(repoId: string): Promise<void>
+  /** Commits in `to` and not in `from` (branches, tags or ids; `from` null: all of `to`) for a changelog. */
+  changelog(repoId: string, from: string | null, to: string, merges: boolean): Promise<ChangelogRange>
+  /** The newest tag before `to`, where a changelog usually starts; null without one. */
+  changelogStart(repoId: string, to: string): Promise<string | null>
   /** A commit's message and the files it changed, without the diffs. */
   commitSummary(repoId: string, sha: string): Promise<CommitSummary>
   /** One file's diff in a commit (`oldPath` for a rename). */
@@ -1208,6 +1233,10 @@ export interface GitDesktopApi {
   applyPatch(repoId: string, text: string, request: PatchApplyRequest): Promise<PatchApplyResult>
   /** Save text to a file the user picks (a native save dialog); false if cancelled. */
   saveTextFile(title: string, name: string, text: string): Promise<boolean>
+  /** Save text in the Downloads folder without asking (a new name if one is taken); the file's path ('' in a browser). */
+  downloadTextFile(name: string, text: string): Promise<string>
+  /** Show a file GitDesk downloaded in the file manager. */
+  showDownload(path: string): Promise<void>
   /** Let the user pick a text file (a native open dialog); null if cancelled. */
   openTextFile(title: string, kind: 'patch' | 'any'): Promise<{ name: string; text: string } | null>
   /** Put text on the clipboard (works whether or not the window has focus). */
@@ -1394,6 +1423,8 @@ export const API_METHODS = [
   'logChanges',
   'hasCommitGraph',
   'writeCommitGraph',
+  'changelog',
+  'changelogStart',
   'commitSummary',
   'commitFileDiff',
   'blobs',
@@ -1429,6 +1460,8 @@ export const API_METHODS = [
   'inspectPatch',
   'applyPatch',
   'saveTextFile',
+  'downloadTextFile',
+  'showDownload',
   'openTextFile',
   'copyText',
   'cherryPick',

@@ -6387,3 +6387,79 @@ button.dxf-change:hover {
   font-size: 12px;
   border-bottom: 1px solid var(--line);
 }
+
+/* History rows: "3 days ago · 2026-12-22 14:05". */
+.commit-list .commit-date {
+  width: 205px;
+  font-variant-numeric: tabular-nums;
+}
+/* Narrower: the relative time only, then (below 640px) no date at all. */
+@container (max-width: 860px) {
+  .history-left .commit-date {
+    width: 110px;
+  }
+  .history-left .commit-date-exact {
+    display: none;
+  }
+}
+.history-changelog {
+  flex: none;
+}
+
+/* The changelog dialog. */
+.changelog-dialog {
+  width: min(760px, calc(100vw - 40px));
+}
+.changelog-range {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+.changelog-range label,
+.changelog-title {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  font-size: 12px;
+}
+.changelog-title {
+  margin-top: 10px;
+}
+.changelog-arrow {
+  padding-bottom: 6px;
+  color: var(--muted);
+}
+.changelog-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  margin-top: 12px;
+}
+.changelog-count {
+  margin: 10px 0 6px;
+  font-size: 12px;
+}
+.changelog-preview {
+  width: 100%;
+  height: min(340px, 45vh);
+  resize: vertical;
+  font-family: var(--mono);
+  font-size: 12px;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 8px;
+}
+.changelog-done {
+  margin-right: auto;
+}
+.dialog .changelog-ids {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+}

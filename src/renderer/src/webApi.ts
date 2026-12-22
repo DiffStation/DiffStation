@@ -78,6 +78,20 @@ if (isPreview) {
       setTimeout(() => URL.revokeObjectURL(url), 10_000)
       return true
     },
+    async downloadTextFile(name, text) {
+      // The browser's own download (to its download folder).
+      const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }))
+      const a = document.createElement('a')
+      a.href = url
+      a.download = name
+      document.body.append(a)
+      a.click()
+      a.remove()
+      setTimeout(() => URL.revokeObjectURL(url), 10_000)
+      // No path to show: the browser keeps its downloads itself.
+      return ''
+    },
+    showDownload: async () => undefined,
     copyText: (text) => navigator.clipboard.writeText(text),
     async sshKeyAdd(path) {
       const file = path ?? window.prompt('Add an SSH key: the full path of its private key file (like ~/.ssh/work_key).', '~/.ssh/')

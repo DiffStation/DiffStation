@@ -63,7 +63,7 @@ import { disposeTerminal, focusTerminal, setTerminalHooks, terminalExited, write
 
 export type View = 'changes' | 'history' | 'stashes' | 'files' | 'pulls' | 'issues' | 'compare'
 export type FileMode = 'changes' | 'history' | 'blame'
-export type Dialog = null | 'applyPatch' | 'filesPatch' | 'clone' | 'branch' | 'identity' | 'stash' | 'reset' | 'renameBranch' | 'deleteBranch' | 'rebase' | 'forcePush' | 'settings' | 'createRef' | 'interactiveRebase' | 'createPull' | 'palette' | 'shortcuts' | 'publish' | 'fork'
+export type Dialog = null | 'applyPatch' | 'filesPatch' | 'clone' | 'branch' | 'identity' | 'stash' | 'reset' | 'renameBranch' | 'deleteBranch' | 'rebase' | 'forcePush' | 'settings' | 'createRef' | 'interactiveRebase' | 'createPull' | 'palette' | 'shortcuts' | 'publish' | 'fork' | 'changelog'
 
 /** Git's errors when it doesn't know who you are (no user.name / user.email). */
 const MISSING_IDENTITY = /Please tell me who you are|unable to auto-detect email|empty ident name|Author identity unknown/i
@@ -169,6 +169,8 @@ interface State {
   branchTarget: Branch | null
   /** The commit the reset dialog resets to. */
   resetTarget: Commit | null
+  /** Where the changelog dialog starts: a commit id, or null for the newest tag. */
+  changelogFrom: string | null
   /** What the create-branch / create-tag dialog creates, and on which commit. */
   refTarget: { kind: 'branch' | 'tag'; commit: Commit } | null
   /** The oldest commit the interactive rebase dialog edits (it and everything after it). */
@@ -327,6 +329,8 @@ interface State {
   /** Cherry-pick or revert a commit onto the current branch (asks nothing: confirm before calling). */
   pickCommit(kind: 'cherry-pick' | 'revert', commit: Commit): Promise<void>
   openReset(commit: Commit): void
+  /** Open the changelog dialog, starting after `from` (a commit id), or at the newest tag. */
+  openChangelog(from?: string | null): void
   /** Search History (results replace the graph until the text is cleared). */
   setSearch(text: string, field: CommitSearchField): void
   /** Run the current search now (setSearch waits until typing pauses). */
@@ -725,6 +729,7 @@ The repository changed since, so nothing was changed. The undo history was clear
     notice: null,
     noticeAction: null,
     resetTarget: null,
+    changelogFrom: null,
     branchTarget: null,
     file: null,
     progress: null,
@@ -1375,6 +1380,10 @@ The repository changed since, so nothing was changed. The undo history was clear
 
     openReset(commit) {
       set({ resetTarget: commit, dialog: 'reset' })
+    },
+
+    openChangelog(from = null) {
+      set({ changelogFrom: from, dialog: 'changelog' })
     },
 
     refTarget: null,
