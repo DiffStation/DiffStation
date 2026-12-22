@@ -1,6 +1,8 @@
 import { create } from 'zustand'
-import { LOG_MAX, LOG_PAGE } from '../../shared/api'
+import { LOG_MAX, LOG_PAGE, LOG_PAGE_MAX } from '../../shared/api'
+import { mergeLog } from './logMerge'
 import type {
+  CommitSummary,
   PatchApplyResult,
   TerminalShell,
   PatchApplyRequest,
@@ -140,16 +142,22 @@ interface State {
   status: RepoStatus | null
   branches: Branch[]
   commits: Commit[]
-  /** How many commits History asked for; more exist when `logMore`. */
+  /** How many commits History has loaded (at least a page): loading from scratch loads that many. */
   logLimit: number
   logMore: boolean
   logLoadingMore: boolean
+  /** The current repository's commits have been loaded once (until then History says it is loading). */
+  logLoaded: boolean
+  /** Git's index for walking history is being written, so History will load faster. */
+  logIndexing: boolean
   stashes: StashEntry[]
   /** The current repository's remotes (null until loaded). */
   remotes: RemoteInfo[] | null
   view: View
   selection: Selection | null
   diff: string
+  /** The selected commit's files (without diffs); `diff` then holds only its message. */
+  commitSummary: CommitSummary | null
   busy: string | null
   /** Informational message (not an error), e.g. the result of a merge. */
   notice: string | null
@@ -428,8 +436,31 @@ let searchTimer: ReturnType<typeof setTimeout> | null = null
 /** Undo history per repository (kept while the app runs, also when switching repositories). */
 const histories = new Map<string, State['history']>()
 const MAX_UNDO = 100
-/** repo | limit | ref signature of the commits loaded: a refresh skips the log while it matches. */
-let logKey: string | null = null
+/**
+ * Where History's commits came from. Pages continue `base`'s order (the tips when the list was
+ * loaded from scratch: that order never changes) after the `taken` commits already read from it;
+ * `tips` are the tips the list has since been brought up to date with, `signature` theirs, and
+ * `removed` the commits of `base` no branch reaches any more (left out of later pages).
+ * Replaced, never changed, so a load can tell whether another one finished first.
+ */
+interface LogSnapshot {
+  repoId: string
+  signature: string
+  base: string[]
+  tips: string[]
+  taken: number
+  removed: Set<string>
+}
+let logSnap: LogSnapshot | null = null
+/** Loading History from scratch slower than this: see whether Git's history index is missing. */
+const SLOW_LOG_MS = 2000
+/** Repositories whose history index was checked (and written if missing) while the app runs. */
+const indexTried = new Set<string>()
+/** The History load running now, if any. */
+let logInFlight: { repoId: string; done: Promise<void> } | null = null
+/** More commits than this added or removed at once: loading from scratch is simpler. */
+const LOG_CHANGES_MAX = 5000
+
 let identityPrompted = false
 let changesSubscribed = false
 
@@ -505,30 +536,98 @@ export const useStore = create<State>((set, get) => {
       return
     }
     try {
+      if (selection.kind === 'commit') {
+        // Only the message and the list of files: each file's diff loads when it is opened.
+        const summary = await api.commitSummary(repoId, selection.sha)
+        if (get().selection === selection) set({ diff: summary.show, commitSummary: summary })
+        return
+      }
       const diff =
-        selection.kind === 'commit'
-          ? await api.showCommit(repoId, selection.sha)
-          : selection.kind === 'stash'
-            ? await api.stashShow(repoId, { index: selection.index, sha: selection.sha })
-            : await api.diff(repoId, selection)
-      if (get().selection === selection) set({ diff })
+        selection.kind === 'stash'
+          ? await api.stashShow(repoId, { index: selection.index, sha: selection.sha })
+          : await api.diff(repoId, selection)
+      if (get().selection === selection) set({ diff, commitSummary: null })
     } catch (e) {
       set({ diff: '', error: errorMessage(e) })
     }
   }
 
   /**
-   * The commits for History, or null when nothing moved since they were loaded (then reloading
-   * a large history is skipped). With `limit`, load that many instead of the current number.
+   * Bring History's commits up to date: nothing when no branch, tag or HEAD moved, only what
+   * changed when that is little, else load as many as are shown from scratch.
    */
-  async function loadLog(repoId: string, limit = get().logLimit): Promise<Pick<State, 'commits' | 'logLimit' | 'logMore'> | null> {
-    const sig = await api.logSignature(repoId)
-    const key = `${repoId}|${limit}|${sig}`
-    if (key === logKey && get().repoId === repoId && limit === get().logLimit) return null
-    const commits = await api.log(repoId, limit)
-    if (get().repoId !== repoId) return null
-    logKey = key
-    return { commits, logLimit: limit, logMore: commits.length >= limit && limit < LOG_MAX }
+  async function loadLog(repoId: string): Promise<void> {
+    // One load at a time per repository: a refresh while a slow first load runs waits for it
+    // (then finds nothing moved) instead of starting the same slow load again.
+    while (logInFlight?.repoId === repoId) await logInFlight.done.catch(() => undefined)
+    const done = loadLogNow(repoId)
+    logInFlight = { repoId, done }
+    try {
+      await done
+    } finally {
+      if (logInFlight?.done === done) logInFlight = null
+    }
+  }
+
+  async function loadLogNow(repoId: string): Promise<void> {
+    // Another load finishing first makes this one start over (at most a few times).
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const snap = logSnap?.repoId === repoId ? logSnap : null
+      const state = await api.logState(repoId)
+      if (get().repoId !== repoId) return
+      if (logSnap !== snap && logSnap?.repoId === repoId) continue
+      if (snap && snap.signature === state.signature) {
+        if (!get().logLoaded) set({ logLoaded: true })
+        return
+      }
+      if (snap) {
+        const labelled = get().commits.filter((c) => c.refs.length > 0).map((c) => c.sha)
+        const changes = await api.logChanges(repoId, snap.tips, state.tips, labelled, LOG_CHANGES_MAX)
+        if (get().repoId !== repoId) return
+        if (logSnap !== snap) continue
+        const merged = changes && mergeLog(get().commits, changes, get().logMore)
+        if (changes && merged) {
+          const removed = new Set(snap.removed)
+          for (const sha of changes.removed) removed.add(sha)
+          for (const c of changes.added) removed.delete(c.sha)
+          logSnap = { ...snap, signature: state.signature, tips: state.tips, removed }
+          set({ commits: merged, logLimit: Math.max(LOG_PAGE, merged.length) })
+          return
+        }
+      }
+      const limit = Math.max(LOG_PAGE, Math.min(get().logLimit, LOG_MAX))
+      const started = performance.now()
+      const commits = await api.logRange(repoId, state.tips, 0, limit)
+      if (get().repoId !== repoId) return
+      if (logSnap !== snap) continue
+      logSnap = { repoId, signature: state.signature, base: state.tips, tips: state.tips, taken: commits.length, removed: new Set() }
+      set({ commits, logLimit: limit, logMore: commits.length >= limit && limit < LOG_MAX, logLoaded: true })
+      if (performance.now() - started > SLOW_LOG_MS) void speedUpHistory(repoId)
+      return
+    }
+  }
+
+  /**
+   * History was slow to load: in a large repository without a commit-graph, Git reads every
+   * commit before it can list them in date order. Write one (as `git gc` would) and load again.
+   * Once per repository while the app runs, whether it helps or not.
+   */
+  async function speedUpHistory(repoId: string): Promise<void> {
+    if (indexTried.has(repoId)) return
+    indexTried.add(repoId)
+    try {
+      if (await api.hasCommitGraph(repoId)) return
+      if (get().repoId === repoId) set({ logIndexing: true })
+      await api.writeCommitGraph(repoId)
+      if (get().repoId !== repoId) return
+      // Load again from scratch: now in a fraction of the time.
+      logSnap = null
+      await loadLog(repoId)
+    } catch (e) {
+      console.warn('Could not write the commit-graph:', errorMessage(e))
+    } finally {
+      if (get().repoId === repoId) set({ logIndexing: false })
+    }
   }
 
   function setHistory(repoId: string, history: State['history']): void {
@@ -614,11 +713,14 @@ The repository changed since, so nothing was changed. The undo history was clear
     logLimit: LOG_PAGE,
     logMore: false,
     logLoadingMore: false,
+    logLoaded: false,
+    logIndexing: false,
     stashes: [],
     remotes: null,
     view: 'changes',
     selection: null,
     diff: '',
+    commitSummary: null,
     busy: null,
     notice: null,
     noticeAction: null,
@@ -886,24 +988,22 @@ The repository changed since, so nothing was changed. The undo history was clear
         set({ watch })
         if (!watch.watching) console.warn('Not watching the repository for changes:', watch.error)
       })
-      logKey = null
-      set({ repoId: id, watch: null, file: null, status: null, branches: [], commits: [], logLimit: LOG_PAGE, logMore: false, logLoadingMore: false, stashes: [], remotes: null, selection: null, diff: '', error: null, identity: null, search: { ...NO_SEARCH, field: get().search.field }, pulls: NO_PULLS, issues: NO_ISSUES, issueSuggest: null, drop: null, compare: { ...NO_COMPARE, mode: get().compare.mode }, history: histories.get(id) ?? { undo: [], redo: [] } })
+      logSnap = null
+      set({ repoId: id, watch: null, file: null, status: null, branches: [], commits: [], logLimit: LOG_PAGE, logMore: false, logLoadingMore: false, logLoaded: false, logIndexing: false, stashes: [], remotes: null, selection: null, diff: '', commitSummary: null, error: null, identity: null, search: { ...NO_SEARCH, field: get().search.field }, pulls: NO_PULLS, issues: NO_ISSUES, issueSuggest: null, drop: null, compare: { ...NO_COMPARE, mode: get().compare.mode }, history: histories.get(id) ?? { undo: [], redo: [] } })
       await Promise.all([get().refresh(), get().loadIdentity()])
     },
 
     async refresh() {
       const { repoId } = get()
       if (!repoId) return
+      // History can take seconds in a huge repository: the rest is shown without waiting for it.
+      const log = loadLog(repoId).catch((e: unknown) => {
+        if (get().repoId === repoId) set({ error: errorMessage(e) })
+      })
       try {
-        const [status, branches, log, stashes, remotes] = await Promise.all([
-          api.status(repoId),
-          api.branches(repoId),
-          loadLog(repoId),
-          api.stashes(repoId),
-          api.remotes(repoId)
-        ])
+        const [status, branches, stashes, remotes] = await Promise.all([api.status(repoId), api.branches(repoId), api.stashes(repoId), api.remotes(repoId)])
         if (get().repoId !== repoId) return
-        set({ status, branches, stashes, remotes, ...(log ?? {}), selection: keepSelection(get().selection, status, stashes) })
+        set({ status, branches, stashes, remotes, selection: keepSelection(get().selection, status, stashes) })
         // The pull requests wait for the remotes to know which GitHub host to ask.
         if (get().view === 'pulls' && !get().pulls.list && !get().pulls.loading) void get().loadPulls()
         if (get().view === 'issues' && !get().issues.list && !get().issues.loading) void get().loadIssues()
@@ -916,29 +1016,44 @@ The repository changed since, so nothing was changed. The undo history was clear
       } catch (e) {
         set({ error: errorMessage(e) })
       }
+      await log
     },
 
     async loadMoreCommits() {
-      const { repoId, logMore, logLoadingMore, logLimit } = get()
+      const { repoId, logMore, logLoadingMore } = get()
       if (!repoId || !logMore || logLoadingMore) return
       set({ logLoadingMore: true })
       try {
-        const log = await loadLog(repoId, Math.min(logLimit * 2, LOG_MAX))
-        if (get().repoId === repoId) set({ ...(log ?? {}), logLoadingMore: false })
+        // Pages continue the order the list was loaded in; up to date first, so nothing is missed.
+        await loadLog(repoId)
+        const snap = logSnap
+        if (get().repoId !== repoId || snap?.repoId !== repoId || !get().logMore) return
+        const loaded = get().commits.length
+        const count = Math.min(Math.max(LOG_PAGE, loaded), LOG_PAGE_MAX, LOG_MAX - loaded)
+        const page = count > 0 ? await api.logRange(repoId, snap.base, snap.taken, count) : []
+        if (get().repoId !== repoId || logSnap !== snap) return
+        const have = new Set(get().commits.map((c) => c.sha))
+        const fresh = page.filter((c) => !have.has(c.sha) && !snap.removed.has(c.sha))
+        const commits = fresh.length ? [...get().commits, ...fresh] : get().commits
+        logSnap = { ...snap, taken: snap.taken + page.length }
+        set({ commits, logLimit: Math.max(LOG_PAGE, commits.length), logMore: page.length >= count && count > 0 && commits.length < LOG_MAX })
       } catch (e) {
-        if (get().repoId === repoId) set({ logLoadingMore: false, error: errorMessage(e) })
+        if (get().repoId === repoId) set({ error: errorMessage(e) })
+      } finally {
+        if (get().repoId === repoId) set({ logLoadingMore: false })
       }
     },
 
     async revealCommit(sha) {
       for (;;) {
         if (get().commits.some((c) => c.sha === sha)) return true
-        const { repoId, logMore, logLimit } = get()
+        const { repoId, logMore } = get()
         if (!repoId || !logMore) return false
-        await get().loadMoreCommits()
-        // No progress (an error, or another load in the way): stop rather than spin.
-        if (get().logLimit === logLimit && !get().logLoadingMore) return get().commits.some((c) => c.sha === sha)
         while (get().logLoadingMore) await new Promise((r) => setTimeout(r, 50))
+        const before = get().commits.length
+        await get().loadMoreCommits()
+        // No progress (an error, or the repository changed): stop rather than spin.
+        if (get().commits.length === before && !get().logLoadingMore && get().logMore) return get().commits.some((c) => c.sha === sha)
       }
     },
 
@@ -1837,8 +1952,8 @@ The repository changed since, so nothing was changed. The undo history was clear
       const next = rest[Math.min(at, rest.length - 1)]
       if (next) return get().selectRepo(next)
       localStorage.removeItem(LAST_REPO_KEY)
-      logKey = null
-      set({ repoId: null, watch: null, file: null, status: null, branches: [], commits: [], stashes: [], remotes: null, selection: null, diff: '', identity: null, view: 'changes' })
+      logSnap = null
+      set({ repoId: null, watch: null, file: null, status: null, branches: [], commits: [], stashes: [], remotes: null, selection: null, diff: '', commitSummary: null, identity: null, view: 'changes' })
     },
 
     moveTab(id, to) {

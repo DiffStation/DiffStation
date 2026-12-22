@@ -25,6 +25,7 @@ import * as blobCmd from './git/blobs'
 import * as images from './git/images'
 import * as cmd from './git/commands'
 import * as compareCmd from './git/compare'
+import * as historyCmd from './git/history'
 import * as undoCmd from './git/undo'
 import * as conflicts from './git/conflicts'
 import { enqueue, git } from './git/exec'
@@ -373,9 +374,18 @@ export function createCore(host: Host) {
     abortOperation: inRepo(conflicts.abortOperation),
     continueOperation: inRepo(conflicts.continueOperation),
     commit: inRepo(cmd.commit),
-    log: inRepo(cmd.log),
-    // Read-only and cheap: outside the queue, so refreshes can skip an unchanged history quickly.
-    logSignature: async (repoId: string) => cmd.logSignature((await repos.getRepo(repoId)).path),
+    // Read-only: outside the queue, so refreshes skip an unchanged history quickly and paging
+    // through History never waits behind a fetch.
+    logState: async (repoId: string) => historyCmd.logState((await repos.getRepo(repoId)).path),
+    logRange: async (repoId: string, tips: string[], skip: number, count: number) => historyCmd.logRange((await repos.getRepo(repoId)).path, tips, skip, count),
+    logChanges: async (repoId: string, before: string[], after: string[], labelled: string[], max: number) =>
+      historyCmd.logChanges((await repos.getRepo(repoId)).path, before, after, labelled, max),
+    hasCommitGraph: async (repoId: string) => historyCmd.hasCommitGraph((await repos.getRepo(repoId)).path),
+    // Outside the queue too: it takes a while in a large repository, and Git locks what it writes.
+    writeCommitGraph: async (repoId: string) => historyCmd.writeCommitGraph((await repos.getRepo(repoId)).path),
+    commitSummary: async (repoId: string, sha: string) => historyCmd.commitSummary((await repos.getRepo(repoId)).path, sha),
+    commitFileDiff: async (repoId: string, sha: string, path: string, oldPath: string | null) =>
+      historyCmd.commitFileDiff((await repos.getRepo(repoId)).path, sha, path, oldPath),
     blobs: async (repoId: string, oids: string[]) => blobCmd.blobs((await repos.getRepo(repoId)).path, oids),
     showCommit: inRepo(cmd.showCommit),
     branches: inRepo(cmd.branches),

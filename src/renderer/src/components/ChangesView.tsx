@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useIssueSuggest } from './IssueSuggest'
 import type { FileStatus } from '../../../shared/api'
 import { supportedLineActions } from '../../../shared/patch'
@@ -60,6 +60,9 @@ export function ChangesPanel() {
   // Files picked with Ctrl / Shift+click, in one list at a time, for acting on them together.
   // `anchor` is where a Shift+click range starts.
   const [picked, setPicked] = useState<{ staged: boolean; paths: string[]; anchor: string } | null>(null)
+  // Each list's files in the order they are listed (long lists draw only some of their rows).
+  const stagedOrder = useRef<FileStatus[]>([])
+  const unstagedOrder = useRef<FileStatus[]>([])
   const api = window.api
 
   // The message is kept in the store, per repository, so it survives switching views (and issues can add to it).
@@ -158,8 +161,8 @@ export function ChangesPanel() {
     const add = e.ctrlKey || e.metaKey
     const same = picked?.staged === isStaged ? picked : null
     if (e.shiftKey && same) {
-      // The range in the order the rows are drawn (list or tree).
-      const order = [...(e.currentTarget.closest('.file-list')?.querySelectorAll<HTMLElement>('li.file[data-path]') ?? [])].map((li) => li.dataset.path!)
+      // The range in the order the rows are listed (list or tree).
+      const order = (isStaged ? stagedOrder : unstagedOrder).current.map((file) => file.path)
       const a = order.indexOf(same.anchor)
       const b = order.indexOf(f.path)
       if (a >= 0 && b >= 0) {
@@ -329,6 +332,7 @@ export function ChangesPanel() {
               items={staged}
               pathOf={statusPath}
               keyOf={stagedKey}
+              orderRef={stagedOrder}
               renderFile={(f, o) => fileRow(f, true, o)}
               folderActions={(list, path) => (
                 <button className="icon" disabled={!!busy} onClick={() => unstage(list)} title={`Unstage ${path}/`}>
@@ -386,6 +390,7 @@ export function ChangesPanel() {
               items={unstaged}
               pathOf={statusPath}
               keyOf={unstagedKey}
+              orderRef={unstagedOrder}
               renderFile={(f, o) => fileRow(f, false, o)}
               folderActions={(list, path) => {
                 const plain = list.filter((f) => !f.conflicted)

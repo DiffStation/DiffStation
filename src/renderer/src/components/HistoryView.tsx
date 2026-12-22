@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
-import { LOG_MAX, type Branch, type Commit, type CommitSearchField } from '../../../shared/api'
+import { LOG_MAX, type Branch, type ChangedFile, type Commit, type CommitSearchField, type CommitSummary } from '../../../shared/api'
 import { relativeTime } from '../format'
 import { GraphLayout, laneColor, type GraphRow } from '../graph'
 import { useStore } from '../store'
@@ -14,11 +14,10 @@ import { ChangesDiff, ChangesPanel } from './ChangesView'
 import { Avatar } from './Avatar'
 import { Icon } from './Icon'
 import { OperationBanner } from './OperationBanner'
-import { commitFiles, type CommitFile } from '../commitFiles'
 import { CHANGE_LABELS } from '../format'
 
 const ROW_H = 30
-const commitFilePath = (f: CommitFile) => f.path
+const commitFilePath = (f: ChangedFile) => f.path
 const LANE_W = 24
 /** The author's picture on a commit's dot. */
 const AVATAR = 20
@@ -150,6 +149,8 @@ export function GraphView() {
   const branches = useStore((s) => s.branches)
   const selection = useStore((s) => s.selection)
   const diff = useStore((s) => s.diff)
+  const commitSummary = useStore((s) => s.commitSummary)
+  const repoId = useStore((s) => s.repoId)
   const onGitHub = useStore((s) => isHosted(s.remotes))
   const site = useStore((s) => hostLabel(repoHost(s.remotes).host))
   const status = useStore((s) => s.status)
@@ -161,6 +162,8 @@ export function GraphView() {
   const [commitFile, setCommitFile] = useState<string | null>(null)
   const logMore = useStore((s) => s.logMore)
   const logLoadingMore = useStore((s) => s.logLoadingMore)
+  const logLoaded = useStore((s) => s.logLoaded)
+  const logIndexing = useStore((s) => s.logIndexing)
   const { loadMoreCommits, revealCommit } = useStore.getState()
   const {
     select,
@@ -587,7 +590,8 @@ export function GraphView() {
                 <ChangesDiff />
               ) : (
                 <CommitFileDiff
-                  show={diff}
+                  repoId={repoId}
+                  summary={commitSummary}
                   sha={selected!.sha}
                   file={commitFile!}
                   onOpenFile={(path, mode) => openFile(path, mode, mode === 'blame' ? (selected?.sha ?? null) : null)}
@@ -662,8 +666,13 @@ export function GraphView() {
                 </span>
               </button>
             )}
+            {logIndexing && !searching && (
+              <div className="history-indexing muted" role="status">
+                Speeding up history for this large repository (writing Git&rsquo;s commit-graph, once)…
+              </div>
+            )}
             {commits.length === 0 && !searching ? (
-              <div className="diff empty">No commits yet</div>
+              <div className="diff empty">{logLoaded ? 'No commits yet' : 'Loading commits…'}</div>
             ) : (
               <ul
                 className="commit-list"
@@ -695,7 +704,7 @@ export function GraphView() {
           ) : selected ? (
             <CommitPanel
               commit={selected}
-              show={diff}
+              summary={commitSummary}
               openFile={commitFile}
               onOpenFile={setCommitFile}
               actions={
@@ -748,31 +757,60 @@ export function GraphView() {
   )
 }
 
-/** One file of a commit's diff (or all of it), shown in the middle. */
+/** Diffs of commit files already shown (a commit's never change), newest last. */
+const commitDiffs = new Map<string, string>()
+const COMMIT_DIFFS_KEPT = 40
+
+/** One file of a commit's diff (or all of it), loaded when it is shown in the middle. */
 function CommitFileDiff({
-  show,
+  repoId,
+  summary,
   sha,
   file,
   onOpenFile
 }: {
-  show: string
+  repoId: string | null
+  summary: CommitSummary | null
   sha: string
   file: string
   onOpenFile: (path: string, mode: 'history' | 'blame') => void
 }) {
-  const ready = show.startsWith(`commit ${sha}`)
-  const text = useMemo(() => {
-    if (!ready) return ''
-    if (file === '*') return show
-    return commitFiles(show).find((f) => f.path === file)?.text ?? ''
-  }, [show, file, ready])
-  return <DiffView text={text} empty={ready ? 'This file has no changes to show' : 'Loading…'} onOpenFile={onOpenFile} />
+  const ready = summary?.sha === sha
+  const entry = ready && file !== '*' ? summary.files.find((f) => f.path === file) : undefined
+  const key = `${repoId}\0${sha}\0${file}`
+  const [loaded, setLoaded] = useState<{ key: string; text: string; error?: string } | null>(null)
+  useEffect(() => {
+    if (!repoId || !ready || (file !== '*' && !entry)) return
+    const kept = commitDiffs.get(key)
+    if (kept !== undefined) {
+      setLoaded({ key, text: kept })
+      return
+    }
+    let live = true
+    const request = file === '*' ? window.api.showCommit(repoId, sha) : window.api.commitFileDiff(repoId, sha, entry!.path, entry!.oldPath ?? null)
+    request.then(
+      (text) => {
+        commitDiffs.set(key, text)
+        while (commitDiffs.size > COMMIT_DIFFS_KEPT) commitDiffs.delete(commitDiffs.keys().next().value!)
+        if (live) setLoaded({ key, text })
+      },
+      (e: unknown) => live && setLoaded({ key, text: '', error: e instanceof Error ? e.message : String(e) })
+    )
+    return () => {
+      live = false
+    }
+  }, [key, ready, entry])
+  const shown = loaded?.key === key ? loaded : null
+  const empty = !ready || (!shown && (file === '*' || entry)) ? 'Loading…' : shown?.error ? `Could not load the diff: ${shown.error}` : 'This file has no changes to show'
+  return <DiffView text={shown?.text ?? ''} empty={empty} onOpenFile={onOpenFile} />
 }
+
+const NO_FILES: ChangedFile[] = []
 
 /** The selected commit: message, author, IDs, actions and the files it changed. */
 function CommitPanel({
   commit,
-  show,
+  summary,
   openFile,
   onOpenFile,
   actions,
@@ -780,21 +818,21 @@ function CommitPanel({
   onCopy
 }: {
   commit: Commit
-  show: string
+  summary: CommitSummary | null
   openFile: string | null
   onOpenFile: (file: string | null) => void
   actions: ReactNode
   issues: ReactNode
   onCopy: () => void
 }) {
-  const ready = show.startsWith(`commit ${commit.sha}`)
-  const files = useMemo<CommitFile[]>(() => (ready ? commitFiles(show) : []), [show, ready])
+  const ready = summary?.sha === commit.sha
+  const files = ready ? summary.files : NO_FILES
   const body = useMemo(() => {
     if (!ready) return ''
-    const message = commitMessage(show)
+    const message = commitMessage(summary.show)
     const nl = message.indexOf('\n')
     return nl < 0 ? '' : message.slice(nl + 1).trim()
-  }, [show, ready])
+  }, [summary, ready])
   // A different commit: back to the graph.
   useEffect(() => onOpenFile(null), [commit.sha])
 

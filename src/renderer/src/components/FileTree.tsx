@@ -1,4 +1,4 @@
-import { cloneElement, useMemo, type CSSProperties, type KeyboardEvent, type ReactElement, type ReactNode } from 'react'
+import { cloneElement, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactElement, type ReactNode, type RefObject } from 'react'
 import { folderPaths, setCollapsed, setFileViewMode, toggleFolder, treeRows, useCollapsed, useFileViewMode } from '../fileTree'
 import { Icon } from './Icon'
 
@@ -8,6 +8,91 @@ export interface FileRowOptions {
   /** In the tree: the file name only, since its folders are the rows above. */
   tree: boolean
 }
+
+/** Longer lists draw only the rows on screen (and a few around them). */
+const WINDOW_FROM = 300
+const OVERSCAN = 30
+const GUESS_ROW_H = 28
+
+/** Where each row starts (and, last, where the list ends), from the heights of file and folder rows. */
+function rowOffsets(count: number, folderAt: ((i: number) => boolean) | null, fileH: number, folderH: number): Float64Array {
+  const at = new Float64Array(count + 1)
+  for (let i = 0; i < count; i++) at[i + 1] = at[i] + (folderAt?.(i) ? folderH : fileH)
+  return at
+}
+
+/** The first row that ends below `y`. */
+function rowAt(offsets: Float64Array, y: number): number {
+  let lo = 0
+  let hi = offsets.length - 1
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1
+    if (offsets[mid + 1] <= y) lo = mid + 1
+    else hi = mid
+  }
+  return lo
+}
+
+/**
+ * The rows of a list that are on screen, from where the list is and what clips it (its own
+ * scrolling or any ancestor's), and where each row starts. File and folder rows are measured
+ * apart, since they need not be the same height. Off below `WINDOW_FROM` rows: every row drawn.
+ */
+function useRowWindow(
+  ref: RefObject<HTMLUListElement | null>,
+  count: number,
+  folderAt: ((i: number) => boolean) | null
+): { on: boolean; first: number; last: number; offsets: Float64Array | null } {
+  const on = count > WINDOW_FROM
+  const [win, setWin] = useState({ first: 0, last: Math.min(count, 100), fileH: GUESS_ROW_H, folderH: GUESS_ROW_H })
+  const offsets = useMemo(() => (on ? rowOffsets(count, folderAt, win.fileH, win.folderH) : null), [on, count, folderAt, win.fileH, win.folderH])
+  const current = useRef({ offsets, folderAt, fileH: win.fileH, folderH: win.folderH })
+  current.current = { offsets, folderAt, fileH: win.fileH, folderH: win.folderH }
+  useLayoutEffect(() => {
+    const ul = ref.current
+    if (!on || !ul) return
+    let frame = 0
+    const update = () => {
+      frame = 0
+      const start = ul.firstElementChild?.getBoundingClientRect().top ?? ul.getBoundingClientRect().top
+      let clipTop = 0
+      let clipBottom = window.innerHeight
+      for (let el: HTMLElement | null = ul; el; el = el.parentElement) {
+        if (getComputedStyle(el).overflowY === 'visible') continue
+        const r = el.getBoundingClientRect()
+        clipTop = Math.max(clipTop, r.top)
+        clipBottom = Math.min(clipBottom, r.bottom)
+      }
+      const cur = current.current
+      const height = (sel: string) => ul.querySelector(sel)?.getBoundingClientRect().height || 0
+      const fileH = height(':scope > li.file:not(.tree-folder)') || cur.fileH
+      const folderH = height(':scope > li.tree-folder') || cur.folderH
+      const at = fileH === cur.fileH && folderH === cur.folderH && cur.offsets ? cur.offsets : rowOffsets(count, cur.folderAt, fileH, folderH)
+      const first = Math.max(0, rowAt(at, clipTop - start) - OVERSCAN)
+      const last = Math.max(first, Math.min(count, rowAt(at, clipBottom - start) + 1 + OVERSCAN))
+      setWin((w) => (w.first === first && w.last === last && w.fileH === fileH && w.folderH === folderH ? w : { first, last, fileH, folderH }))
+    }
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(update)
+    }
+    update()
+    document.addEventListener('scroll', schedule, true)
+    window.addEventListener('resize', schedule)
+    const observer = new ResizeObserver(schedule)
+    observer.observe(ul)
+    return () => {
+      cancelAnimationFrame(frame)
+      document.removeEventListener('scroll', schedule, true)
+      window.removeEventListener('resize', schedule)
+      observer.disconnect()
+    }
+  }, [on, count, folderAt, ref])
+  return on ? { on, first: Math.min(win.first, count), last: Math.min(win.last, count), offsets } : { on, first: 0, last: count, offsets: null }
+}
+
+/** Space for the rows not drawn above or below the ones that are. */
+const spacer = (edge: 'above' | 'below', height: number) =>
+  height > 0 ? <li key={edge} className="row-spacer" data-edge={edge} role="none" aria-hidden="true" style={{ height }} /> : null
 
 /** A file list shown flat or as a folder tree (per the user's choice), with folders that
  *  expand (+) and collapse (−). The caller draws each file's row. */
@@ -24,7 +109,8 @@ export function FileTree<T>({
   startCollapsed = false,
   openAll = false,
   maxRows = Infinity,
-  more
+  more,
+  orderRef
 }: {
   /** Which list this is: its folders' open / closed state is remembered under it. */
   id: string
@@ -46,29 +132,42 @@ export function FileTree<T>({
   /** Draw at most this many rows; `more` says how many are left out. */
   maxRows?: number
   more?: (hidden: number) => ReactNode
+  /** Set to the files in the order they are listed (closed folders' files left out), e.g. for Shift+click ranges. */
+  orderRef?: { current: T[] }
 }) {
   const mode = useFileViewMode()
   const flipped = useCollapsed(id)
   const rows = useMemo(() => (mode === 'tree' ? treeRows(items, pathOf, flipped, startCollapsed, openAll) : null), [mode, items, pathOf, flipped, startCollapsed, openAll])
   const tail = (total: number) => (total > maxRows && more ? <li className="muted pad tree-more">{more(total - maxRows)}</li> : null)
+  const listRef = useRef<HTMLUListElement>(null)
+  const count = Math.min(rows ? rows.length : items.length, maxRows)
+  const folderAt = useMemo(() => (rows ? (i: number) => rows[i].kind !== 'file' : null), [rows])
+  const win = useRowWindow(listRef, count, folderAt)
+  const above = win.offsets ? win.offsets[win.first] : 0
+  const below = win.offsets ? win.offsets[count] - win.offsets[win.last] : 0
+  const keys = moveFocusKeys(listRef, win.on)
+  if (orderRef) orderRef.current = rows ? rows.flatMap((r) => (r.kind === 'file' ? [r.item] : [])) : items
 
   if (!rows) {
     return (
-      <ul className={`file-list ${className}`} aria-label={label} onKeyDown={moveFocus}>
-        {items.slice(0, maxRows).map((item) => cloneElement(renderFile(item, { depth: 0, tree: false }), { key: keyOf(item) }))}
+      <ul ref={listRef} className={`file-list ${className}`} aria-label={label} onKeyDown={keys}>
+        {spacer('above', above)}
+        {items.slice(win.first, win.last).map((item) => cloneElement(renderFile(item, { depth: 0, tree: false }), { key: keyOf(item) }))}
+        {spacer('below', below)}
         {tail(items.length)}
       </ul>
     )
   }
 
-  const below = (path: string) => folderPaths(items, pathOf).filter((p) => p.startsWith(`${path}/`))
+  const inside = (path: string) => folderPaths(items, pathOf).filter((p) => p.startsWith(`${path}/`))
   return (
-    <ul className={`file-list tree ${className}`} role="tree" aria-label={label} onKeyDown={moveFocus}>
-      {rows.slice(0, maxRows).map((row) => {
+    <ul ref={listRef} className={`file-list tree ${className}`} role="tree" aria-label={label} onKeyDown={keys}>
+      {spacer('above', above)}
+      {rows.slice(win.first, win.last).map((row) => {
         const style = { '--depth': row.depth } as CSSProperties
         if (row.kind === 'file')
           return cloneElement(renderFile(row.item, { depth: row.depth, tree: true }), { key: keyOf(row.item), style, role: 'treeitem', 'aria-level': row.depth + 1 } as Record<string, unknown>)
-        const toggle = (open: boolean, all = false) => toggleFolder(id, row.path, open, all ? below(row.path) : [], startCollapsed)
+        const toggle = (open: boolean, all = false) => toggleFolder(id, row.path, open, all ? inside(row.path) : [], startCollapsed)
         return (
           <li
             key={`dir:${row.path}`}
@@ -107,9 +206,38 @@ export function FileTree<T>({
           </li>
         )
       })}
+      {spacer('below', below)}
       {tail(rows.length)}
     </ul>
   )
+}
+
+/**
+ * Keys for moving between rows. In a list that draws only some rows, Home and End first scroll
+ * to the first or last row, then focus it once it is drawn.
+ */
+function moveFocusKeys(ref: RefObject<HTMLUListElement | null>, windowed: boolean) {
+  return (e: KeyboardEvent<HTMLUListElement>) => {
+    const ul = ref.current
+    if (!windowed || !ul || (e.key !== 'Home' && e.key !== 'End') || !(e.target as HTMLElement).matches('li > button:first-child')) {
+      moveFocus(e)
+      return
+    }
+    e.preventDefault()
+    const edge = e.key === 'End' ? 'below' : 'above'
+    ul.querySelector<HTMLElement>(`:scope > li[data-edge="${edge}"]`)?.scrollIntoView({ block: edge === 'below' ? 'end' : 'start' })
+    let tries = 0
+    const focus = () => {
+      // Drawn once the space for rows left out on that side is gone.
+      if (ul.querySelector(`:scope > li[data-edge="${edge}"]`) && tries++ < 10) {
+        requestAnimationFrame(focus)
+        return
+      }
+      const buttons = ul.querySelectorAll<HTMLButtonElement>(':scope > li > button:first-child')
+      ;(edge === 'below' ? buttons[buttons.length - 1] : buttons[0])?.focus()
+    }
+    requestAnimationFrame(focus)
+  }
 }
 
 /** ↑ / ↓ move between rows; ← on a file goes to its folder. */

@@ -1,24 +1,21 @@
 // Git operations. Every function takes the repository's absolute path first.
 // None of them queue: callers (ipc.ts) wrap them in enqueue().
 import type { ChildProcess } from 'node:child_process'
-import { createHash } from 'node:crypto'
 import { dirname } from 'node:path'
 import type {
   Branch,
   ForcePushPreview,
-  Commit,
   DiffRequest,
   LineActionRequest,
   MergeResult,
   ProgressPhase,
   RepoStatus
 } from '../../shared/api'
-import { LOG_MAX, LOG_PAGE } from '../../shared/api'
 import { buildPartialPatch, supportedLineActions } from '../../shared/patch'
 import { currentOperation } from './conflicts'
 import { git, GitError } from './exec'
 import { CLONE_PHASES, FETCH_PHASES, ProgressParser, PULL_PHASES, PUSH_PHASES, type PhaseSpec } from './progress'
-import { BRANCH_FORMAT, LOG_FORMAT, parseBranches, parseLog, parseStatus } from './parse'
+import { BRANCH_FORMAT, parseBranches, parseStatus } from './parse'
 
 export const MAX_DIFF_CHARS = 2_000_000
 
@@ -142,30 +139,6 @@ export async function discardTracked(repo: string, paths: string[]): Promise<voi
 export async function commit(repo: string, message: string, amend: boolean): Promise<void> {
   if (typeof message !== 'string' || !message.trim()) throw new Error('Commit message is empty')
   await git(['commit', '-F', '-', ...(amend ? ['--amend'] : [])], repo, { stdin: message })
-}
-
-export async function log(repo: string, limit: number): Promise<Commit[]> {
-  const n = Math.max(1, Math.min(Math.floor(Number(limit)) || LOG_PAGE, LOG_MAX))
-  try {
-    const out = await git(
-      ['log', '--exclude=refs/stash', '--all', '--date-order', `--max-count=${n}`, `--format=${LOG_FORMAT}`],
-      repo
-    )
-    return parseLog(out)
-  } catch (e) {
-    if (/does not have any commits|bad default revision/i.test(String(e))) return []
-    throw e
-  }
-}
-
-export async function logSignature(repo: string): Promise<string> {
-  const [refs, head, symbolic] = await Promise.all([
-    git(['for-each-ref', '--format=%(objectname) %(refname)'], repo),
-    git(['rev-parse', '-q', '--verify', 'HEAD'], repo, { okExitCodes: [0, 1] }),
-    // HEAD -> branch is shown in History, so switching branches at the same commit counts too.
-    git(['symbolic-ref', '-q', 'HEAD'], repo, { okExitCodes: [0, 1] })
-  ])
-  return createHash('sha1').update(refs).update('\0').update(head).update('\0').update(symbolic).digest('hex')
 }
 
 export async function showCommit(repo: string, sha: string): Promise<string> {

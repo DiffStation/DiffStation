@@ -471,8 +471,43 @@ export interface RefNames {
   tags: string[]
 }
 
-/** History loads this many commits first, and twice as many each time the end is reached. */
+/** History loads this many commits first, then pages that grow with what is loaded. */
 export const LOG_PAGE = 2000
+/** The largest page History loads at a time. */
+export const LOG_PAGE_MAX = 20_000
+
+/** Where History's commits start from (every branch, tag and HEAD), and a signature that changes when any moves. */
+export interface LogState {
+  signature: string
+  tips: string[]
+}
+
+/** Between two sets of tips: the commits only the new set reaches (newest first) and those only the old one did. */
+export interface LogChanges {
+  added: Commit[]
+  removed: string[]
+  /** The labels (branches, tags, HEAD) now on each commit asked about. */
+  refs: [sha: string, refs: string[]][]
+}
+
+/** One file a commit changed, without its diff. */
+export interface ChangedFile {
+  path: string
+  /** The path before a rename. */
+  oldPath?: string
+  /** A added, D deleted, R renamed, M modified (and anything else). */
+  change: 'A' | 'D' | 'R' | 'M'
+  added: number
+  removed: number
+  binary: boolean
+}
+
+/** A commit's header and message as `git show --format=fuller` writes them, and its files. */
+export interface CommitSummary {
+  sha: string
+  show: string
+  files: ChangedFile[]
+}
 /** The most History loads. */
 export const LOG_MAX = 300_000
 
@@ -1099,10 +1134,20 @@ export interface GitDesktopApi {
   commit(repoId: string, message: string, amend: boolean): Promise<void>
 
   // History & branches
-  /** The newest `limit` commits on all branches (at most LOG_MAX), newest first. */
-  log(repoId: string, limit: number): Promise<Commit[]>
-  /** Changes whenever a branch, tag or HEAD moves: the history to show is the same while it doesn't. */
-  logSignature(repoId: string): Promise<string>
+  /** Every branch, tag and HEAD, and their signature. */
+  logState(repoId: string): Promise<LogState>
+  /** `count` commits from `tips` after the first `skip`, newest first: pages that join up. */
+  logRange(repoId: string, tips: string[], skip: number, count: number): Promise<Commit[]>
+  /** What moved between two sets of tips, and the labels now on `labelled`; null when it is more than `max` commits either way. */
+  logChanges(repoId: string, before: string[], after: string[], labelled: string[], max: number): Promise<LogChanges | null>
+  /** Whether Git has its index for walking history (a commit-graph); true too when it is turned off. */
+  hasCommitGraph(repoId: string): Promise<boolean>
+  /** Write that index, so History loads quickly in a large repository. */
+  writeCommitGraph(repoId: string): Promise<void>
+  /** A commit's message and the files it changed, without the diffs. */
+  commitSummary(repoId: string, sha: string): Promise<CommitSummary>
+  /** One file's diff in a commit (`oldPath` for a rename). */
+  commitFileDiff(repoId: string, sha: string, path: string, oldPath: string | null): Promise<string>
   /** File contents by blob id (abbreviated ids work), at most 400; null for binary, missing or very large files. */
   blobs(repoId: string, oids: string[]): Promise<(string | null)[]>
   showCommit(repoId: string, sha: string): Promise<string>
@@ -1344,8 +1389,13 @@ export const API_METHODS = [
   'abortOperation',
   'continueOperation',
   'commit',
-  'log',
-  'logSignature',
+  'logState',
+  'logRange',
+  'logChanges',
+  'hasCommitGraph',
+  'writeCommitGraph',
+  'commitSummary',
+  'commitFileDiff',
   'blobs',
   'showCommit',
   'branches',
