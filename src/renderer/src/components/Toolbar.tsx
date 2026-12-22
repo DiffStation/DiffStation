@@ -10,6 +10,14 @@ import { AppLogo } from './AppLogo'
 
 type Remotes = RemoteInfo[] | null
 
+/** Set when the repository was picked from the dropdown, so its rebuilt copy takes the focus back. */
+let repoSelectHadFocus = false
+function refocusRepoSelect(el: HTMLSelectElement | null): void {
+  if (!el || !repoSelectHadFocus) return
+  repoSelectHadFocus = false
+  el.focus()
+}
+
 function publishItem(remotes: Remotes, busy: boolean, open: () => void) {
   const s = useStore.getState()
   const blocker = publishBlocker(s, remotes)
@@ -65,10 +73,17 @@ export function Toolbar() {
         <span className="crumb-icon" aria-hidden>
           <Icon name="repo" />
         </span>
+        {/* Rebuilt whenever the open repository changes, however it changed (a tab, Ctrl+Tab, a
+            closed tab, a launch request), so it can never keep showing the previous repository. */}
         <select
+          key={repoId ?? 'none'}
+          ref={refocusRepoSelect}
           className="repo-select"
           value={repoId ?? ''}
-          onChange={(e) => void selectRepo(e.target.value)}
+          onChange={(e) => {
+            repoSelectHadFocus = true
+            void selectRepo(e.target.value)
+          }}
           disabled={repos.length === 0}
           aria-label="Current repository"
         >
