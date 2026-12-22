@@ -6054,3 +6054,174 @@ button.tool-more {
     padding-left: 4px;
   }
 }
+
+/* DXF diff: overlay, marks on the drawing and the list of changes */
+.dxf-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.dxf-body > .dxf-stage {
+  min-width: 0;
+}
+.dxf-stage.overlay .dxf-pane {
+  position: absolute;
+  inset: 0;
+}
+.dxf-stage.overlay .dxf-pane.before,
+.dxf-stage.overlay .dxf-pane.after {
+  visibility: hidden;
+}
+.dxf-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.dxf-marks {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: visible;
+}
+.dxf-mark {
+  fill: none;
+  stroke-width: 1.5;
+}
+.dxf-mark.restyled {
+  stroke: #f5a524;
+  stroke-dasharray: 4 3;
+}
+.dxf-mark.ring.added {
+  stroke: #38db73;
+}
+.dxf-mark.ring.removed {
+  stroke: #f54242;
+}
+.dxf-mark.ring.changed {
+  stroke: #4ea1ff;
+}
+.dxf-mark.picked {
+  stroke: var(--accent);
+  stroke-width: 2;
+  filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.6));
+}
+.kicad-key.restyled {
+  background: #f5a524;
+}
+.dxf-changes {
+  flex: none;
+  width: 300px;
+  max-width: 45%;
+  overflow: auto;
+  border-left: 1px solid var(--line);
+  background: var(--bg-2);
+  font-size: 12px;
+  display: flex;
+  flex-direction: column;
+}
+.dxf-changes-note {
+  margin: 10px;
+}
+.dxf-changes-head {
+  margin: 10px 10px 4px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.dxf-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 8px;
+  border-bottom: 1px solid var(--line);
+  position: sticky;
+  top: 0;
+  background: var(--bg-2);
+  z-index: 1;
+}
+.dxf-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.dxf-kind:not(.active):not(:disabled) {
+  opacity: 0.55;
+}
+.dxf-dot {
+  display: inline-block;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.dxf-dot.added {
+  background: #38db73;
+}
+.dxf-dot.removed {
+  background: #f54242;
+}
+.dxf-dot.changed {
+  background: #4ea1ff;
+}
+.dxf-dot.restyled {
+  background: #f5a524;
+}
+.dxf-change-list {
+  list-style: none;
+  margin: 0;
+  padding: 2px 0;
+}
+.dxf-change {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 8px;
+  width: 100%;
+  padding: 5px 10px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+}
+button.dxf-change:hover {
+  background: var(--hover);
+}
+.dxf-change.picked {
+  background: var(--selected);
+}
+.dxf-change-what {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dxf-change-label {
+  color: var(--muted);
+}
+.dxf-change-layer {
+  max-width: 90px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 11px;
+}
+.dxf-change-details {
+  grid-column: 2 / 4;
+  color: var(--muted);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.dxf-more {
+  margin: 6px 10px;
+  align-self: flex-start;
+}
+.dxf-list-toggle.active {
+  background: var(--selected);
+  border-color: var(--accent);
+}
