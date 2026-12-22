@@ -6313,3 +6313,60 @@ button.dxf-change:hover {
 .conflict-sizes th {
   font-weight: 600;
 }
+
+/* draw.io diagrams in a diff */
+.drawio-stage {
+  position: relative;
+}
+.drawio-stage.swipe .drawio-pane {
+  position: absolute;
+  inset: 0;
+}
+.drawio-stage.swipe .img-label.after {
+  left: auto;
+  right: 8px;
+}
+.dxf-body > .drawio-stage {
+  min-width: 0;
+}
+/* Out of the layout: maxGraph gives its drawing a minimum size, which would stretch the pane. */
+.drawio-host {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  color: #000;
+}
+.drawio-message {
+  z-index: 3;
+}
+.drawio-diff.boxed {
+  height: 520px;
+}
+.drawio-page {
+  max-width: 220px;
+}
+.drawio-marks {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+.drawio-mark {
+  fill: none;
+  stroke-width: 2;
+  stroke-dasharray: 5 3;
+}
+.drawio-mark.added {
+  stroke: #1fa855;
+}
+.drawio-mark.removed {
+  stroke: #e0353b;
+}
+.drawio-mark.changed {
+  stroke: #e69500;
+}
+.drawio-mark.picked {
+  stroke: var(--accent);
+  stroke-width: 3;
+  stroke-dasharray: none;
+}

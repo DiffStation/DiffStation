@@ -6,11 +6,12 @@ import type { ConflictInfo } from '../../../shared/api'
 import { diffMatches, splitText } from '../../../shared/merge3'
 import { formatSize } from '../fileType'
 import type { SideLabels } from '../mergeDoc'
-import { ImageDiff, imageMime, isDxf, isPdf, type ImageFile } from './ImageDiff'
+import { ImageDiff, imageMime, isDrawio, isDxf, isPdf, type ImageFile } from './ImageDiff'
 import { isKicad } from './kicadFiles'
 
 const PdfDiff = lazy(() => import('./PdfDiff'))
 const DxfDiff = lazy(() => import('./DxfDiff'))
+const DrawioDiff = lazy(() => import('./DrawioDiff'))
 const KicadDiff = lazy(() => import('./KicadDiff'))
 
 /** Unchanged lines shown around each change. */
@@ -85,7 +86,7 @@ function ChangeList({ base, text, title }: { base: string; text: string; title: 
 
 export function ConflictPreview({ repoId, info, labels }: { repoId: string; info: ConflictInfo; labels: SideLabels }) {
   const { path, blobs } = info
-  const visual = isPdf(path) || isDxf(path) || isKicad(path) || !!imageMime(path)
+  const visual = isPdf(path) || isDxf(path) || isDrawio(path) || isKicad(path) || !!imageMime(path)
 
   if (visual && (blobs.ours || blobs.theirs)) {
     const file: ImageFile = { path, oldOid: blobs.ours?.oid, newOid: blobs.theirs?.oid, names: { before: labels.ours, after: labels.theirs } }
@@ -98,6 +99,8 @@ export function ConflictPreview({ repoId, info, labels }: { repoId: string; info
             <KicadDiff repoId={repoId} file={file} />
           ) : isDxf(path) ? (
             <DxfDiff repoId={repoId} file={file} />
+          ) : isDrawio(path) ? (
+            <DrawioDiff repoId={repoId} file={file} />
           ) : (
             <ImageDiff repoId={repoId} file={file} />
           )}

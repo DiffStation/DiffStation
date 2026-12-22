@@ -347,8 +347,15 @@ export default function DxfDiff({ repoId, file, fill = false, wheelZoom = false,
     before.viewer.Subscribe('resized', again)
     after.viewer.Subscribe('resized', again)
     return () => {
-      before.viewer.Unsubscribe('resized', again)
-      after.viewer.Unsubscribe('resized', again)
+      // Closing the view destroys the viewers first (useDrawing's cleanup runs before this one),
+      // and a destroyed viewer throws on every call; its subscriptions went with it.
+      for (const d of [before, after]) {
+        try {
+          d.viewer.Unsubscribe('resized', again)
+        } catch {
+          // already destroyed
+        }
+      }
     }
   }, [before, after, mode, backdrop, scratch])
 

@@ -28,6 +28,8 @@ export const imageMime = (path: string): string | null => MIME[extension(path)] 
 export const isSvg = (path: string) => extension(path) === 'svg'
 export const isPdf = (path: string) => extension(path) === 'pdf'
 export const isDxf = (path: string) => extension(path) === 'dxf'
+/** A draw.io (diagrams.net) diagram, in its own file format. */
+export const isDrawio = (path: string) => extension(path) === 'drawio'
 
 export interface ImageFile {
   path: string
