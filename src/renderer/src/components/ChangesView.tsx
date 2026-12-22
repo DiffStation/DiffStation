@@ -55,8 +55,11 @@ export function ChangesPanel() {
   const busy = useStore((s) => s.busy)
   const identity = useStore((s) => s.identity)
   const { select, run, setDialog, openFile, savePatch, copyPatch, openPatch } = useStore.getState()
-  const [fileMenu, setFileMenu] = useState<{ file: FileStatus; x: number; y: number; from: HTMLElement } | null>(null)
+  const [fileMenu, setFileMenu] = useState<{ file: FileStatus; staged: boolean; many: boolean; x: number; y: number; from: HTMLElement } | null>(null)
   const [panelMenu, setPanelMenu] = useState<{ x: number; y: number; from: HTMLElement } | null>(null)
+  // Files picked with Ctrl / Shift+click, in one list at a time, for acting on them together.
+  // `anchor` is where a Shift+click range starts.
+  const [picked, setPicked] = useState<{ staged: boolean; paths: string[]; anchor: string } | null>(null)
   const api = window.api
 
   // The message is kept in the store, per repository, so it survives switching views (and issues can add to it).
@@ -97,9 +100,10 @@ export function ChangesPanel() {
 
   const stage = (list: FileStatus[]) => void run('Staging', (id) => api.stage(id, withOldPaths(list)))
   const unstage = (list: FileStatus[]) => void run('Unstaging', (id) => api.unstage(id, withOldPaths(list)))
-  const discard = (list: FileStatus[]) => {
-    const names = list.length === 1 ? `"${list[0].path}"` : `${list.length} files`
-    if (!confirm(`Discard changes to ${names}?\n\nNew files are moved to the Recycle Bin / Trash.`)) return
+  const discard = (list: FileStatus[], all = false) => {
+    if (list.length === 0) return
+    const names = all ? `all unstaged changes (${list.length} ${list.length === 1 ? 'file' : 'files'})` : list.length === 1 ? `changes to "${list[0].path}"` : `changes to ${list.length} files`
+    if (!confirm(`Discard ${names}?\n\nThis can't be undone. New files are moved to the Recycle Bin / Trash. Staged changes are kept.`)) return
     void run('Discarding', (id) =>
       api.discard(
         id,
@@ -135,27 +139,90 @@ export function ChangesPanel() {
     if (on && !summary && headCommit) setSummary(headCommit.subject)
   }
 
+  // The picked files that are still in their list (staging or discarding removes them).
+  const pickedIn = (isStaged: boolean) =>
+    picked && picked.staged === isStaged ? (isStaged ? staged : unstaged).filter((f) => picked.paths.includes(f.path)) : []
+  const pickedStaged = pickedIn(true)
+  const pickedUnstaged = pickedIn(false)
+  /** Two or more files picked in this list: the list's actions then apply to them. */
+  const many = (isStaged: boolean) => (isStaged ? pickedStaged : pickedUnstaged).length > 1
+  const plainOf = (list: FileStatus[]) => list.filter((f) => !f.conflicted)
+
   const isSelected = (f: FileStatus, isStaged: boolean) =>
-    selection?.kind === 'file' && selection.path === f.path && selection.staged === isStaged
+    many(isStaged)
+      ? (isStaged ? pickedStaged : pickedUnstaged).some((p) => p.path === f.path)
+      : selection?.kind === 'file' && selection.path === f.path && selection.staged === isStaged
+
+  /** A click on a file: plain shows its diff; Ctrl (Cmd) adds or removes it; Shift picks the range. */
+  const clickFile = (e: React.MouseEvent<HTMLElement>, f: FileStatus, isStaged: boolean) => {
+    const add = e.ctrlKey || e.metaKey
+    const same = picked?.staged === isStaged ? picked : null
+    if (e.shiftKey && same) {
+      // The range in the order the rows are drawn (list or tree).
+      const order = [...(e.currentTarget.closest('.file-list')?.querySelectorAll<HTMLElement>('li.file[data-path]') ?? [])].map((li) => li.dataset.path!)
+      const a = order.indexOf(same.anchor)
+      const b = order.indexOf(f.path)
+      if (a >= 0 && b >= 0) {
+        const range = order.slice(Math.min(a, b), Math.max(a, b) + 1)
+        setPicked({ staged: isStaged, paths: add ? [...new Set([...same.paths, ...range])] : range, anchor: same.anchor })
+        return
+      }
+    }
+    if (add) {
+      // Start from the file whose diff is shown, so Ctrl+click on a second file picks both.
+      const base = same?.paths ?? (selection?.kind === 'file' && selection.staged === isStaged ? [selection.path] : [])
+      const paths = base.includes(f.path) ? base.filter((p) => p !== f.path) : [...base, f.path]
+      setPicked({ staged: isStaged, paths, anchor: f.path })
+      return
+    }
+    setPicked({ staged: isStaged, paths: [f.path], anchor: f.path })
+    select({ kind: 'file', path: f.path, staged: isStaged, untracked: !isStaged && f.worktree === '?' })
+  }
+
+  /** Right-click on one of several picked files: act on all of them. */
+  const manyMenu = (isStaged: boolean) => {
+    const list = isStaged ? pickedStaged : pickedUnstaged
+    const plain = plainOf(list)
+    const copy = { label: `Copy ${list.length} paths`, separator: true, onSelect: () => void navigator.clipboard.writeText(list.map((f) => f.path).join('\n')) }
+    return isStaged
+      ? [{ label: `Unstage ${list.length} files`, disabled: !!busy, onSelect: () => unstage(list) }, copy]
+      : [
+          { label: `Stage ${plain.length} ${plain.length === 1 ? 'file' : 'files'}`, hint: plain.length < list.length ? 'Conflicted files: mark each resolved' : undefined, disabled: !!busy || plain.length === 0, onSelect: () => stage(plain) },
+          { label: `Discard changes to ${plain.length} ${plain.length === 1 ? 'file' : 'files'}…`, disabled: !!busy || plain.length === 0, onSelect: () => discard(plain) },
+          copy
+        ]
+  }
+  /** Right-click on a single file: its stage / unstage / discard, above history and blame. */
+  const oneMenu = (f: FileStatus, isStaged: boolean) =>
+    isStaged
+      ? [{ label: 'Unstage', disabled: !!busy, onSelect: () => unstage([f]) }]
+      : f.conflicted
+        ? []
+        : [
+            { label: 'Stage', disabled: !!busy, onSelect: () => stage([f]) },
+            { label: 'Discard changes…', disabled: !!busy, onSelect: () => discard([f]) }
+          ]
 
   const fileRow = (f: FileStatus, isStaged: boolean, opts: FileRowOptions = { depth: 0, tree: false }) => {
     const code = isStaged ? f.index! : f.conflicted ? 'U' : f.worktree!
     const info = CHANGE_LABELS[code]
     const slash = f.path.lastIndexOf('/')
     return (
-      <li key={`${isStaged}:${f.path}`} className={`file ${isSelected(f, isStaged) ? 'selected' : ''}`}>
+      <li key={`${isStaged}:${f.path}`} className={`file ${isSelected(f, isStaged) ? 'selected' : ''}`} data-path={f.path}>
         <button
           className="file-main"
-          onClick={() =>
-            select({ kind: 'file', path: f.path, staged: isStaged, untracked: !isStaged && f.worktree === '?' })
-          }
-          title={f.oldPath ? `${f.oldPath} → ${f.path}` : f.path}
+          onClick={(e) => clickFile(e, f, isStaged)}
+          aria-selected={isSelected(f, isStaged)}
+          title={`${f.oldPath ? `${f.oldPath} → ${f.path}` : f.path}\nCtrl+click: pick more files · Shift+click: pick a range`}
           onContextMenu={(e) => {
             e.preventDefault()
             const el = e.currentTarget
             const r = el.getBoundingClientRect()
             const keyboard = e.clientX === 0 && e.clientY === 0
-            setFileMenu({ file: f, x: keyboard ? r.left + 40 : e.clientX, y: keyboard ? r.bottom : e.clientY, from: el })
+            // A right-click outside the picked files acts on that file alone.
+            const inPicked = many(isStaged) && (isStaged ? pickedStaged : pickedUnstaged).some((p) => p.path === f.path)
+            if (!inPicked && picked && (picked.staged !== isStaged || picked.paths.length > 1)) setPicked(null)
+            setFileMenu({ file: f, staged: isStaged, many: inPicked, x: keyboard ? r.left + 40 : e.clientX, y: keyboard ? r.bottom : e.clientY, from: el })
           }}
         >
           <span className={`badge ${info.cls}`} title={info.label}>
@@ -230,14 +297,87 @@ export function ChangesPanel() {
             {files.length === 0 ? 'Nothing to commit' : `${files.length} ${files.length === 1 ? 'file' : 'files'} on ${status?.branch.head ?? 'HEAD'}`}
           </span>
         </div>
-        <div className="changes-pane">
+        <div
+          className="changes-pane"
+          onKeyDown={(e) => {
+            if (e.key === 'Escape' && picked && picked.paths.length > 1) {
+              e.stopPropagation()
+              setPicked(null)
+            }
+          }}
+        >
+          <section className="file-section">
+            <header>
+              <h3>Staged <span className="pill">{staged.length}</span></h3>
+              {staged.length > 0 && (
+                <span className="section-actions">
+                  {many(true) ? (
+                    <button className="small" disabled={!!busy} onClick={() => unstage(pickedStaged)} title="Unstage the picked files">
+                      Unstage {pickedStaged.length}
+                    </button>
+                  ) : (
+                    <button className="small" disabled={!!busy} onClick={() => unstage(staged)}>
+                      Unstage all
+                    </button>
+                  )}
+                </span>
+              )}
+            </header>
+            <FileTree
+              id="changes-staged"
+              label="Staged files"
+              items={staged}
+              pathOf={statusPath}
+              keyOf={stagedKey}
+              renderFile={(f, o) => fileRow(f, true, o)}
+              folderActions={(list, path) => (
+                <button className="icon" disabled={!!busy} onClick={() => unstage(list)} title={`Unstage ${path}/`}>
+                  −
+                </button>
+              )}
+            />
+          </section>
+
           <section className="file-section">
             <header>
               <h3>Unstaged <span className="pill">{unstaged.length}</span></h3>
               {unstaged.length > 0 && (
-                <button className="small" disabled={!!busy} onClick={() => stage(unstaged)}>
-                  Stage all
-                </button>
+                <span className="section-actions">
+                  {many(false) ? (
+                    <>
+                      <button
+                        className="small danger"
+                        disabled={!!busy || plainOf(pickedUnstaged).length === 0}
+                        onClick={() => discard(plainOf(pickedUnstaged))}
+                        title="Discard the changes to the picked files"
+                      >
+                        Discard {plainOf(pickedUnstaged).length}
+                      </button>
+                      <button
+                        className="small"
+                        disabled={!!busy || plainOf(pickedUnstaged).length === 0}
+                        onClick={() => stage(plainOf(pickedUnstaged))}
+                        title="Stage the picked files (conflicted files are marked resolved one by one)"
+                      >
+                        Stage {plainOf(pickedUnstaged).length}
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        className="small danger"
+                        disabled={!!busy || plainOf(unstaged).length === 0}
+                        onClick={() => discard(plainOf(unstaged), true)}
+                        title="Discard every unstaged change (staged changes are kept)"
+                      >
+                        Discard all
+                      </button>
+                      <button className="small" disabled={!!busy} onClick={() => stage(unstaged)}>
+                        Stage all
+                      </button>
+                    </>
+                  )}
+                </span>
               )}
             </header>
             <FileTree
@@ -262,30 +402,6 @@ export function ChangesPanel() {
                   )
                 )
               }}
-            />
-          </section>
-
-          <section className="file-section">
-            <header>
-              <h3>Staged <span className="pill">{staged.length}</span></h3>
-              {staged.length > 0 && (
-                <button className="small" disabled={!!busy} onClick={() => unstage(staged)}>
-                  Unstage all
-                </button>
-              )}
-            </header>
-            <FileTree
-              id="changes-staged"
-              label="Staged files"
-              items={staged}
-              pathOf={statusPath}
-              keyOf={stagedKey}
-              renderFile={(f, o) => fileRow(f, true, o)}
-              folderActions={(list, path) => (
-                <button className="icon" disabled={!!busy} onClick={() => unstage(list)} title={`Unstage ${path}/`}>
-                  −
-                </button>
-              )}
             />
           </section>
 
@@ -378,7 +494,7 @@ export function ChangesPanel() {
               )}
             </form>
           )}
-          <Splitter id="changes-lists" kind="height" min={70} minRest={150} label="Resize the unstaged and staged lists" />
+          <Splitter id="changes-lists-staged" kind="height" min={70} minRest={150} label="Resize the staged and unstaged lists" />
         </div>
       {panelMenu && (
         <ContextMenu
@@ -407,14 +523,16 @@ export function ChangesPanel() {
         <ContextMenu
           x={fileMenu.x}
           y={fileMenu.y}
-          label={`Actions for ${fileMenu.file.path}`}
+          label={fileMenu.many ? `Actions for ${(fileMenu.staged ? pickedStaged : pickedUnstaged).length} files` : `Actions for ${fileMenu.file.path}`}
           onClose={() => {
             fileMenu.from.focus()
             setFileMenu(null)
           }}
-          items={[
+          items={fileMenu.many ? manyMenu(fileMenu.staged) : [
+            ...oneMenu(fileMenu.file, fileMenu.staged),
             {
               label: 'File history',
+              separator: true,
               hint: fileMenu.file.worktree === '?' ? 'New file: no history yet' : undefined,
               disabled: fileMenu.file.worktree === '?',
               onSelect: () => openFile(fileMenu.file.path, 'history')

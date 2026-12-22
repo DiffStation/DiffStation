@@ -5892,3 +5892,9 @@ button.tool-more {
   border-top: 1px solid var(--line);
   font-size: 12px;
 }
+
+/* Changes: the buttons in a list's header (Discard all / Stage all, or for the picked files). */
+.section-actions {
+  display: flex;
+  gap: 6px;
+}
