@@ -38,7 +38,7 @@ function clientId(): string {
   const id = process.env.GITDESK_GITHUB_CLIENT_ID || GITHUB_CLIENT_ID
   if (!id) {
     throw new Error(
-      'GitHub sign-in is not configured yet. Register an OAuth App and set GITHUB_CLIENT_ID in src/main/github/config.ts (see docs/GITHUB_OAUTH.md).'
+      'GitHub sign-in is not set up in this build. It needs a GitHub OAuth App client ID at build time (see docs/GITHUB_OAUTH.md).'
     )
   }
   return id

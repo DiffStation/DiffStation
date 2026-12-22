@@ -15,17 +15,31 @@ GitDesk signs in with GitHub's **OAuth Device Flow**. The app shows a short code
 
 ## 2. Configure the app
 
-Put the Client ID in `src/main/github/config.ts`:
+The client ID is not kept in the source code. It goes into the app at build time, from the `MAIN_VITE_GITHUB_CLIENT_ID` variable. That way a fork doesn't sign its users in as this project's app: it registers its own OAuth App (step 1) and uses its own ID.
 
-```ts
-export const GITHUB_CLIENT_ID = 'Ov23li…'
+A client ID isn't secret: it is inside every app that's built with it. Device Flow needs no client secret, so there's nothing private to keep.
+
+**Releases and CI builds.** Store the ID as a repository variable named `GITDESK_GITHUB_CLIENT_ID`. On GitHub: **Settings → Secrets and variables → Actions → Variables → New repository variable**. Or from a terminal:
+
+```bash
+gh variable set GITDESK_GITHUB_CLIENT_ID --body Ov23li…
 ```
 
-A client ID is public, so committing it is fine. To test without editing the file:
+The `build` and `release` workflows pass it to `npm run build`.
+
+**On your computer.** Put it in `.env.local` in the project folder. Git ignores `.env*` files, and electron-vite reads this one when it builds:
+
+```bash
+MAIN_VITE_GITHUB_CLIENT_ID=Ov23li…
+```
+
+`npm run dev`, `npm run build` and `npm run dist:*` then include it. For the browser preview (`npm run web`), or to try another ID without rebuilding, set `GITDESK_GITHUB_CLIENT_ID` when you start it; that takes precedence:
 
 ```bash
 GITDESK_GITHUB_CLIENT_ID=Ov23li… npm run dev
 ```
+
+Without an ID, "Sign in to GitHub" says that sign-in isn't set up in this build.
 
 ## How it works
 

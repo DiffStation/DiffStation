@@ -84,6 +84,9 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run build
+        env:
+          # GitHub sign-in's OAuth App (a repository variable, not in the source: see docs/GITHUB_OAUTH.md).
+          MAIN_VITE_GITHUB_CLIENT_ID: ${{ vars.GITDESK_GITHUB_CLIENT_ID }}
       - name: Use the ${{ matrix.arch }} native modules
         if: matrix.arch
         run: node scripts/use-native-arch.mjs ${{ matrix.arch }}
