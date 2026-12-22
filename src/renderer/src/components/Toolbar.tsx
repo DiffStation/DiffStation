@@ -104,12 +104,14 @@ export function Toolbar() {
             <Icon name="chevron" size={12} className="crumb-sep" />
             <span className="branch-pill" title={branch?.upstream ? `Tracking ${branch.upstream}` : 'No upstream'}>
               <Icon name="branch" size={13} />
-              {!branch
-                ? '…'
-                : (branch.head ??
-                  (status?.operation?.kind === 'rebase' && status.operation.branch
-                    ? `rebasing ${status.operation.branch}`
-                    : `detached @ ${branch.oid?.slice(0, 7) ?? '?'}`))}
+              <span className="branch-name">
+                {!branch
+                  ? '…'
+                  : (branch.head ??
+                    (status?.operation?.kind === 'rebase' && status.operation.branch
+                      ? `rebasing ${status.operation.branch}`
+                      : `detached @ ${branch.oid?.slice(0, 7) ?? '?'}`))}
+              </span>
             </span>
           </>
         )}
@@ -248,13 +250,14 @@ export function Toolbar() {
         </div>
       )}
 
+      {/* Its own item in the row, so it can shrink to nothing on a narrow window (styles.css). */}
+      {busy && (
+        <span className="busy" aria-live="polite" title={progress?.detail || undefined}>
+          {busy}
+          {progress && progress.percent > 0 ? ` · ${progress.phase} ${progress.percent}%` : '…'}
+        </span>
+      )}
       <div className="toolbar-group right">
-        {busy && (
-          <span className="busy" aria-live="polite" title={progress?.detail || undefined}>
-            {busy}
-            {progress && progress.percent > 0 ? ` · ${progress.phase} ${progress.percent}%` : '…'}
-          </span>
-        )}
         <AccountButton />
         {!hasRepo && (
           <button

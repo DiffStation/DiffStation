@@ -5939,3 +5939,118 @@ button.tool-more {
 .about-links {
   gap: 16px;
 }
+
+/* ---- The toolbar at any window width ----
+   Always one row. As the window narrows: the Git buttons lose their text labels (the icons,
+   tooltips and screen-reader names stay), then "Sign in to GitHub" shortens and decorations go.
+   Long repository, branch and busy texts shorten with "…" instead of pushing buttons off. */
+.toolbar {
+  flex-wrap: nowrap;
+}
+/* The repository and branch names in it shrink (min-width below); its buttons keep their size. */
+.toolbar > .repo-crumbs {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.repo-crumbs > .repo-select {
+  flex: 0 1 auto;
+  min-width: 72px;
+  text-overflow: ellipsis;
+}
+.repo-crumbs > .branch-pill {
+  flex: 0 1 auto;
+  min-width: 64px;
+  white-space: nowrap;
+}
+.branch-pill .branch-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.repo-crumbs > .crumb-icon,
+.repo-crumbs > .repo-more,
+.repo-crumbs > .crumb-sep,
+.repo-crumbs > .open-buttons,
+.toolbar > .tool-strip {
+  flex: none;
+}
+.toolbar > .toolbar-group.right {
+  flex: none;
+}
+/* The busy text pushes to the right instead, and the buttons sit next to it. */
+.toolbar > .busy + .toolbar-group.right {
+  margin-left: 0;
+}
+/* Gives way long before the repository names do (shrinks 100 times faster). */
+.toolbar > .busy {
+  margin-left: auto;
+  flex: 0 100 auto;
+  min-width: 0;
+  max-width: 260px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.account-login {
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sign-in-button .label-short {
+  display: none;
+}
+@media (max-width: 1320px) {
+  .tool-strip button.tool {
+    min-width: 34px;
+    height: 36px;
+    padding: 4px 7px;
+  }
+  .tool-strip .tool-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .tool-strip .tool-badge {
+    top: -3px;
+    right: -4px;
+  }
+  .tool-sep {
+    margin: 0 4px;
+  }
+}
+@media (max-width: 1120px) {
+  .toolbar {
+    gap: 6px 10px;
+  }
+  .repo-crumbs > .crumb-icon,
+  .palette-hint {
+    display: none;
+  }
+  .sign-in-button .label-long,
+  .account-login {
+    display: none;
+  }
+  .sign-in-button .label-short {
+    display: inline;
+  }
+  /* Too little room to say anything useful: hidden from sight, still announced; fetch, pull
+     and push keep the progress bar along the bottom. */
+  .toolbar > .busy {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .toolbar > .busy + .toolbar-group.right {
+    margin-left: auto;
+  }
+  .open-buttons {
+    margin-left: 2px;
+    padding-left: 4px;
+  }
+}

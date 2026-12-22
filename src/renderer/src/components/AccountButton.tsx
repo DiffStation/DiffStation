@@ -7,8 +7,10 @@ export function AccountButton() {
 
   if (!account) {
     return (
-      <button onClick={() => void startSignIn()} disabled={signIn !== null}>
-        Sign in to GitHub
+      <button className="sign-in-button" onClick={() => void startSignIn()} disabled={signIn !== null} aria-label="Sign in to GitHub" title="Sign in to GitHub">
+        {/* A narrow window shows the short one (styles.css). */}
+        <span className="label-long">Sign in to GitHub</span>
+        <span className="label-short">Sign in</span>
       </button>
     )
   }
@@ -22,12 +24,13 @@ export function AccountButton() {
     <button
       className="ghost account"
       title={title}
+      aria-label={`Signed in to GitHub as ${account.login}. Sign out`}
       onClick={() => {
         if (confirm(`Sign out of GitHub (${account.login})?`)) void signOut()
       }}
     >
       <img src={account.avatarUrl} alt="" width={20} height={20} />
-      {account.login}
+      <span className="account-login">{account.login}</span>
     </button>
   )
 }
