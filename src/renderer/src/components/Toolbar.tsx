@@ -6,6 +6,7 @@ import { moveUndo, useStore } from '../store'
 import { AccountButton } from './AccountButton'
 import { ContextMenu } from './ContextMenu'
 import { Icon } from './Icon'
+import { AppLogo } from './AppLogo'
 
 type Remotes = RemoteInfo[] | null
 
@@ -57,6 +58,9 @@ export function Toolbar() {
 
   return (
     <header className="toolbar">
+      <span className="app-logo" title="GitDesk">
+        <AppLogo />
+      </span>
       <div className="toolbar-group repo-crumbs">
         <span className="crumb-icon" aria-hidden>
           <Icon name="repo" />

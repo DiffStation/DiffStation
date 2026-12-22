@@ -91,7 +91,8 @@ function save(key: string, value: unknown): void {
   }
 }
 
-let mode: FileViewMode = load<string>(MODE_KEY, 'list') === 'tree' ? 'tree' : 'list'
+// Folder tree unless the user picked the flat list.
+let mode: FileViewMode = load<string>(MODE_KEY, 'tree') === 'list' ? 'list' : 'tree'
 /** Folders flipped from their default state, per list ("changes-unstaged", "commit", …). */
 const stored = load<Record<string, string[]>>(COLLAPSED_KEY, {})
 const collapsed = new Map<string, ReadonlySet<string>>(
