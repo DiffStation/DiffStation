@@ -4,9 +4,14 @@
 // 2. Base lines kept by *both* sides are stable anchors. Between anchors, each side either
 //    left the base untouched, or changed it. One side changed → take it; both made the
 //    same change → take it; both changed differently → conflict.
+// 3. A conflict is split where it can be: where a side replaced some lines with as many lines,
+//    those are paired line by line, so a block in which each side changed other lines (one
+//    changed line 1 and 2, the other line 1 and 3) keeps only line 1 as a conflict, and takes
+//    line 2 from one side and line 3 from the other. Git leaves the whole block as one conflict.
 
 export type MergeChunk =
-  | { kind: 'ok'; lines: string[] }
+  /** `split`: lines taken from one side out of what would have been a bigger conflict. */
+  | { kind: 'ok'; lines: string[]; split?: 'ours' | 'theirs' }
   | {
       kind: 'conflict'
       ours: string[]
@@ -105,7 +110,7 @@ export function merge3(ours: readonly string[], base: readonly string[] | null, 
   const pushOk = (lines: readonly string[]) => {
     if (lines.length === 0) return
     const last = chunks[chunks.length - 1]
-    if (last?.kind === 'ok') last.lines.push(...lines)
+    if (last?.kind === 'ok' && !last.split) last.lines.push(...lines)
     else chunks.push({ kind: 'ok', lines: [...lines] })
   }
 
@@ -135,13 +140,70 @@ export function merge3(ours: readonly string[], base: readonly string[] | null, 
     else if (twoWay) chunks.push({ kind: 'conflict', ours: oursRegion, base: baseRegion, theirs: theirsRegion, oursStart: a, theirsStart: b })
     else if (equal(oursRegion, baseRegion)) pushOk(theirsRegion)
     else if (equal(theirsRegion, baseRegion)) pushOk(oursRegion)
-    else chunks.push({ kind: 'conflict', ours: oursRegion, base: baseRegion, theirs: theirsRegion, oursStart: a, theirsStart: b })
+    else for (const c of splitConflict(baseRegion, oursRegion, theirsRegion, a, b)) c.kind === 'ok' && !c.split ? pushOk(c.lines) : chunks.push(c)
 
     i = j
     a = ja
     b = jb
   }
   return chunks
+}
+
+/**
+ * Where a side's lines can be cut so that what comes before the cut came from the base before
+ * it: base position → side position. Between lines both have, and inside a run of lines replaced
+ * by as many lines (paired line by line); not inside a run replaced by more or fewer lines.
+ */
+function cutPoints(base: readonly string[], side: readonly string[]): Map<number, number> {
+  const cuts = new Map<number, number>([[0, 0]])
+  let pb = -1
+  let ps = -1
+  for (const [bi, si] of [...diffMatches(base, side), [base.length, side.length] as [number, number]]) {
+    const k = bi - pb - 1
+    const m = si - ps - 1
+    if (k === m) for (let t = 0; t <= k; t++) cuts.set(pb + 1 + t, ps + 1 + t)
+    else if (!cuts.has(pb + 1)) cuts.set(pb + 1, ps + 1)
+    // An insertion (k = 0) belongs with what follows it, so only its start is a cut.
+    if (k !== m && k > 0) cuts.set(bi, si)
+    cuts.set(bi + 1, si + 1)
+    pb = bi
+    ps = si
+  }
+  cuts.set(base.length, side.length)
+  return cuts
+}
+
+/** One conflict, cut into smaller ones and the lines only one side changed. */
+function splitConflict(base: string[], ours: string[], theirs: string[], oursStart: number, theirsStart: number): MergeChunk[] {
+  const whole: MergeChunk[] = [{ kind: 'conflict', ours, base, theirs, oursStart, theirsStart }]
+  if (base.length < 2) return whole
+  const co = cutPoints(base, ours)
+  const ct = cutPoints(base, theirs)
+  const cuts = [...co.keys()].filter((p) => ct.has(p) && p >= 0 && p <= base.length).sort((x, y) => x - y)
+  if (cuts.length <= 2) return whole
+  const out: MergeChunk[] = []
+  for (let n = 0; n + 1 < cuts.length; n++) {
+    const p = cuts[n]
+    const q = cuts[n + 1]
+    const b = base.slice(p, q)
+    const o = ours.slice(co.get(p)!, co.get(q)!)
+    const t = theirs.slice(ct.get(p)!, ct.get(q)!)
+    const last = out[out.length - 1]
+    if (equal(o, t) || equal(t, b) || equal(o, b)) {
+      const lines = equal(t, b) ? o : t
+      const split = equal(o, t) ? undefined : equal(t, b) ? 'ours' : 'theirs'
+      if (lines.length === 0) continue
+      if (last?.kind === 'ok' && last.split === split) last.lines.push(...lines)
+      else out.push(split ? { kind: 'ok', lines: [...lines], split } : { kind: 'ok', lines: [...lines] })
+    } else if (last?.kind === 'conflict' && last.oursStart + last.ours.length === oursStart + co.get(p)! && last.theirsStart + last.theirs.length === theirsStart + ct.get(p)!) {
+      // Next to the conflict before it: one conflict.
+      last.ours.push(...o)
+      last.base.push(...b)
+      last.theirs.push(...t)
+    } else out.push({ kind: 'conflict', ours: [...o], base: [...b], theirs: [...t], oursStart: oursStart + co.get(p)!, theirsStart: theirsStart + ct.get(p)! })
+  }
+  // Nothing taken from either side alone: as it was.
+  return out.some((c) => c.kind === 'ok' && c.split) ? out : whole
 }
 
 /** Split file text into lines, remembering the line ending and whether it ends with one. */

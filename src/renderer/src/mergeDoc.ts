@@ -19,6 +19,11 @@ export interface MergeDoc {
   /** Result lines to start from. */
   result: string[]
   regions: MergeRegion[]
+  /**
+   * Lines of the result taken from one side out of what Git leaves as one bigger conflict: only
+   * that side changed them (1-based, inclusive).
+   */
+  taken: { start: number; end: number; side: 'ours' | 'theirs' }[]
   eol: '\n' | '\r\n'
   finalNewline: boolean
 }
@@ -46,15 +51,18 @@ export function buildMergeDoc(ours: string, base: string | null, theirs: string,
   const chunks = merge3(o.lines, base === null ? null : splitText(base).lines, t.lines)
   const result: string[] = []
   const regions: MergeRegion[] = []
+  const taken: MergeDoc['taken'] = []
   for (const c of chunks) {
-    if (c.kind === 'ok') result.push(...c.lines)
-    else {
+    if (c.kind === 'ok') {
+      if (c.split) taken.push({ start: result.length + 1, end: result.length + c.lines.length, side: c.split })
+      result.push(...c.lines)
+    } else {
       const block = markerBlock(c, labels)
       regions.push({ conflict: c, start: result.length + 1, end: result.length + block.length })
       result.push(...block)
     }
   }
-  return { ours: o.lines, theirs: t.lines, result, regions, eol: o.eol, finalNewline: o.finalNewline || t.finalNewline }
+  return { ours: o.lines, theirs: t.lines, result, regions, taken, eol: o.eol, finalNewline: o.finalNewline || t.finalNewline }
 }
 
 export function choiceLines(c: Conflict, choice: Choice): string[] {

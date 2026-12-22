@@ -74,12 +74,34 @@ const looksBinary = (text: string) => text.slice(0, 8000).includes('\0')
 // Not valid UTF-8: decoding replaced bytes, so saving the text would corrupt the file.
 const notUtf8 = (text: string) => text.includes('�')
 
+/** The object id and size of each conflict stage there is. */
+async function stageBlobs(repo: string, path: string): Promise<ConflictInfo['blobs']> {
+  const blobs: ConflictInfo['blobs'] = { base: null, ours: null, theirs: null }
+  // "<mode> <oid> <stage>\t<path>", NUL-terminated.
+  const listed = (await git(['ls-files', '-u', '-z', '--', path], repo))
+    .split('\0')
+    .filter(Boolean)
+    .map((entry) => entry.split('\t', 1)[0].split(' '))
+    .filter(([, oid, n]) => /^[0-9a-f]{40,64}$/.test(oid ?? '') && ['1', '2', '3'].includes(n ?? ''))
+  if (listed.length === 0) return blobs
+  const sizes = (await git(['cat-file', '--batch-check=%(objectsize)'], repo, { stdin: listed.map(([, oid]) => oid).join('\n') + '\n' }))
+    .split('\n')
+    .map(Number)
+  listed.forEach(([, oid, n], i) => {
+    const blob = { oid, size: Number.isFinite(sizes[i]) ? sizes[i] : 0 }
+    if (n === '1') blobs.base = blob
+    else if (n === '2') blobs.ours = blob
+    else blobs.theirs = blob
+  })
+  return blobs
+}
+
 export async function conflictInfo(repo: string, path: string): Promise<ConflictInfo> {
   assertPath(repo, path)
-  const [base, ours, theirs] = await Promise.all([stage(repo, 1, path), stage(repo, 2, path), stage(repo, 3, path)])
+  const [base, ours, theirs, blobs] = await Promise.all([stage(repo, 1, path), stage(repo, 2, path), stage(repo, 3, path), stageBlobs(repo, path)])
   const versions = [base, ours, theirs].filter((v): v is string => v !== null)
   const textMergeable = ours !== null && theirs !== null && !versions.some((v) => looksBinary(v) || notUtf8(v))
-  return { path, base, ours, theirs, textMergeable }
+  return { path, base, ours, theirs, textMergeable, blobs }
 }
 
 /** Save the merged result to the working tree and mark the file resolved. */

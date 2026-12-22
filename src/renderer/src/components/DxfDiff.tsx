@@ -11,7 +11,7 @@ import { formatSize } from '../fileType'
 import type { Box, ChangeKind, CompareResult, DxfComparison, EntityChange } from './dxfCompare'
 import DxfCompareWorker from './dxfCompareWorker?worker'
 import DxfWorker from './dxfWorker?worker'
-import { useImageVersion, usePref, type ImageFile, type Loaded } from './ImageDiff'
+import { useImageVersion, usePref, type ImageFile, type Loaded, sideName } from './ImageDiff'
 
 type Side = 'before' | 'after'
 type Mode = 'side' | 'swipe' | 'overlay'
@@ -443,7 +443,7 @@ export default function DxfDiff({ repoId, file, fill = false, wheelZoom = false,
   }
 
   const sides: Side[] = both ? ['before', 'after'] : file.oldOid ? ['before'] : ['after']
-  const label = (side: Side) => (side === 'before' ? (both ? 'Before' : 'Deleted') : both ? 'After' : 'Added')
+  const label = (side: Side) => sideName(file, side)
 
   /** What to say instead of the drawing, if anything. */
   const problem = (side: Side): ReactNode | null => {
@@ -532,7 +532,7 @@ export default function DxfDiff({ repoId, file, fill = false, wheelZoom = false,
         <div ref={side === 'before' ? setHostBefore : setHostAfter} className="dxf-host" />
         {mode !== 'overlay' && marks(side)}
         {(mode === 'side' || (mode === 'swipe' && side === 'before')) && <span className={`img-label ${side} ${both ? '' : 'only'}`}>{label(side)}</span>}
-        {mode === 'swipe' && side === 'after' && <span className="img-label after">After</span>}
+        {mode === 'swipe' && side === 'after' && <span className="img-label after">{label('after')}</span>}
         {p !== null && mode !== 'overlay' && <div className="img-message dxf-message">{p}</div>}
       </div>
     )

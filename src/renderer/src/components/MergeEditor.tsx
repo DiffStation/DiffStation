@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { ConflictInfo, RepoOperation } from '../../../shared/api'
 import { buildMergeDoc, type Choice, type SideLabels } from '../mergeDoc'
+import { ConflictPreview } from './ConflictPreview'
 import { errorMessage, useStore } from '../store'
 import { useMonaco } from '../useMonaco'
 import {
@@ -79,6 +80,7 @@ export function MergeEditor({ repoId, path }: { repoId: string; path: string }) 
               {info.theirs === null ? 'Delete the file' : `Keep ${labels.theirs.toLowerCase()}`}
             </button>
           </div>
+          <ConflictPreview repoId={repoId} info={info} labels={labels} />
         </div>
       </div>
     )
@@ -108,6 +110,7 @@ function TextMerge(props: { repoId: string; path: string; info: ConflictInfo; la
   const draftRef = useRef<MergeDraft | null>(null)
 
   const doc = useMemo(() => buildMergeDoc(info.ours!, info.base, info.theirs!, labels), [info, labels.ours, labels.theirs]) // eslint-disable-line react-hooks/exhaustive-deps
+  const takenLines = doc.taken.reduce((n, t) => n + t.end - t.start + 1, 0)
   const key = `${repoId}\0${path}`
   const source = `${info.base ?? '\0none'}\0${info.ours}\0${info.theirs}\0${labels.ours}\0${labels.theirs}`
 
@@ -214,6 +217,16 @@ function TextMerge(props: { repoId: string; path: string; info: ConflictInfo; la
       <p className="merge-note muted">
         Edit the result directly, or use the buttons above each conflict. Built from the original versions of both sides:
         edits made to this file in another editor are replaced when you save.
+        {takenLines > 0 && (
+          <>
+            {' '}
+            <span className="mg-taken-note">
+              <span className="mg-taken-key" aria-hidden="true" />
+              {takenLines === 1 ? '1 line' : `${takenLines} lines`} that only one side changed {takenLines === 1 ? 'was' : 'were'} taken from it
+              automatically: Git leaves {takenLines === 1 ? 'it' : 'them'} inside a bigger conflict. Hover the striped bar to see which side.
+            </span>
+          </>
+        )}
       </p>
       {error ? (
         <div className="diff empty">Couldn’t load the editor: {error}</div>

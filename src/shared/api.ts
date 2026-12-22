@@ -131,6 +131,13 @@ export interface ConflictInfo {
   theirs: string | null
   /** False for binary / non-UTF-8 files and modify/delete conflicts: resolve by picking a side. */
   textMergeable: boolean
+  /** Each version's object and size in bytes, to show it before picking a side; null where it has none. */
+  blobs: { base: ConflictBlob | null; ours: ConflictBlob | null; theirs: ConflictBlob | null }
+}
+
+export interface ConflictBlob {
+  oid: string
+  size: number
 }
 
 export interface StashEntry {

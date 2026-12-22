@@ -7,7 +7,7 @@ import { getDocument, GlobalWorkerOptions, PasswordException, type PDFDocumentPr
 import PdfWorker from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?worker'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { formatSize } from '../fileType'
-import { useImageVersion, usePref, type ImageFile, type Loaded, type Mode } from './ImageDiff'
+import { useImageVersion, usePref, type ImageFile, type Loaded, type Mode, sideName } from './ImageDiff'
 
 let worker: Worker | null = null
 function ensureWorker(): void {
@@ -357,7 +357,7 @@ export default function PdfDiff({ repoId, file, fill = false, title = false, onE
     return null
   }
   const sides: ('before' | 'after')[] = both ? ['before', 'after'] : file.oldOid ? ['before'] : ['after']
-  const label = (side: 'before' | 'after') => (side === 'before' ? (both ? 'Before' : 'Deleted') : both ? 'After' : 'Added')
+  const label = (side: 'before' | 'after') => sideName(file, side)
   const problems = sides.map((s) => [s, loadState(s)] as const).filter(([, p]) => p !== null)
 
   const cell = (side: 'before' | 'after', i: number, other: PageSize | undefined) => {
@@ -515,8 +515,8 @@ export default function PdfDiff({ repoId, file, fill = false, title = false, onE
                   <div className="pdf-layer top" style={{ clipPath: `inset(0 0 0 ${swipe * 100}%)` }}>
                     {cell('after', i, pagesBefore[i])}
                   </div>
-                  {i === 0 && <span className="img-label before">Before</span>}
-                  {i === 0 && <span className="img-label after">After</span>}
+                  {i === 0 && <span className="img-label before">{label('before')}</span>}
+                  {i === 0 && <span className="img-label after">{label('after')}</span>}
                   <div className="img-swipe-handle" style={{ left: `${swipe * 100}%` }} aria-hidden="true">
                     <span className="img-swipe-knob">⟷</span>
                   </div>

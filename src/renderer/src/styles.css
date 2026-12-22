@@ -1017,6 +1017,9 @@ button.danger:hover:not(:disabled) {
 }
 .merge-sidepick {
   padding: 24px 16px;
+  overflow: auto;
+  min-height: 0;
+  flex: 1;
 }
 .merge-sidepick p {
   margin: 0 0 14px;
@@ -6224,4 +6227,89 @@ button.dxf-change:hover {
 .dxf-list-toggle.active {
   background: var(--selected);
   border-color: var(--accent);
+}
+
+/* Merge editor: lines taken from one side alone, out of a bigger conflict */
+.mg-host .mg-taken {
+  margin-left: 4px;
+  width: 3px !important;
+}
+.mg-host .mg-taken-ours {
+  background: repeating-linear-gradient(180deg, var(--accent) 0 3px, transparent 3px 5px);
+}
+.mg-host .mg-taken-theirs {
+  background: repeating-linear-gradient(180deg, var(--ren) 0 3px, transparent 3px 5px);
+}
+.mg-taken-key {
+  display: inline-block;
+  width: 3px;
+  height: 11px;
+  margin-right: 5px;
+  vertical-align: -1px;
+  background: repeating-linear-gradient(180deg, var(--accent) 0 3px, transparent 3px 5px);
+}
+
+/* Merge editor: the versions of a file resolved by picking a side */
+.conflict-preview {
+  margin-top: 18px;
+}
+.conflict-preview .img-diff.boxed {
+  height: min(560px, 62vh);
+}
+.conflict-preview-text h4 {
+  margin: 0 0 6px;
+  font-size: 12px;
+}
+.conflict-change {
+  margin: 0;
+  padding: 4px 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg-2);
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 12px;
+  line-height: 18px;
+  overflow: auto;
+  max-height: 60vh;
+}
+.cc-line {
+  white-space: pre;
+  padding-right: 10px;
+}
+.cc-line.add {
+  background: var(--add-bg);
+}
+.cc-line.del {
+  background: var(--del-bg);
+}
+.cc-no {
+  display: inline-block;
+  width: 4ch;
+  margin-right: 6px;
+  text-align: right;
+  color: var(--muted);
+  user-select: none;
+}
+.cc-sign {
+  display: inline-block;
+  width: 2ch;
+  color: var(--muted);
+  user-select: none;
+}
+.cc-skip {
+  padding: 2px 10px;
+  color: var(--muted);
+  font-style: italic;
+}
+.conflict-sizes {
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.conflict-sizes th,
+.conflict-sizes td {
+  padding: 4px 14px 4px 0;
+  text-align: left;
+}
+.conflict-sizes th {
+  font-weight: 600;
 }

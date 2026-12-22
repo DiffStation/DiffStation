@@ -35,6 +35,15 @@ export interface ImageFile {
   oldOid?: string
   /** Absent for a deleted file. */
   newOid?: string
+  /** What to call the two versions, if not Before and After (e.g. the sides of a conflict). */
+  names?: { before: string; after: string }
+}
+
+/** What a viewer calls one version of the file. */
+export function sideName(file: ImageFile, side: 'before' | 'after'): string {
+  const both = !!file.oldOid && !!file.newOid
+  if (file.names) return file.names[side]
+  return side === 'before' ? (both ? 'Before' : 'Deleted') : both ? 'After' : 'Added'
 }
 
 // ---------------------------------------------------------------- loading
@@ -296,7 +305,7 @@ export function ImageDiff({ repoId, file, fill = false, wheelZoom = false, title
     }
   }
 
-  const label = (side: 'before' | 'after') => (side === 'before' ? (both ? 'Before' : 'Deleted') : both ? 'After' : 'Added')
+  const label = (side: 'before' | 'after') => sideName(file, side)
   const picture = (side: 'before' | 'after', loaded: Loaded, load: () => void) => {
     const message = (text: ReactNode) => <div className="img-message">{text}</div>
     if (loaded.state === 'loading') return message('Loading…')
@@ -448,8 +457,8 @@ export function ImageDiff({ repoId, file, fill = false, wheelZoom = false, title
             <div className="img-layer top" style={{ clipPath: `inset(0 0 0 ${swipe * 100}%)` }}>
               {picture('after', after, loadAfter)}
             </div>
-            <span className="img-label before">Before</span>
-            <span className="img-label after">After</span>
+            <span className="img-label before">{label('before')}</span>
+            <span className="img-label after">{label('after')}</span>
             <div className="img-swipe-handle" style={{ left: `${swipe * 100}%` }} aria-hidden="true">
               <span className="img-swipe-knob">⟷</span>
             </div>

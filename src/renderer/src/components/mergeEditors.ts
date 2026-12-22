@@ -58,6 +58,8 @@ export interface MergeDraft {
   result: Model
   /** Decoration ids of the conflicts' ranges in `result`. */
   regionIds: string[]
+  /** Marks on the lines taken from one side alone (MergeDoc.taken); they follow edits. */
+  takenIds: string[]
   /**
    * Where an empty region's text goes when the region is at the end of a line (true: after
    * that line) — needed only when the two can't be told apart (an empty last line).
@@ -111,6 +113,7 @@ export function getDraft(m: M, key: string, source: string, doc: MergeDoc, langu
     theirs: make(doc.theirs),
     result,
     regionIds,
+    takenIds: result.deltaDecorations([], takenDecorations(m, doc)),
     after: doc.regions.map(() => false),
     viewState: null,
     sideState: [null, null]
@@ -118,6 +121,22 @@ export function getDraft(m: M, key: string, source: string, doc: MergeDoc, langu
   drafts.set(key, draft)
   while (drafts.size > MAX_DRAFTS) disposeDraft(drafts.keys().next().value!)
   return draft
+}
+
+/** Marks the lines taken from one side alone, with what they are on hover. */
+function takenDecorations(m: M, doc: MergeDoc): Monaco.editor.IModelDeltaDecoration[] {
+  const { monaco } = m
+  return doc.taken.map((t) => ({
+    range: new monaco.Range(t.start, 1, t.end, 1),
+    options: {
+      isWholeLine: true,
+      stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
+      linesDecorationsClassName: `mg-taken mg-taken-${t.side}`,
+      hoverMessage: {
+        value: `Only the ${t.side === 'ours' ? 'current' : 'incoming'} version changed ${t.start === t.end ? 'this line' : 'these lines'}, so ${t.start === t.end ? 'it was' : 'they were'} taken from it. Git leaves ${t.start === t.end ? 'it' : 'them'} inside a bigger conflict.`
+      }
+    }
+  }))
 }
 
 /** The result text to save: the model's lines with the file's line ending. */
@@ -337,6 +356,7 @@ export class MergeEditors {
         options: { stickiness: monaco.editor.TrackedRangeStickiness.AlwaysGrowsWhenTypingAtEdges }
       }))
     )
+    this.draft.takenIds = model.deltaDecorations(this.draft.takenIds, takenDecorations(this.m, this.draft.doc))
     this.draft.after = this.draft.doc.regions.map(() => false)
     this.refresh()
     this.cb.onAnnounce('Result reset')

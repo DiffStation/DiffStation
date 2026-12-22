@@ -9,7 +9,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEven
 import type { KicadLayer, KicadRender } from '../../../shared/api'
 import { formatSize } from '../fileType'
 import { errorMessage } from '../store'
-import { usePref, type ImageFile } from './ImageDiff'
+import { usePref, type ImageFile, sideName } from './ImageDiff'
 import { KicadGl, rasterize, type LayerDraw, type MmRect, type PaneFrame } from './kicadGl'
 import { isKicadBoard } from './kicadFiles'
 
@@ -501,7 +501,7 @@ export default function KicadDiff({ repoId, file, fill = false, wheelZoom = fals
   }
 
   const sides: Side[] = both ? ['before', 'after'] : file.oldOid ? ['before'] : ['after']
-  const label = (side: Side) => (side === 'before' ? (both ? 'Before' : 'Deleted') : both ? 'After' : 'Added')
+  const label = (side: Side) => sideName(file, side)
   const what = board ? 'board' : 'schematic'
 
   /** What to say instead of the picture, if anything. */
@@ -568,7 +568,7 @@ export default function KicadDiff({ repoId, file, fill = false, wheelZoom = fals
           </div>
         )}
         {(mode !== 'swipe' || side === 'before') && <span className={`img-label ${side} ${both ? '' : 'only'}`}>{label(side)}</span>}
-        {mode === 'swipe' && side === 'after' && <span className="img-label after">After</span>}
+        {mode === 'swipe' && side === 'after' && <span className="img-label after">{label('after')}</span>}
         {p !== null && <div className="img-message kicad-message">{p}</div>}
       </div>
     )
