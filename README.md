@@ -40,7 +40,7 @@ See [docs/ROADMAP.md](docs/ROADMAP.md) for what comes next.
 
 ## Install
 
-Download GitDesk for Windows, macOS or Linux from the [releases page](https://github.com/its-ahsanhabib/git_desktop/releases/latest).
+Download GitDesk for Windows, macOS or Linux from the [releases page](https://github.com/its-ahsanhabib/GitDesk/releases/latest).
 
 ### Linux
 

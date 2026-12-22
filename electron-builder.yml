@@ -29,7 +29,7 @@ npmRebuild: false
 publish:
   provider: github
   owner: its-ahsanhabib
-  repo: git_desktop
+  repo: GitDesk
   releaseType: draft
 # App icons. The design is build/icon.svg; the PNGs and ICO are drawn from it.
 win:
