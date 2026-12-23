@@ -104,7 +104,7 @@ function kicad(): Promise<Kicad | null> {
   return found
 }
 
-/** The KiCad GitDesk uses, looking again when asked (after the user installed it). */
+/** The KiCad DiffDesk uses, looking again when asked (after the user installed it). */
 export async function kicadInfo(again = false): Promise<KicadInfo> {
   if (again) found = null
   const k = await kicad()

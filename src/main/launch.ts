@@ -1,7 +1,7 @@
-// What GitDesk was asked to do when started: open a folder (`GitDesk <folder>`, File Explorer's
-// "Open in GitDesk", a jump-list entry) or a jump-list task (--clone, --add). Requests made before
+// What DiffDesk was asked to do when started: open a folder (`DiffDesk <folder>`, File Explorer's
+// "Open in DiffDesk", a jump-list entry) or a jump-list task (--clone, --add). Requests made before
 // the window is ready wait until the renderer takes them; later ones (a second launch while
-// GitDesk runs) are sent straight away.
+// DiffDesk runs) are sent straight away.
 // No Electron import: the browser preview server reuses this module.
 import { resolve } from 'node:path'
 import type { LaunchResult, RepoInfo } from '../shared/api'

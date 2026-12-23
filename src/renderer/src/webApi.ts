@@ -6,7 +6,7 @@ import { API_METHODS, type LaunchResult, type TerminalEvent, type OperationProgr
 async function call(method: string, args: unknown[]): Promise<unknown> {
   const res = await fetch(`/api/${method}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-GitDesk': '1' },
+    headers: { 'Content-Type': 'application/json', 'X-DiffDesk': '1' },
     body: JSON.stringify(args)
   })
   if (!res.ok) throw new Error(`Preview server returned HTTP ${res.status} for ${method}`)
@@ -142,5 +142,5 @@ if (isPreview) {
     }
   }
   ;(window as unknown as { api: WindowApi }).api = api
-  document.title = 'GitDesk (browser preview)'
+  document.title = 'DiffDesk (browser preview)'
 }

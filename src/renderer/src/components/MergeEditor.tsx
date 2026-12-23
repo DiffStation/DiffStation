@@ -29,7 +29,7 @@ function sideLabels(op: RepoOperation | null, branch: string | null): SideLabels
   }
 }
 
-const SHOW_SIDES_KEY = 'gitdesk.mergeSides'
+const SHOW_SIDES_KEY = 'diffdesk.mergeSides'
 
 export function MergeEditor({ repoId, path }: { repoId: string; path: string }) {
   const status = useStore((s) => s.status)

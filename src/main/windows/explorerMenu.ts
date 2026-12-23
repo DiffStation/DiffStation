@@ -1,4 +1,4 @@
-// "Open in GitDesk" in File Explorer's right-click menu, for a folder and for a folder's
+// "Open in DiffDesk" in File Explorer's right-click menu, for a folder and for a folder's
 // background. Per user (HKCU), written with reg.exe, so it needs no administrator rights and
 // works for the portable build too. The installer adds the same keys (build/installer.nsh).
 // On Windows 11 the entry is under "Show more options".
@@ -9,10 +9,10 @@ import { quoteArg } from './jumpList'
 export type RegRunner = (args: string[]) => Promise<number>
 
 export const MENU_KEYS = [
-  'HKCU\\Software\\Classes\\Directory\\shell\\GitDesk',
-  'HKCU\\Software\\Classes\\Directory\\Background\\shell\\GitDesk'
+  'HKCU\\Software\\Classes\\Directory\\shell\\DiffDesk',
+  'HKCU\\Software\\Classes\\Directory\\Background\\shell\\DiffDesk'
 ]
-export const MENU_LABEL = 'Open in GitDesk'
+export const MENU_LABEL = 'Open in DiffDesk'
 
 /** The command Explorer runs: %V is the folder (clicked, or whose background was clicked). */
 export function menuCommand(exe: string, baseArgs: readonly string[]): string {

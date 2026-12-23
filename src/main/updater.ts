@@ -2,7 +2,7 @@
 // the setting is on, download a newer version in the background, install it on restart (or
 // when the app quits). Supported: the Windows installer (NSIS) and the Linux AppImage.
 //
-// For testing in development, GITDESK_UPDATE_DEV_CONFIG names an app-update.yml to read
+// For testing in development, DIFFDESK_UPDATE_DEV_CONFIG names an app-update.yml to read
 // instead of the packaged one (e.g. a generic provider on localhost).
 import { app } from 'electron'
 import type { AppUpdater, ProgressInfo, UpdateInfo } from 'electron-updater'
@@ -34,7 +34,7 @@ function set(changes: Partial<UpdateStatus>): void {
 
 /** Why this copy can't update itself, or null if it can. */
 function unsupportedReason(): string | null {
-  if (process.env.GITDESK_UPDATE_DEV_CONFIG) return null
+  if (process.env.DIFFDESK_UPDATE_DEV_CONFIG) return null
   if (!app.isPackaged) return 'Updates install in the packaged app only (this is a development build).'
   if (process.platform === 'win32' && process.env.PORTABLE_EXECUTABLE_DIR) {
     return 'This is the portable version, which can’t update itself: download new versions from the releases page.'
@@ -67,7 +67,7 @@ async function load(): Promise<AppUpdater | null> {
     autoUpdater.autoDownload = true
     autoUpdater.autoInstallOnAppQuit = true
     autoUpdater.allowPrerelease = false
-    const devConfig = process.env.GITDESK_UPDATE_DEV_CONFIG
+    const devConfig = process.env.DIFFDESK_UPDATE_DEV_CONFIG
     if (devConfig) {
       autoUpdater.forceDevUpdateConfig = true
       autoUpdater.updateConfigPath = devConfig

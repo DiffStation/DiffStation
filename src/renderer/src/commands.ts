@@ -324,7 +324,7 @@ export function buildCommands(s: State): Command[] {
       title: `Remove ${repo.name} from the list…`,
       keywords: 'forget close',
       run: () => {
-        if (confirm('Remove this repository from GitDesk? Files on disk are not touched.')) void s.removeCurrentRepo()
+        if (confirm('Remove this repository from DiffDesk? Files on disk are not touched.')) void s.removeCurrentRepo()
       }
     })
   }
@@ -344,7 +344,7 @@ export function buildCommands(s: State): Command[] {
     add({
       id: 'install-update',
       group: 'App',
-      title: `Restart to update to GitDesk ${u.version}`,
+      title: `Restart to update to DiffDesk ${u.version}`,
       keywords: 'upgrade new version install',
       disabled: busy,
       run: () => void s.installUpdate()

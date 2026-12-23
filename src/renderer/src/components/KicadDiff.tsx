@@ -5,7 +5,7 @@
 // are textures put together on the GPU, which also gives the overlay: both versions in one view, red
 // what only the version before has, green what only the version after has. Without WebGL the layers
 // are stacked pictures, and there is no overlay.
-// EasyEDA files (source 'easyeda') go through the same viewer: GitDesk draws them itself, a file can
+// EasyEDA files (source 'easyeda') go through the same viewer: DiffDesk draws them itself, a file can
 // hold several sheets and boards (picked above the drawing), and the parts that changed are listed.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import type { EdaDocument, EdaPart, EdaRender, KicadLayer, KicadRender } from '../../../shared/api'
@@ -225,7 +225,7 @@ interface Props {
   onExpand?(): void
   onShowText?(): void
   extra?: ReactNode
-  /** Who draws it: the user's KiCad, or GitDesk from an EasyEDA file. */
+  /** Who draws it: the user's KiCad, or DiffDesk from an EasyEDA file. */
   source?: Source
 }
 
@@ -246,10 +246,10 @@ export default function KicadDiff({ repoId, file, fill = false, wheelZoom = fals
   const docAfter = edaAfter?.documents.find((d) => d.id === docId)
   const shownDoc = docs.find((d) => d.id === docId)
   const board = eda ? (shownDoc ? shownDoc.kind === 'pcb' : easyedaBoardByName(file.path)) : isKicadBoard(file.path)
-  const [prefMode, setMode] = usePref<Mode>(eda ? 'gitdesk.easyedaDiff.mode' : 'gitdesk.kicadDiff.mode', ['side', 'swipe', 'overlay'], 'side')
+  const [prefMode, setMode] = usePref<Mode>(eda ? 'diffdesk.easyedaDiff.mode' : 'diffdesk.kicadDiff.mode', ['side', 'swipe', 'overlay'], 'side')
   const mode: Mode = both ? prefMode : 'side'
   const [backdrop, setBackdrop] = usePref<Backdrop>(
-    `gitdesk.${eda ? 'easyedaDiff' : 'kicadDiff'}.${board ? 'boardBackdrop' : 'sheetBackdrop'}`,
+    `diffdesk.${eda ? 'easyedaDiff' : 'kicadDiff'}.${board ? 'boardBackdrop' : 'sheetBackdrop'}`,
     ['dark', 'light'],
     board ? 'dark' : 'light'
   )
@@ -634,14 +634,14 @@ export default function KicadDiff({ repoId, file, fill = false, wheelZoom = fals
         return (
           <span className="kicad-missing">
             <strong>KiCad wasn’t found on this computer.</strong>
-            <span>GitDesk uses your own KiCad (7 or later) to draw schematics and boards. Install it from kicad.org, then look again.</span>
+            <span>DiffDesk uses your own KiCad (7 or later) to draw schematics and boards. Install it from kicad.org, then look again.</span>
             <button type="button" className="small" onClick={() => void lookAgain()}>
               Look again
             </button>
           </span>
         )
       case 'old-kicad':
-        return `KiCad ${l.version} is too old to draw this here: GitDesk needs KiCad 7 or later.`
+        return `KiCad ${l.version} is too old to draw this here: DiffDesk needs KiCad 7 or later.`
       case 'too-large':
         return (
           <span>
@@ -899,7 +899,7 @@ export default function KicadDiff({ repoId, file, fill = false, wheelZoom = fals
         {kicadVersion && <span className="muted">Drawn by KiCad {kicadVersion}</span>}
         {edaFormat && (
           <span className="muted" title={edaNotes.join('\n') || undefined}>
-            Drawn by GitDesk from EasyEDA {edaFormat === 'pro' ? 'Pro' : 'Standard'}
+            Drawn by DiffDesk from EasyEDA {edaFormat === 'pro' ? 'Pro' : 'Standard'}
             {edaNotes.length > 0 ? ' · some parts not drawn' : ''}
           </span>
         )}

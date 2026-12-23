@@ -20,7 +20,7 @@ export function repoHost(remotes: RemoteInfo[] | null): RepoHost {
 /** The host of the repository's pull requests (kept for GitHub-only callers). */
 export const repoGitHubHost = (remotes: RemoteInfo[] | null): string => repoHost(remotes).host
 
-/** Some remote points to a hosted repository GitDesk knows. */
+/** Some remote points to a hosted repository DiffDesk knows. */
 export const isHosted = (remotes: RemoteInfo[] | null) => !!remotes?.some((r) => r.hosted)
 
 interface Accounts {
@@ -51,9 +51,9 @@ export function typedHost(server: string): string | null {
   return m ? m[1].toLowerCase() : null
 }
 
-/** Where to create a personal access token with the scopes GitDesk needs (same as the main process's). */
+/** Where to create a personal access token with the scopes DiffDesk needs (same as the main process's). */
 export const newTokenUrl = (host: string) =>
-  `https://${host}/settings/tokens/new?description=GitDesk&scopes=repo,workflow,read:org,user:email`
+  `https://${host}/settings/tokens/new?description=DiffDesk&scopes=repo,workflow,read:org,user:email`
 
 /** The web address of a repository on its host. */
 export const repoWebUrl = (r: { host: string; owner: string; name: string }) => `https://${r.host}/${r.owner}/${r.name}`

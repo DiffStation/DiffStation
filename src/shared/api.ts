@@ -7,11 +7,11 @@ export interface RepoInfo {
   id: string
   name: string
   path: string
-  /** When it was last opened in GitDesk (ms since 1970); feeds the Windows jump list. */
+  /** When it was last opened in DiffDesk (ms since 1970); feeds the Windows jump list. */
   openedAt?: number
 }
 
-/** What GitDesk was started (or started again) to do: see src/main/launch.ts. */
+/** What DiffDesk was started (or started again) to do: see src/main/launch.ts. */
 export type LaunchResult =
   | { kind: 'open'; repo: RepoInfo }
   | { kind: 'error'; message: string }
@@ -21,7 +21,7 @@ export type LaunchResult =
 /** Windows shell integration. supported is false on other systems and in the browser preview. */
 export interface WindowsIntegration {
   supported: boolean
-  /** "Open in GitDesk" is in File Explorer's right-click menu for folders. */
+  /** "Open in DiffDesk" is in File Explorer's right-click menu for folders. */
   explorerMenu: boolean
 }
 
@@ -650,7 +650,7 @@ export interface HostSignInRequest {
   email?: string
 }
 
-/** The KiCad GitDesk found on this computer, for drawing schematics and boards. */
+/** The KiCad DiffDesk found on this computer, for drawing schematics and boards. */
 export type KicadInfo = { found: false } | { found: true; version: string; where: string; tooOld: boolean }
 
 /** One layer of a board (or a schematic's sheet) as KiCad drew it. */
@@ -701,7 +701,7 @@ export interface EdaPart {
   side: 'top' | 'bottom' | null
 }
 
-/** One sheet or board of an EasyEDA file, drawn by GitDesk. */
+/** One sheet or board of an EasyEDA file, drawn by DiffDesk. */
 export interface EdaDocument {
   /** Stays the same from version to version (the file's own id, else its name). */
   id: string
@@ -741,7 +741,7 @@ export type ImageBlob =
   /** Not in the repository or the working copy (any more). */
   | { status: 'missing' }
 
-/** A Git server with no API GitDesk knows (a company's own server, a self-hosted one): Git signs in
+/** A Git server with no API DiffDesk knows (a company's own server, a self-hosted one): Git signs in
  *  to it over HTTP(S) with a user name and a password or token. */
 export interface GitServerLogin {
   /** The address the sign-in is for, ending in "/": https://git.example.com/ or https://example.com/git/. */
@@ -772,25 +772,25 @@ export interface SshKey {
   comment: string
   /** SHA256:… as ssh-keygen -l shows it. */
   fingerprint: string
-  /** gitdesk: created by GitDesk, in its own folder (removing deletes it); ssh-folder: the user's ~/.ssh;
+  /** diffdesk: created by DiffDesk, in its own folder (removing deletes it); ssh-folder: the user's ~/.ssh;
    *  added: a key from another folder the user added (removing only stops using it). */
-  source: 'gitdesk' | 'ssh-folder' | 'added'
+  source: 'diffdesk' | 'ssh-folder' | 'added'
   /** One of the names SSH tries by itself (id_ed25519, id_rsa…) in ~/.ssh. */
   automatic: boolean
-  /** Git in GitDesk signs in with it. */
+  /** Git in DiffDesk signs in with it. */
   used: boolean
 }
 
 export interface SshKeys {
-  /** ~/.ssh: read, never written by GitDesk. */
+  /** ~/.ssh: read, never written by DiffDesk. */
   folder: string
-  /** Where GitDesk keeps the keys it creates. */
+  /** Where DiffDesk keeps the keys it creates. */
   ownFolder: string
   keys: SshKey[]
-  /** Why GitDesk can't create keys here (no ssh-keygen found); null when it can. */
+  /** Why DiffDesk can't create keys here (no ssh-keygen found); null when it can. */
   cannotCreate: string | null
-  /** The user's own SSH command (GIT_SSH_COMMAND, GIT_SSH or core.sshCommand), which GitDesk leaves alone:
-   *  then keys GitDesk adds aren't used. null when GitDesk sets the command. */
+  /** The user's own SSH command (GIT_SSH_COMMAND, GIT_SSH or core.sshCommand), which DiffDesk leaves alone:
+   *  then keys DiffDesk adds aren't used. null when DiffDesk sets the command. */
   ownCommand: string | null
 }
 
@@ -1108,26 +1108,26 @@ export interface AppSettings {
   terminalShell: string | null
   /** Show commit authors' profile pictures (from GitHub and Gravatar, looked up by email); off = initials only. */
   showAvatars: boolean
-  /** Draw with the graphics card; off = everything on the CPU. Takes effect when GitDesk starts. */
+  /** Draw with the graphics card; off = everything on the CPU. Takes effect when DiffDesk starts. */
   gpuAcceleration: boolean
 }
 
-/** What Settings → About shows: this GitDesk and what it runs on. */
+/** What Settings → About shows: this DiffDesk and what it runs on. */
 export interface AboutInfo {
   version: string
   /** Electron, Chromium and Node.js versions. Electron and Chromium are null in the browser preview. */
   electron: string | null
   chrome: string | null
   node: string
-  /** The Git that GitDesk runs (bundled with it), e.g. "2.47.1"; null if it couldn't be asked. */
+  /** The Git that DiffDesk runs (bundled with it), e.g. "2.47.1"; null if it couldn't be asked. */
   git: string | null
   /** The operating system, e.g. "Linux 6.8.0 (x64)". */
   os: string
 }
 
-/** How this run of GitDesk draws. */
+/** How this run of DiffDesk draws. */
 export interface GpuStatus {
-  /** The graphics card is in use (the setting as it was when GitDesk started). */
+  /** The graphics card is in use (the setting as it was when DiffDesk started). */
   accelerated: boolean
   /** False in the browser preview, where the browser decides. */
   applies: boolean
@@ -1318,7 +1318,7 @@ export interface AppApi {
   saveTextFile(title: string, name: string, text: string): Promise<boolean>
   /** Save text in the Downloads folder without asking (a new name if one is taken); the file's path ('' in a browser). */
   downloadTextFile(name: string, text: string): Promise<string>
-  /** Show a file GitDesk downloaded in the file manager. */
+  /** Show a file DiffDesk downloaded in the file manager. */
   showDownload(path: string): Promise<void>
   /** Let the user pick a text file (a native open dialog); null if cancelled. */
   openTextFile(title: string, kind: 'patch' | 'any'): Promise<{ name: string; text: string } | null>
@@ -1358,7 +1358,7 @@ export interface AppApi {
   kicadRender(repoId: string, oid: string, path: string, force?: boolean): Promise<KicadRender>
   /** The KiCad in use; with again, look for it again (after installing it). */
   kicadInfo(again?: boolean): Promise<KicadInfo>
-  /** A version of an EasyEDA schematic or board (Standard .json, Pro .epro), drawn by GitDesk. Over 20 MB only with force. */
+  /** A version of an EasyEDA schematic or board (Standard .json, Pro .epro), drawn by DiffDesk. Over 20 MB only with force. */
   easyedaRender(repoId: string, oid: string, path: string, force?: boolean): Promise<EdaRender>
   /** One commit's change to one file. Pass oldPath for a rename. */
   fileDiff(repoId: string, sha: string, path: string, oldPath: string | null): Promise<string>
@@ -1435,11 +1435,11 @@ export interface AppApi {
 
   // SSH keys
   sshKeys(): Promise<SshKeys>
-  /** Create an ed25519 key pair with no passphrase in GitDesk's own folder (name: a file name, like github_work). */
+  /** Create an ed25519 key pair with no passphrase in DiffDesk's own folder (name: a file name, like github_work). */
   sshKeyCreate(name: string, comment: string): Promise<SshKeys>
   /** Give Git a key from another file. The desktop app asks for the file when path is null. */
   sshKeyAdd(path: string | null): Promise<SshKeys>
-  /** Stop using a key: one GitDesk created is deleted (both files); any other only stops being used, its files stay. */
+  /** Stop using a key: one DiffDesk created is deleted (both files); any other only stops being used, its files stay. */
   sshKeyRemove(path: string): Promise<SshKeys>
 
   // Built-in terminal
@@ -1453,7 +1453,7 @@ export interface AppApi {
   /** Close one terminal; null closes all of them (the page started again). */
   terminalKill(id: string | null): Promise<void>
 
-  // Starting GitDesk with a folder or a task (command line, File Explorer, jump list)
+  // Starting DiffDesk with a folder or a task (command line, File Explorer, jump list)
   /** Requests made before the window was ready; later ones arrive through onLaunch. */
   takeLaunchRequests(): Promise<LaunchResult[]>
   windowsIntegration(): Promise<WindowsIntegration>
@@ -1466,12 +1466,12 @@ export interface AppApi {
   /** Quit, install the downloaded version and start it. */
   installUpdate(): Promise<void>
 
-  /** This GitDesk's version and what it runs on (Settings → About). */
+  /** This DiffDesk's version and what it runs on (Settings → About). */
   aboutInfo(): Promise<AboutInfo>
 
   // Drawing
   gpuStatus(): Promise<GpuStatus>
-  /** Quit and start GitDesk again (to apply the GPU setting). */
+  /** Quit and start DiffDesk again (to apply the GPU setting). */
   restartApp(): Promise<void>
 
   // Remotes, publishing and forks
@@ -1671,7 +1671,7 @@ export interface AppEvents {
   onRepoChanged(listener: (change: RepoChange) => void): () => void
   /** Subscribe to app update status changes; returns an unsubscribe function. */
   onUpdateStatus(listener: (status: UpdateStatus) => void): () => void
-  /** Subscribe to launch requests made while GitDesk runs (a second start); returns an unsubscribe function. */
+  /** Subscribe to launch requests made while DiffDesk runs (a second start); returns an unsubscribe function. */
   onLaunch(listener: (result: LaunchResult) => void): () => void
   /** Subscribe to terminal output and exits; returns an unsubscribe function. */
   onTerminal(listener: (event: TerminalEvent) => void): () => void

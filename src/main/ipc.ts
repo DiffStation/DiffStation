@@ -41,11 +41,11 @@ const core = createCore({
   sendTerminal(event) {
     for (const win of BrowserWindow.getAllWindows()) win.webContents.send(TERMINAL_CHANNEL, event)
   },
-  // GITDESK_TEST_PTY=script: script(1) instead of node-pty, for tests on Linux (never when packaged).
-  ptySpawner: () => (!app.isPackaged && process.env.GITDESK_TEST_PTY === 'script' ? scriptSpawner : nodePtySpawner())
+  // DIFFDESK_TEST_PTY=script: script(1) instead of node-pty, for tests on Linux (never when packaged).
+  ptySpawner: () => (!app.isPackaged && process.env.DIFFDESK_TEST_PTY === 'script' ? scriptSpawner : nodePtySpawner())
 })
 
-/** Folders and tasks GitDesk is started with (see launch.ts and index.ts). */
+/** Folders and tasks DiffDesk is started with (see launch.ts and index.ts). */
 export const launcher = new Launcher(
   (path) => core.addRepoAt(path),
   (result) => {
@@ -126,7 +126,7 @@ const handlers: AppApi = {
   },
 
   async showDownload(path) {
-    // Only files GitDesk itself saved there.
+    // Only files DiffDesk itself saved there.
     if (typeof path !== 'string' || !downloaded.has(path)) throw new Error('Unknown file')
     shell.showItemInFolder(path)
   },

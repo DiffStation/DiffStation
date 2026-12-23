@@ -7,7 +7,7 @@ export interface DiffPrefs {
   wrap: boolean
 }
 
-const KEY = 'gitdesk.diff'
+const KEY = 'diffdesk.diff'
 const listeners = new Set<() => void>()
 
 function load(): DiffPrefs {

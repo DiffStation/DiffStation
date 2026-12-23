@@ -1,4 +1,4 @@
-// EasyEDA schematics and boards in a diff, drawn by GitDesk itself (no EasyEDA needed): Standard
+// EasyEDA schematics and boards in a diff, drawn by DiffDesk itself (no EasyEDA needed): Standard
 // documents (.json) and Pro projects (.epro) or loose Pro files (.esch, .epcb, .esym, .efoo).
 import { promises as fs } from 'node:fs'
 import { basename, relative, resolve, isAbsolute } from 'node:path'

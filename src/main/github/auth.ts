@@ -31,11 +31,11 @@ const storeFile = () => join(app.getPath('userData'), 'github-account.json')
 const enterpriseFile = () => join(app.getPath('userData'), 'github-enterprise-account.json')
 /** For testing against a stand-in server: the enterprise API address to use instead of https://<host>/api/v3.
  *  Development only: an installed app never sends the token anywhere but the server itself. */
-const enterpriseApiOverride = () => (app.isPackaged ? undefined : process.env.GITDESK_GHE_API_URL?.trim() || undefined)
+const enterpriseApiOverride = () => (app.isPackaged ? undefined : process.env.DIFFDESK_GHE_API_URL?.trim() || undefined)
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 function clientId(): string {
-  const id = process.env.GITDESK_GITHUB_CLIENT_ID || GITHUB_CLIENT_ID
+  const id = process.env.DIFFDESK_GITHUB_CLIENT_ID || GITHUB_CLIENT_ID
   if (!id) {
     throw new Error(
       'GitHub sign-in is not set up in this build. It needs a GitHub OAuth App client ID at build time (see docs/GITHUB_OAUTH.md).'

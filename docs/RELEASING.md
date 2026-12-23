@@ -1,4 +1,4 @@
-# Releasing GitDesk
+# Releasing DiffDesk
 
 Releases are GitHub releases of this repository. Installed copies check them for updates.
 
@@ -11,11 +11,11 @@ Releases are GitHub releases of this repository. Installed copies check them for
    git push origin v0.2.0
    ```
 3. The `release` workflow (`.github/workflows/release.yml`) first makes one **draft** release for the tag. Then it builds on Windows, Linux and macOS and uploads these files to that draft:
-   - `GitDesk-0.2.0-x64-nsis.exe`: the Windows installer
-   - `GitDesk-0.2.0-x64-portable.exe`: Windows, no install
-   - `GitDesk-0.2.0.AppImage`: Linux
-   - `GitDesk-0.2.0-mac-arm64.dmg` and `.zip`: macOS on Apple Silicon (M1 and later)
-   - `GitDesk-0.2.0-mac-x64.dmg` and `.zip`: macOS on Intel
+   - `DiffDesk-0.2.0-x64-nsis.exe`: the Windows installer
+   - `DiffDesk-0.2.0-x64-portable.exe`: Windows, no install
+   - `DiffDesk-0.2.0.AppImage`: Linux
+   - `DiffDesk-0.2.0-mac-arm64.dmg` and `.zip`: macOS on Apple Silicon (M1 and later)
+   - `DiffDesk-0.2.0-mac-x64.dmg` and `.zip`: macOS on Intel
    - `latest.yml`, `latest-linux.yml` and `latest-mac.yml` (the update feeds), plus `.blockmap` files
 4. Check the draft, write the release notes and publish it.
 
@@ -29,7 +29,7 @@ The same files are attached to the workflow run as artifacts.
 
 Every push to `main` and every pull request runs the `build` workflow (`.github/workflows/build.yml`) on **Linux only**: it checks, builds and packages, and keeps nothing. Pushes that change only Markdown or `docs/` don't run it, and a newer push stops the run still going for the same branch. This keeps Actions minutes and artifact storage low: on a private repository, macOS minutes count 10 times and Windows minutes twice, and one full set of packages is about 1 GB.
 
-To get packages for testing, start it by hand: **Actions → build → Run workflow**, with **Platforms** set to `all` (Windows, Linux and both kinds of Mac) or `linux`. That run keeps the packages for 3 days: **Actions → build → the run → Artifacts**, one zip per platform (`GitDesk-Windows`, `GitDesk-Linux`, `GitDesk-macOS-arm64`, `GitDesk-macOS-x64`).
+To get packages for testing, start it by hand: **Actions → build → Run workflow**, with **Platforms** set to `all` (Windows, Linux and both kinds of Mac) or `linux`. That run keeps the packages for 3 days: **Actions → build → the run → Artifacts**, one zip per platform (`DiffDesk-Windows`, `DiffDesk-Linux`, `DiffDesk-macOS-arm64`, `DiffDesk-macOS-x64`).
 
 ### How the Intel Mac build is made
 
@@ -42,11 +42,11 @@ The JavaScript is the same for both. The script stops if the Git it got is not a
 
 ## How updates reach users
 
-GitDesk uses [electron-updater](https://www.electron.build/auto-update) (MIT). It reads `latest.yml` (Windows) or `latest-linux.yml` (Linux) from the newest published release, not from drafts or pre-releases.
+DiffDesk uses [electron-updater](https://www.electron.build/auto-update) (MIT). It reads `latest.yml` (Windows) or `latest-linux.yml` (Linux) from the newest published release, not from drafts or pre-releases.
 
 - It checks 15 seconds after start and then every 4 hours, while **Settings → Updates → Check for updates automatically** is on (the default). People can also check from that screen or from the command palette.
 - A newer version downloads in the background. Its SHA-512 checksum is verified against the feed file.
-- A banner then offers **Restart to update**. If ignored, the update installs when GitDesk quits.
+- A banner then offers **Restart to update**. If ignored, the update installs when DiffDesk quits.
 - The request goes to GitHub and contains no information about the user or their repositories.
 
 What updates itself:
@@ -62,7 +62,7 @@ The update feed is configured by `publish` in `electron-builder.yml`. `RELEASES_
 
 ## Testing updates locally
 
-In a development build, set `GITDESK_UPDATE_DEV_CONFIG` to an `app-update.yml`. The updater then reads that file instead of the packaged one, for example a generic provider served from localhost:
+In a development build, set `DIFFDESK_UPDATE_DEV_CONFIG` to an `app-update.yml`. The updater then reads that file instead of the packaged one, for example a generic provider served from localhost:
 
 ```yaml
 provider: generic
@@ -82,9 +82,9 @@ Windows builds are unsigned, so SmartScreen warns on first download. Open-source
 
 The Mac app is signed *ad hoc* (`mac.identity: '-'` in `electron-builder.yml`), not with an Apple Developer ID, and isn't notarized. Apple Silicon Macs need at least that signature to start the app. Gatekeeper still warns the first time:
 
-- Right-click (or Control-click) GitDesk in Applications → **Open** → **Open**. Later starts work normally.
+- Right-click (or Control-click) DiffDesk in Applications → **Open** → **Open**. Later starts work normally.
 - On macOS 15 and later, if there is no Open button: try to open it once, then **System Settings → Privacy & Security → Open Anyway**.
-- From a terminal, removing the download mark also works: `xattr -dr com.apple.quarantine /Applications/GitDesk.app`
+- From a terminal, removing the download mark also works: `xattr -dr com.apple.quarantine /Applications/DiffDesk.app`
 
 To sign and notarize properly later, you need an Apple Developer account. Then:
 1. Remove `identity: '-'` and `hardenedRuntime: false` from `electron-builder.yml`.

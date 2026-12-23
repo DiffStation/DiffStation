@@ -30,5 +30,5 @@ export async function hostedRemotes(repo: string): Promise<HostedRemotes | null>
   return { base, head, all }
 }
 
-/** A sentence for a repository none of whose remotes is on a host GitDesk knows. */
+/** A sentence for a repository none of whose remotes is on a host DiffDesk knows. */
 export const NO_HOSTED_REMOTE = 'None of this repository’s remotes is on GitHub, GitLab, Gitea or Bitbucket.'

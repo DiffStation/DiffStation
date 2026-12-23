@@ -13,7 +13,7 @@ export function quoteArg(arg: string): string {
 }
 
 export interface JumpListOptions {
-  /** The program to start (GitDesk.exe, or electron.exe in development). */
+  /** The program to start (DiffDesk.exe, or electron.exe in development). */
   exe: string
   /** Arguments before ours (in development: the app's folder). */
   baseArgs: string[]

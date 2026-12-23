@@ -164,6 +164,6 @@ export async function setBranch(repo: string, name: string, from: string, to: st
   if (at !== from) return `${name} has moved since (it is at ${at.slice(0, 7)} now)`
   if ((await currentBranch(repo)) === name) return `${name} is checked out now`
   if (!(await tip(repo, to))) return `commit ${to.slice(0, 7)} no longer exists`
-  await git(['update-ref', '-m', 'GitDesk undo / redo', ref, to, from], repo)
+  await git(['update-ref', '-m', 'DiffDesk undo / redo', ref, to, from], repo)
   return 'done'
 }

@@ -1,5 +1,5 @@
 /**
- * GitDesk's own line icons: 16×16 outlines drawn with the current text colour, so they follow
+ * DiffDesk's own line icons: 16×16 outlines drawn with the current text colour, so they follow
  * every theme (forced colours included). Purely decorative: give the button a label.
  */
 const PATHS = {

@@ -9,7 +9,7 @@ export function Welcome() {
   const recent = [...repos].sort((a, b) => (b.openedAt ?? 0) - (a.openedAt ?? 0)).slice(0, 8)
   return (
     <div className="welcome">
-      <h1>Welcome to GitDesk</h1>
+      <h1>Welcome to DiffDesk</h1>
       <p className="muted">{repos.length ? 'Open a repository in a tab, or add another.' : 'Add a repository to get started.'}</p>
       <div className="welcome-actions">
         <button className="primary" onClick={() => void addRepo('add')}>

@@ -5,7 +5,7 @@ import { THEME_SETTINGS, type ThemeSetting } from '../../shared/api'
 
 export type ResolvedTheme = 'dark' | 'light' | 'hc-dark' | 'hc-light'
 
-const THEME_KEY = 'gitdesk.theme'
+const THEME_KEY = 'diffdesk.theme'
 const darkQuery = window.matchMedia('(prefers-color-scheme: dark)')
 const forcedQuery = window.matchMedia('(forced-colors: active)')
 const contrastQuery = window.matchMedia('(prefers-contrast: more)')

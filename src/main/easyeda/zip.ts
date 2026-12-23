@@ -48,7 +48,7 @@ export function readZip(buf: Buffer): Map<string, ZipEntry> {
         const data = buf.subarray(start, start + packed)
         if (method === 0) return Buffer.from(data)
         if (method === 8) return inflateRawSync(data, { maxOutputLength: MAX_ENTRY })
-        throw new Error(`${name} is packed in a way GitDesk can’t read (method ${method}).`)
+        throw new Error(`${name} is packed in a way DiffDesk can’t read (method ${method}).`)
       }
     })
   }

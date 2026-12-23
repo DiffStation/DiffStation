@@ -74,7 +74,7 @@ export function createRestClient(opts: RestOptions): RestClient {
         headers: {
           Accept: 'application/json',
           Authorization: opts.auth,
-          'User-Agent': 'GitDesk',
+          'User-Agent': 'DiffDesk',
           ...(body !== undefined ? { 'Content-Type': 'application/json' } : {})
         },
         ...(body !== undefined ? { body: JSON.stringify(body) } : {})
@@ -104,7 +104,7 @@ export function createRestClient(opts: RestOptions): RestClient {
       }
       if (res.status === 403) {
         throw new RestError(
-          `${label} refused ${path}${detail ? ` (${detail})` : ''}. The token may lack a permission GitDesk needs.`,
+          `${label} refused ${path}${detail ? ` (${detail})` : ''}. The token may lack a permission DiffDesk needs.`,
           403,
           detail
         )

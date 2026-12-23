@@ -126,19 +126,19 @@ export function pickShell(shells: TerminalShell[], chosen: string | null): Termi
 }
 
 /**
- * The terminal's environment: the user's own, without GitDesk's internals (sign-in headers are
- * never in it: they only go to GitDesk's own Git commands). When no Git is installed, the Git
- * that comes with GitDesk is put on PATH, so `git` works in the terminal too.
+ * The terminal's environment: the user's own, without DiffDesk's internals (sign-in headers are
+ * never in it: they only go to DiffDesk's own Git commands). When no Git is installed, the Git
+ * that comes with DiffDesk is put on PATH, so `git` works in the terminal too.
  */
 export function terminalEnv(base: Env, platform: NodeJS.Platform, bundledGit: { bin: string; env: Record<string, string> } | null, exists = existsSync): Record<string, string> {
   const env: Record<string, string> = {}
   for (const [k, v] of Object.entries(base)) {
-    if (v === undefined || /^(ELECTRON_|GITDESK_|VITE_)/.test(k) || k === 'LOCAL_GIT_DIRECTORY' || k === 'NODE_OPTIONS') continue
+    if (v === undefined || /^(ELECTRON_|DIFFDESK_|VITE_)/.test(k) || k === 'LOCAL_GIT_DIRECTORY' || k === 'NODE_OPTIONS') continue
     env[k] = v
   }
   env.TERM = 'xterm-256color'
   env.COLORTERM = 'truecolor'
-  env.TERM_PROGRAM = 'GitDesk'
+  env.TERM_PROGRAM = 'DiffDesk'
   if (bundledGit && !onPath('git', env, platform, exists)) {
     const key = platform === 'win32' && 'Path' in env && !('PATH' in env) ? 'Path' : 'PATH'
     env[key] = [env[key], bundledGit.bin].filter(Boolean).join(platform === 'win32' ? ';' : delimiter)

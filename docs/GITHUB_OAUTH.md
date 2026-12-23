@@ -1,13 +1,13 @@
 # GitHub sign-in setup
 
-GitDesk signs in with GitHub's **OAuth Device Flow**. The app shows a short code, the user enters it at github.com/login/device, and GitDesk receives a token. Device Flow needs **no client secret**, so nothing private ships inside the app.
+DiffDesk signs in with GitHub's **OAuth Device Flow**. The app shows a short code, the user enters it at github.com/login/device, and DiffDesk receives a token. Device Flow needs **no client secret**, so nothing private ships inside the app.
 
 ## 1. Register an OAuth App (once, by the maintainer)
 
 1. Go to GitHub → **Settings → Developer settings → OAuth Apps → New OAuth App**.
    For an organization: **Org settings → Developer settings → OAuth Apps**.
 2. Fill in:
-   - **Application name:** GitDesk (users see this name on the consent screen)
+   - **Application name:** DiffDesk (users see this name on the consent screen)
    - **Homepage URL:** your project's repository URL
    - **Authorization callback URL:** `http://127.0.0.1/callback`. GitHub requires a value, but Device Flow never uses it.
 3. Create the app, then tick **Enable Device Flow** and save.
@@ -19,10 +19,10 @@ The client ID is not kept in the source code. It goes into the app at build time
 
 A client ID isn't secret: it is inside every app that's built with it. Device Flow needs no client secret, so there's nothing private to keep.
 
-**Releases and CI builds.** Store the ID as a repository variable named `GITDESK_GITHUB_CLIENT_ID`. On GitHub: **Settings → Secrets and variables → Actions → Variables → New repository variable**. Or from a terminal:
+**Releases and CI builds.** Store the ID as a repository variable named `DIFFDESK_GITHUB_CLIENT_ID`. On GitHub: **Settings → Secrets and variables → Actions → Variables → New repository variable**. Or from a terminal:
 
 ```bash
-gh variable set GITDESK_GITHUB_CLIENT_ID --body Ov23li…
+gh variable set DIFFDESK_GITHUB_CLIENT_ID --body Ov23li…
 ```
 
 The `build` and `release` workflows pass it to `npm run build`.
@@ -33,10 +33,10 @@ The `build` and `release` workflows pass it to `npm run build`.
 MAIN_VITE_GITHUB_CLIENT_ID=Ov23li…
 ```
 
-`npm run dev`, `npm run build` and `npm run dist:*` then include it. For the browser preview (`npm run web`), or to try another ID without rebuilding, set `GITDESK_GITHUB_CLIENT_ID` when you start it; that takes precedence:
+`npm run dev`, `npm run build` and `npm run dist:*` then include it. For the browser preview (`npm run web`), or to try another ID without rebuilding, set `DIFFDESK_GITHUB_CLIENT_ID` when you start it; that takes precedence:
 
 ```bash
-GITDESK_GITHUB_CLIENT_ID=Ov23li… npm run dev
+DIFFDESK_GITHUB_CLIENT_ID=Ov23li… npm run dev
 ```
 
 Without an ID, "Sign in to GitHub" says that sign-in isn't set up in this build.
@@ -54,7 +54,7 @@ Scopes requested: `repo workflow read:org user:email`.
 
 ## Signing out
 
-**Sign out** deletes the stored token from this computer. To revoke the token on GitHub as well, the user goes to **Settings → Applications → Authorized OAuth Apps → GitDesk → Revoke**.
+**Sign out** deletes the stored token from this computer. To revoke the token on GitHub as well, the user goes to **Settings → Applications → Authorized OAuth Apps → DiffDesk → Revoke**.
 
 ## GitHub Enterprise Server
 
@@ -63,14 +63,14 @@ A GitHub Enterprise Server has its own accounts, so the github.com OAuth App can
 - the server's address (`github.example.com`, `https://github.example.com`, or with a port). Only `https://` is accepted, because the token goes with every request;
 - a **personal access token** with the `repo`, `workflow` and `read:org` scopes. The form links to `https://<server>/settings/tokens/new` with those scopes filled in.
 
-GitDesk checks the token against `https://<server>/api/v3/user` before saving it. It stores the token the same way as the github.com token, in `github-enterprise-account.json`, and Git gets it only for `https://<server>/`. One Enterprise server can be signed in at a time, next to the github.com account.
+DiffDesk checks the token against `https://<server>/api/v3/user` before saving it. It stores the token the same way as the github.com token, in `github-enterprise-account.json`, and Git gets it only for `https://<server>/`. One Enterprise server can be signed in at a time, next to the github.com account.
 
 To try it in the browser preview without a server, point the preview at a test double:
 
 ```bash
-GITDESK_GHE_SERVER=github.example.com GITDESK_GHE_TOKEN=<token> GITDESK_GHE_API_URL=http://127.0.0.1:<port> npm run web
+DIFFDESK_GHE_SERVER=github.example.com DIFFDESK_GHE_TOKEN=<token> DIFFDESK_GHE_API_URL=http://127.0.0.1:<port> npm run web
 ```
 
-`GITDESK_GHE_API_URL` also works for `npm run dev`, but an installed app ignores it. Without it the API address is `https://<server>/api/v3`.
+`DIFFDESK_GHE_API_URL` also works for `npm run dev`, but an installed app ignores it. Without it the API address is `https://<server>/api/v3`.
 
 For GitLab, Gitea / Forgejo and Bitbucket, see [OTHER_HOSTS.md](OTHER_HOSTS.md).

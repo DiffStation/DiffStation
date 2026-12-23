@@ -10,7 +10,7 @@ If that button isn't there, open an issue that says only that you have a securit
 
 Please include:
 
-- the GitDesk version (Settings → About) and your operating system,
+- the DiffDesk version (Settings → About) and your operating system,
 - what an attacker can do, and what they need first (for example, a repository they made that you clone or open),
 - the steps to reproduce it, or a small repository or file that shows it.
 
@@ -22,11 +22,11 @@ Fixes go into the latest release. Please check that the problem is still there i
 
 ## What counts
 
-GitDesk opens repositories, files and servers it doesn't control, so these are in scope:
+DiffDesk opens repositories, files and servers it doesn't control, so these are in scope:
 
 - running code or commands, or reading or writing files outside the repository, when a repository, file, diff, branch name or server reply is crafted to do it,
 - getting past the renderer's sandbox, or calling the main process in ways `src/shared/api.ts` doesn't allow,
 - leaking a stored sign-in token, sending it to the wrong server, or writing it somewhere readable,
-- an update that installs something other than GitDesk's own release.
+- an update that installs something other than DiffDesk's own release.
 
-Problems in Git itself, Electron or another dependency belong with that project, unless GitDesk uses it in a way that makes the problem worse.
+Problems in Git itself, Electron or another dependency belong with that project, unless DiffDesk uses it in a way that makes the problem worse.

@@ -1,4 +1,4 @@
-// Plain Git servers: a company's own server, a self-hosted one, anything GitDesk has no API for.
+// Plain Git servers: a company's own server, a self-hosted one, anything DiffDesk has no API for.
 // Git signs in to each over http(s) with a user name and a password or token. This part checks what
 // the user typed; keeping the logins is the host's part (hosting/serverStore.ts in the desktop app,
 // memory in the browser preview). No Electron import.

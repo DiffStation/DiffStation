@@ -1,5 +1,5 @@
-appId: io.github.gitdesk.app # TODO: change when the project has its final name
-productName: GitDesk
+appId: io.github.diffdesk.app
+productName: DiffDesk
 directories:
   buildResources: build
   output: dist
@@ -29,7 +29,7 @@ npmRebuild: false
 publish:
   provider: github
   owner: its-ahsanhabib
-  repo: GitDesk
+  repo: DiffDesk
   releaseType: draft
 # App icons. The design is build/icon.svg; the PNGs and ICO are drawn from it.
 win:
@@ -43,7 +43,7 @@ nsis:
   oneClick: false
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
-  # File Explorer's "Open in GitDesk" (removed again on uninstall).
+  # File Explorer's "Open in DiffDesk" (removed again on uninstall).
   include: build/installer.nsh
 portable:
   artifactName: ${productName}-${version}-${arch}-portable.${ext}

@@ -504,10 +504,10 @@ export interface TerminalState {
 }
 
 const NO_TERMINAL: TerminalState = { open: false, tabs: [], active: null, starting: false, error: null, shells: null }
-// What GitDesk was started with: taken once, even when init() runs twice (StrictMode).
+// What DiffDesk was started with: taken once, even when init() runs twice (StrictMode).
 let launches: Promise<LaunchResult[]> | null = null
-const LAST_REPO_KEY = 'gitdesk.lastRepo'
-const TABS_KEY = 'gitdesk.tabs'
+const LAST_REPO_KEY = 'diffdesk.lastRepo'
+const TABS_KEY = 'diffdesk.tabs'
 
 function savedTabs(): string[] {
   try {
@@ -715,7 +715,7 @@ The repository changed since, so nothing was changed. The undo history was clear
     await get().selectRepo(repo.id)
   }
 
-  /** A folder or task GitDesk was started with (File Explorer, the jump list, a command line). */
+  /** A folder or task DiffDesk was started with (File Explorer, the jump list, a command line). */
   async function handleLaunch(result: LaunchResult): Promise<void> {
     if (result.kind === 'open') await openRepo(result.repo)
     else if (result.kind === 'error') set({ error: result.message })
@@ -885,8 +885,8 @@ The repository changed since, so nothing was changed. The undo history was clear
         const u = await api.checkForUpdates()
         set({ update: u, updateDismissed: null })
         if (!report) return
-        if (u.state === 'up-to-date') set({ notice: `GitDesk ${u.currentVersion} is the newest version.` })
-        else if (u.state === 'error' || u.state === 'unsupported') set({ error: `Couldn’t update GitDesk: ${u.reason}` })
+        if (u.state === 'up-to-date') set({ notice: `DiffDesk ${u.currentVersion} is the newest version.` })
+        else if (u.state === 'error' || u.state === 'unsupported') set({ error: `Couldn’t update DiffDesk: ${u.reason}` })
       } catch (e) {
         set({ error: errorMessage(e) })
       }
@@ -986,7 +986,7 @@ The repository changed since, so nothing was changed. The undo history was clear
       launches ??= api.takeLaunchRequests().catch(() => [])
       const started = await launches
       const repos = await api.listRepos()
-      // A folder GitDesk was started with wins over the one open last time.
+      // A folder DiffDesk was started with wins over the one open last time.
       const opened = started.filter((r) => r.kind === 'open').pop()
       const last = localStorage.getItem(LAST_REPO_KEY)
       const known = new Set(repos.map((r) => r.id))

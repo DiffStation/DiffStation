@@ -1,7 +1,7 @@
 // SSH keys: Git signs in to ssh:// and git@host:owner/repo addresses with a key pair instead of a
-// password. Keys GitDesk creates live in its own folder (the app's data folder), never in ~/.ssh, and
-// only Git in GitDesk uses them; deleting one deletes its files. The user's own keys in ~/.ssh keep
-// working alongside, and keys from other folders can be added. GitDesk gives Git its keys through
+// password. Keys DiffDesk creates live in its own folder (the app's data folder), never in ~/.ssh, and
+// only Git in DiffDesk uses them; deleting one deletes its files. The user's own keys in ~/.ssh keep
+// working alongside, and keys from other folders can be added. DiffDesk gives Git its keys through
 // GIT_SSH_COMMAND, with its own known-hosts file (the global one is still read), unless the user set
 // their own SSH command. No Electron import (the browser preview uses it too).
 import { execFile } from 'node:child_process'
@@ -21,9 +21,9 @@ const AUTOMATIC = ['id_rsa', 'id_ecdsa', 'id_ecdsa_sk', 'id_ed25519', 'id_ed2551
 
 /** The user's own SSH folder: read, never written. */
 export const sshFolder = () => join(homedir(), '.ssh')
-/** Where GitDesk keeps the keys it creates. */
+/** Where DiffDesk keeps the keys it creates. */
 export const ownFolder = () => dataPath('ssh-keys')
-/** The hosts SSH has met through GitDesk (new ones are added here; ~/.ssh/known_hosts is read too). */
+/** The hosts SSH has met through DiffDesk (new ones are added here; ~/.ssh/known_hosts is read too). */
 export const knownHostsFile = () => dataPath('known_hosts')
 
 let added: string[] | null = null
@@ -81,7 +81,7 @@ async function pairsIn(folder: string): Promise<string[]> {
 async function listKeys(): Promise<SshKey[]> {
   const extra = await addedKeys()
   const isAdded = (p: string) => extra.some((x) => samePath(x, p))
-  const own = await Promise.all((await pairsIn(ownFolder())).map((p) => readKey(p, 'gitdesk', true)))
+  const own = await Promise.all((await pairsIn(ownFolder())).map((p) => readKey(p, 'diffdesk', true)))
   const global = await Promise.all(
     (await pairsIn(sshFolder())).map((p) => readKey(p, 'ssh-folder', isAutomatic(p) || isAdded(p)))
   )
@@ -107,7 +107,7 @@ function findOnPath(name: string): string | null {
   return null
 }
 
-/** ssh-keygen: on Windows the one that comes with GitDesk's Git, or Windows' own; elsewhere the system's. */
+/** ssh-keygen: on Windows the one that comes with DiffDesk's Git, or Windows' own; elsewhere the system's. */
 export function findKeygen(): string | null {
   if (process.platform === 'win32') {
     try {
@@ -123,7 +123,7 @@ export function findKeygen(): string | null {
   return findOnPath('ssh-keygen')
 }
 
-/** The user's own SSH command, which GitDesk leaves alone; null when there is none. */
+/** The user's own SSH command, which DiffDesk leaves alone; null when there is none. */
 async function ownCommand(): Promise<string | null> {
   const env = process.env.GIT_SSH_COMMAND?.trim() || process.env.GIT_SSH?.trim()
   if (env) return env
@@ -139,9 +139,9 @@ const slashes = (p: string) => p.replace(/\\/g, '/')
 const shellQuote = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`
 
 /**
- * The SSH command for Git: remember new servers in GitDesk's own known-hosts file (reading the global
+ * The SSH command for Git: remember new servers in DiffDesk's own known-hosts file (reading the global
  * one too), trusting a server's key the first time since nobody is there to answer SSH's question, and
- * offer the keys in use. SSH tries its usual key names only when no key is named, so once GitDesk names
+ * offer the keys in use. SSH tries its usual key names only when no key is named, so once DiffDesk names
  * one, those in ~/.ssh are named too.
  */
 export function sshCommand(keys: Pick<SshKey, 'path' | 'automatic' | 'used'>[], knownHosts: string, globalKnownHosts: string): string {
@@ -180,7 +180,7 @@ export async function sshKeys(): Promise<SshKeys> {
     folder: sshFolder(),
     ownFolder: ownFolder(),
     keys,
-    cannotCreate: findKeygen() ? null : 'ssh-keygen wasn’t found on this computer, so GitDesk can’t create keys. Install OpenSSH, or add a key made elsewhere.',
+    cannotCreate: findKeygen() ? null : 'ssh-keygen wasn’t found on this computer, so DiffDesk can’t create keys. Install OpenSSH, or add a key made elsewhere.',
     ownCommand: own
   }
 }
@@ -194,7 +194,7 @@ function run(file: string, args: string[]): Promise<void> {
   })
 }
 
-/** Create an ed25519 key pair with no passphrase in GitDesk's own folder. */
+/** Create an ed25519 key pair with no passphrase in DiffDesk's own folder. */
 export async function createSshKey(name: string, comment: string): Promise<SshKeys> {
   const file = String(name ?? '').trim()
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(file) || file.endsWith('.pub')) {
@@ -206,9 +206,9 @@ export async function createSshKey(name: string, comment: string): Promise<SshKe
   if (!keygen) throw new Error('ssh-keygen wasn’t found on this computer. Install OpenSSH, or add a key made elsewhere.')
   const folder = ownFolder()
   const path = join(folder, file)
-  if (existsSync(path) || existsSync(`${path}.pub`)) throw new Error(`GitDesk already has a key named ${file}: choose another name.`)
+  if (existsSync(path) || existsSync(`${path}.pub`)) throw new Error(`DiffDesk already has a key named ${file}: choose another name.`)
   await fs.mkdir(folder, { recursive: true, mode: 0o700 })
-  await run(keygen, ['-q', '-t', 'ed25519', '-N', '', '-C', note || 'GitDesk', '-f', path])
+  await run(keygen, ['-q', '-t', 'ed25519', '-N', '', '-C', note || 'DiffDesk', '-f', path])
   return sshKeys()
 }
 
@@ -224,14 +224,14 @@ export async function addSshKey(input: string): Promise<SshKeys> {
   if (!stat?.isFile()) throw new Error(`There is no file ${p}.`)
   const head = (await fs.readFile(p, 'utf8').catch(() => '')).slice(0, 100)
   if (!/-----BEGIN [A-Z ]*PRIVATE KEY-----/.test(head)) throw new Error(`${basename(p)} isn’t a private key file (choose the one without .pub).`)
-  if (!(await readKey(p, 'added', true))) throw new Error(`${basename(p)}.pub is missing next to it: GitDesk needs the public key too.`)
+  if (!(await readKey(p, 'added', true))) throw new Error(`${basename(p)}.pub is missing next to it: DiffDesk needs the public key too.`)
   const list = await addedKeys()
   if (!inFolder(p, ownFolder()) && !isAutomatic(p) && !list.some((x) => samePath(x, p))) await saveAdded([...list, p])
   return sshKeys()
 }
 
 /**
- * Stop using a key. A key GitDesk created (in its own folder) is deleted, both files; any other key is
+ * Stop using a key. A key DiffDesk created (in its own folder) is deleted, both files; any other key is
  * only no longer given to Git, and its files stay.
  */
 export async function removeSshKey(input: string): Promise<SshKeys> {

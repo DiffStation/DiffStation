@@ -11,7 +11,7 @@ import { confirmRemoveRemote } from './RemotesDialog'
 import { ContextMenu } from './ContextMenu'
 import { Icon, type IconName } from './Icon'
 
-const FOLD_KEY = 'gitdesk.sidebar.folded'
+const FOLD_KEY = 'diffdesk.sidebar.folded'
 const loadFolded = (): string[] => {
   try {
     const v = JSON.parse(localStorage.getItem(FOLD_KEY) ?? '[]')

@@ -44,11 +44,11 @@ export function pullTerms(kind: HostKind): { one: string; many: string; prefix: 
     : { one: 'pull request', many: 'pull requests', prefix: '#' }
 }
 
-/** The page where the user creates a token with the scopes GitDesk needs. */
+/** The page where the user creates a token with the scopes DiffDesk needs. */
 export function newTokenUrl(kind: Exclude<HostKind, 'github'>, host: string): string {
   switch (kind) {
     case 'gitlab':
-      return `https://${host}/-/user_settings/personal_access_tokens?name=GitDesk&scopes=api,read_user,write_repository`
+      return `https://${host}/-/user_settings/personal_access_tokens?name=DiffDesk&scopes=api,read_user,write_repository`
     case 'gitea':
       return `https://${host}/user/settings/applications`
     case 'bitbucket':

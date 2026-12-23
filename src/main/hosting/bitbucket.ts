@@ -75,7 +75,7 @@ interface ApiRepo {
 
 function createdOf(r: ApiRepo): CreatedRepo {
   const https = r.links.clone?.find((c) => c.name === 'https')?.href ?? `https://${BITBUCKET_HOST}/${r.full_name}.git`
-  // Without the user name Bitbucket puts in it: GitDesk sends the sign-in itself.
+  // Without the user name Bitbucket puts in it: DiffDesk sends the sign-in itself.
   return { fullName: r.full_name, url: r.links.html.href, cloneUrl: https.replace(/^https:\/\/[^@/]+@/, 'https://') }
 }
 

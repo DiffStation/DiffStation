@@ -1,15 +1,15 @@
-// Browser preview: serves the GitDesk UI at http://localhost:<port> and runs the same Git code
+// Browser preview: serves the DiffDesk UI at http://localhost:<port> and runs the same Git code
 // as the desktop app behind a small JSON API. For development and demos; the real app is Electron.
 //
 //   npm run web            (PORT=5199 by default)
 //
 // GitHub features (pull requests, your repositories) need a token, since sign-in is desktop-only:
-//   GITDESK_GITHUB_TOKEN=<token> npm run web
-// GITDESK_GITHUB_API_URL points them at another API server (default https://api.github.com), e.g. a test double.
+//   DIFFDESK_GITHUB_TOKEN=<token> npm run web
+// DIFFDESK_GITHUB_API_URL points them at another API server (default https://api.github.com), e.g. a test double.
 //
 // Security: this server can run Git on your repositories, so it only listens on 127.0.0.1,
 // checks the Host header (DNS rebinding), and requires same-origin requests carrying a custom
-// `X-GitDesk` header, which another website cannot send without a CORS preflight we never grant.
+// `X-DiffDesk` header, which another website cannot send without a CORS preflight we never grant.
 import { pdfjsAssets } from '../build/pdfjsAssets'
 import { setGitCredentials } from '../main/git/credentials'
 import { gitServerSession, serverCredential, withSession, type GitServerSession } from '../main/git/servers'
@@ -40,11 +40,11 @@ const ROOT = resolve(__dirname, '../..')
 const ALLOWED_HOSTS = new Set([`127.0.0.1:${PORT}`, `localhost:${PORT}`])
 const ALLOWED_ORIGINS = new Set([...ALLOWED_HOSTS].map((h) => `http://${h}`))
 
-// GITDESK_PREVIEW_DATA_DIR: another folder, e.g. for a second preview server running tests.
-setDataDir(process.env.GITDESK_PREVIEW_DATA_DIR?.trim() || join(homedir(), '.config', 'gitdesk-web-preview'))
+// DIFFDESK_PREVIEW_DATA_DIR: another folder, e.g. for a second preview server running tests.
+setDataDir(process.env.DIFFDESK_PREVIEW_DATA_DIR?.trim() || join(homedir(), '.config', 'diffdesk-web-preview'))
 void loadSshKeys()
-// GITDESK_KICAD_CLI: use this kicad-cli (or 'none': no KiCad), e.g. in tests.
-setKicadOverride(process.env.GITDESK_KICAD_CLI ?? null)
+// DIFFDESK_KICAD_CLI: use this kicad-cli (or 'none': no KiCad), e.g. in tests.
+setKicadOverride(process.env.DIFFDESK_KICAD_CLI ?? null)
 
 const eventClients = new Set<ServerResponse>()
 
@@ -58,17 +58,17 @@ const previewUpdateStatus: UpdateStatus = {
 }
 
 // GitHub with a token from the environment (there is no sign-in in the preview).
-const githubToken = process.env.GITDESK_GITHUB_TOKEN?.trim() || null
-const githubApiBase = process.env.GITDESK_GITHUB_API_URL?.trim() || GITHUB_API
+const githubToken = process.env.DIFFDESK_GITHUB_TOKEN?.trim() || null
+const githubApiBase = process.env.DIFFDESK_GITHUB_API_URL?.trim() || GITHUB_API
 let githubLogin = ''
 // GitHub Enterprise Server: signed in from Settings (kept in memory only), or from the environment:
-//   GITDESK_GHE_SERVER=github.example.com GITDESK_GHE_TOKEN=<token> npm run web
-// GITDESK_GHE_API_URL points it at another API address (e.g. a test double).
-const gheApiBase = process.env.GITDESK_GHE_API_URL?.trim() || undefined
+//   DIFFDESK_GHE_SERVER=github.example.com DIFFDESK_GHE_TOKEN=<token> npm run web
+// DIFFDESK_GHE_API_URL points it at another API address (e.g. a test double).
+const gheApiBase = process.env.DIFFDESK_GHE_API_URL?.trim() || undefined
 let enterprise: { account: GitHubAccount; token: string } | null = null
 const enterpriseReady = (async () => {
-  const server = process.env.GITDESK_GHE_SERVER?.trim()
-  const token = process.env.GITDESK_GHE_TOKEN?.trim()
+  const server = process.env.DIFFDESK_GHE_SERVER?.trim()
+  const token = process.env.DIFFDESK_GHE_TOKEN?.trim()
   if (!server || !token) return
   try {
     await enterpriseSignIn(server, token)
@@ -83,9 +83,9 @@ async function enterpriseSignIn(server: string, token: string): Promise<GitHubAc
   return account
 }
 
-// GitLab, Gitea and Bitbucket: signed in from Settings (kept in memory only). GITDESK_HOST_API_URL
+// GitLab, Gitea and Bitbucket: signed in from Settings (kept in memory only). DIFFDESK_HOST_API_URL
 // sends their API calls to another address instead of https://<host> (e.g. a test double).
-const hostApiOrigin = process.env.GITDESK_HOST_API_URL?.trim() || undefined
+const hostApiOrigin = process.env.DIFFDESK_HOST_API_URL?.trim() || undefined
 let hostSessions: HostSession[] = []
 let serverSessions: GitServerSession[] = []
 const fetchFn = (url: string, init: { method?: string; headers: Record<string, string>; body?: string }) => fetch(url, init)
@@ -146,8 +146,8 @@ const core = createCore({
     const data = `event: terminal\ndata: ${JSON.stringify(event)}\n\n`
     for (const client of eventClients) client.write(data)
   },
-  // GITDESK_PREVIEW_PTY=script: util-linux's script(1) instead of node-pty (Linux, for testing).
-  ptySpawner: () => (process.env.GITDESK_PREVIEW_PTY === 'script' ? scriptSpawner : nodePtySpawner()),
+  // DIFFDESK_PREVIEW_PTY=script: util-linux's script(1) instead of node-pty (Linux, for testing).
+  ptySpawner: () => (process.env.DIFFDESK_PREVIEW_PTY === 'script' ? scriptSpawner : nodePtySpawner()),
   appVersion: () => (JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as { version: string }).version,
   async trash(path) {
     if (process.platform !== 'linux') throw new Error('Moving files to the trash is only supported on Linux in the browser preview.')
@@ -155,7 +155,7 @@ const core = createCore({
   }
 })
 
-// Starting with a folder: GITDESK_PREVIEW_OPEN=<folder> plays `GitDesk <folder>` (for testing).
+// Starting with a folder: DIFFDESK_PREVIEW_OPEN=<folder> plays `DiffDesk <folder>` (for testing).
 const launcher = new Launcher(
   (path) => core.addRepoAt(path),
   (result) => {
@@ -163,11 +163,11 @@ const launcher = new Launcher(
     for (const client of eventClients) client.write(data)
   }
 )
-if (process.env.GITDESK_PREVIEW_OPEN) launcher.request(parseLaunchArgs(['gitdesk', process.env.GITDESK_PREVIEW_OPEN], process.cwd()))
+if (process.env.DIFFDESK_PREVIEW_OPEN) launcher.request(parseLaunchArgs(['diffdesk', process.env.DIFFDESK_PREVIEW_OPEN], process.cwd()))
 
-// GITDESK_PREVIEW_WINDOWS=1 pretends to be Windows with an in-memory registry, so the Windows
+// DIFFDESK_PREVIEW_WINDOWS=1 pretends to be Windows with an in-memory registry, so the Windows
 // settings can be tried here (for testing). The commands reg.exe would get are logged.
-const pretendWindows = process.env.GITDESK_PREVIEW_WINDOWS === '1'
+const pretendWindows = process.env.DIFFDESK_PREVIEW_WINDOWS === '1'
 const pretendRegistry = new Map<string, string>()
 const regLog: string[][] = []
 const pretendReg: RegRunner = async (args) => {
@@ -238,7 +238,7 @@ const handlers: Record<keyof AppApi, (...args: never[]) => Promise<unknown>> = {
   async setExplorerMenu(enabled: boolean) {
     if (!pretendWindows) throw new Error('The File Explorer menu is only on Windows.')
     if (typeof enabled !== 'boolean') throw new Error('Invalid setting')
-    await setExplorerMenu(pretendReg, enabled, 'C:\\Program Files\\GitDesk\\GitDesk.exe', [])
+    await setExplorerMenu(pretendReg, enabled, 'C:\\Program Files\\DiffDesk\\DiffDesk.exe', [])
     return previewIntegration()
   },
   enterpriseAccount: async () => {
@@ -253,7 +253,7 @@ const handlers: Record<keyof AppApi, (...args: never[]) => Promise<unknown>> = {
   async githubRepos() {
     await enterpriseReady
     if (!githubClient() && !enterprise && !hostSessions.length) {
-      throw new Error('Listing your repositories needs GITDESK_GITHUB_TOKEN (or another account signed in from Settings) in the browser preview.')
+      throw new Error('Listing your repositories needs DIFFDESK_GITHUB_TOKEN (or another account signed in from Settings) in the browser preview.')
     }
     return listAllRepos(
       [githubClient(), enterprise ? githubClient(enterprise.account.host) : null],
@@ -324,7 +324,7 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, method: stri
   }
   if (
     req.method !== 'POST' ||
-    req.headers['x-gitdesk'] !== '1' ||
+    req.headers['x-diffdesk'] !== '1' ||
     !req.headers['content-type']?.startsWith('application/json')
   ) {
     sendJson(res, 403, { error: 'Forbidden' })
@@ -369,7 +369,7 @@ async function main(): Promise<void> {
   })
 
   httpServer.listen(PORT, '127.0.0.1', () => {
-    console.log(`\n  GitDesk browser preview: http://localhost:${PORT}\n`)
+    console.log(`\n  DiffDesk browser preview: http://localhost:${PORT}\n`)
   })
 }
 
