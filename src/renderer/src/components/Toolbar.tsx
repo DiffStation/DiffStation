@@ -70,9 +70,18 @@ export function Toolbar() {
         <AppLogo />
       </span>
       <div className="toolbar-group repo-crumbs">
-        <span className="crumb-icon" aria-hidden>
+        <button
+          type="button"
+          className="crumb-icon"
+          disabled={!repoId}
+          title={repoPath ? `Open the repository's folder\n${repoPath}` : 'No repository open'}
+          aria-label="Open the repository's folder"
+          onClick={() => {
+            if (repoId) void api.openInFileManager(repoId).catch((e: unknown) => useStore.getState().setError(e instanceof Error ? e.message : String(e)))
+          }}
+        >
           <Icon name="repo" />
-        </span>
+        </button>
         {/* Rebuilt whenever the open repository changes, however it changed (a tab, Ctrl+Tab, a
             closed tab, a launch request), so it can never keep showing the previous repository. */}
         <select
