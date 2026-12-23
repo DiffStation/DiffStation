@@ -9,17 +9,19 @@ export function AppLogo({ size = 28 }: { size?: number }) {
         </linearGradient>
       </defs>
       <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#app-logo-bg)" stroke="#3a4160" strokeWidth="4" />
-      <path d="M96 96 A38 38 0 1 0 108 128" fill="none" stroke="#fff" strokeWidth="16" />
-      <circle cx="96" cy="96" r="8" fill="#fff" />
-      <path d="M168 84 H178 A44 44 0 0 1 178 172 H168" fill="none" stroke="#fff" strokeWidth="16" strokeLinecap="round" strokeLinejoin="round" />
-      <g fill="none" strokeWidth="12" strokeLinecap="round">
-        <path d="M76 128 H124" stroke="#a9b4ff" />
-        <path d="M122 128 C146 128 142 84 162 84" stroke="#5fd39a" />
-        <path d="M122 128 C146 128 142 172 162 172" stroke="#f2a65a" />
+      <g transform="translate(-5 0)">
+        <g fill="none" strokeLinecap="round" strokeWidth="14">
+          <path d="M54 74 V182" stroke="#a9b4ff" />
+          <path d="M54 74 H72 A54 54 0 0 1 126 128" stroke="#5fd39a" />
+          <path d="M126 128 A54 54 0 0 1 72 182 H54" stroke="#f2a65a" />
+          <path d="M208 74 H170 L154 90 V112 L170 128 H192 L208 144 V166 L192 182 H154" stroke="#5fd39a" strokeLinejoin="round" />
+        </g>
+        <circle cx="54" cy="74" r="10" fill="#a9b4ff" />
+        <circle cx="54" cy="182" r="10" fill="#a9b4ff" />
+        <circle cx="126" cy="128" r="9" fill="#232838" stroke="#5fd39a" strokeWidth="6" />
+        <circle cx="208" cy="74" r="10" fill="#232838" stroke="#5fd39a" strokeWidth="7" />
+        <circle cx="154" cy="182" r="10" fill="#232838" stroke="#f2a65a" strokeWidth="7" />
       </g>
-      <circle cx="74" cy="128" r="11" fill="#232838" stroke="#a9b4ff" strokeWidth="8" />
-      <circle cx="164" cy="84" r="11" fill="#5fd39a" />
-      <circle cx="164" cy="172" r="11" fill="#f2a65a" />
     </svg>
   )
 }
