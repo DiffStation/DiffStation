@@ -1,7 +1,7 @@
 name: build
 
 # Every push to main and every pull request: check, build and package for Windows, Linux and
-# macOS (Apple Silicon and Intel). The packages are kept as the run's artifacts for 30 days
+# macOS (Apple Silicon and Intel). The packages are kept as the run's artifacts for 3 days
 # (Actions → the run → Artifacts). Releases are made by release.yml from a tag.
 
 on:
@@ -59,4 +59,6 @@ jobs:
             dist/*.dmg
             dist/*.zip
           if-no-files-found: error
-          retention-days: 30
+          # Kept briefly: each run's packages are about 1 GB, and private repositories have little
+          # artifact storage (a full quota makes every upload fail). Releases keep their own copies.
+          retention-days: 3

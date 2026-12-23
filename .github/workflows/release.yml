@@ -109,3 +109,5 @@ jobs:
             dist/*.zip
             dist/*.yml
           if-no-files-found: error
+          # The release has the files; these are only a shortcut, kept briefly to save storage.
+          retention-days: 3
