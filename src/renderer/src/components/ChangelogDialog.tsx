@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ChangelogRange, HostKind } from '../../../shared/api'
-import { formatChangelog, type ChangelogOptions } from '../changelog'
+import { changelogDates, changelogFileName, formatChangelog, type ChangelogOptions } from '../changelog'
 import { errorMessage, useStore } from '../store'
 
 /** Where a hosted repository shows one commit (the id goes after it). */
@@ -8,12 +8,6 @@ function commitUrl(h: { kind: HostKind; host: string; owner: string; name: strin
   if (!h) return null
   const base = `https://${h.host}/${h.owner}/${h.name}`
   return h.kind === 'gitlab' ? `${base}/-/commit/` : h.kind === 'bitbucket' ? `${base}/commits/` : `${base}/commit/`
-}
-
-/** Today's date as 2026-12-22. */
-const today = () => {
-  const d = new Date()
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
 /**
@@ -24,6 +18,7 @@ export function ChangelogDialog() {
   const repoId = useStore((s) => s.repoId)
   const start = useStore((s) => s.changelogFrom)
   const remotes = useStore((s) => s.remotes)
+  const repoName = useStore((s) => s.repos.find((r) => r.id === s.repoId)?.name ?? 'repository')
   const { setDialog } = useStore.getState()
   const ref = useRef<HTMLDialogElement>(null)
 
@@ -81,7 +76,8 @@ export function ChangelogDialog() {
     }
   }, [repoId, from, to, merges])
 
-  const autoTitle = `${to.trim() === 'HEAD' || !to.trim() ? 'Unreleased' : to.trim()} (${today()})`
+  const dates = useMemo(() => changelogDates(range?.commits ?? []), [range])
+  const autoTitle = `${repoName} changelog from ${dates.first} to ${dates.last}`
   const hosted = remotes?.find((r) => r.name === 'upstream')?.hosted ?? remotes?.find((r) => r.name === 'origin')?.hosted ?? remotes?.find((r) => r.hosted)?.hosted
   const text = useMemo(
     () => (range ? formatChangelog(range.commits, { ...options, title: title ?? autoTitle, commitUrl: commitUrl(hosted) }) : ''),
@@ -95,7 +91,7 @@ export function ChangelogDialog() {
       <input type="checkbox" checked={options[key]} onChange={(e) => setOptions({ ...options, [key]: e.target.checked })} /> {label}
     </label>
   )
-  const fileName = `CHANGELOG-${(to.trim() === 'HEAD' ? 'unreleased' : to.trim()).replace(/[^\w.-]+/g, '-')}.${options.format === 'markdown' ? 'md' : 'txt'}`
+  const fileName = changelogFileName(repoName, dates, options.format === 'markdown' ? 'md' : 'txt')
   const n = range?.commits.length ?? 0
 
   return (

@@ -110,3 +110,21 @@ export function formatChangelog(commits: ChangelogCommit[], o: ChangelogOptions)
   }
   return lines.join('\n').replace(/\n+$/, '\n')
 }
+
+/** The dates of the oldest and the newest commit listed (today for both when there are none). */
+export function changelogDates(commits: { timestamp: number }[]): { first: string; last: string } {
+  if (commits.length === 0) return { first: ymd(Date.now()), last: ymd(Date.now()) }
+  let lo = Infinity
+  let hi = -Infinity
+  for (const c of commits) {
+    lo = Math.min(lo, c.timestamp)
+    hi = Math.max(hi, c.timestamp)
+  }
+  return { first: ymd(lo), last: ymd(hi) }
+}
+
+/** "<repository>_changelog_<first date>_to_<last date>.md", safe as a file name everywhere. */
+export function changelogFileName(repo: string, dates: { first: string; last: string }, ext: 'md' | 'txt'): string {
+  const name = repo.trim().replace(/[^\w.-]+/g, '_').replace(/^[._]+|_+$/g, '') || 'repository'
+  return `${name}_changelog_${dates.first}_to_${dates.last}.${ext}`
+}
