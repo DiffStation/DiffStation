@@ -5807,6 +5807,85 @@ button.tool-more {
   background: #9aa0aa;
 }
 
+/* EasyEDA: the same viewer, with a sheet/board picker and the parts that changed */
+.eda-docs {
+  max-width: 280px;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+.eda-parts {
+  border-top: 1px solid var(--line);
+  background: var(--bg-2);
+  font-size: 12px;
+}
+.eda-parts > summary {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  padding: 5px 10px;
+  cursor: pointer;
+  list-style: none;
+}
+.eda-parts > summary::-webkit-details-marker {
+  display: none;
+}
+.eda-parts > summary::before {
+  content: '▸';
+  color: var(--text-dim, inherit);
+  transition: transform 0.1s;
+}
+.eda-parts[open] > summary::before {
+  transform: rotate(90deg);
+}
+.eda-part-list {
+  list-style: none;
+  margin: 0;
+  padding: 0 6px 6px;
+  max-height: 180px;
+  overflow: auto;
+}
+.eda-part {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  padding: 3px 6px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.eda-part:hover,
+.eda-part:focus-visible {
+  background: var(--bg-3);
+}
+.eda-part .muted {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.eda-part-tag {
+  flex: none;
+  width: 58px;
+  font-size: 11px;
+  text-transform: capitalize;
+}
+.eda-part-tag.added {
+  color: var(--add);
+}
+.eda-part-tag.removed {
+  color: var(--del);
+}
+.eda-part-tag.changed,
+.eda-part-tag.moved {
+  color: var(--mod);
+}
+
 /* Compare: picking a side from any branch's commits */
 .compare-side {
   display: flex;

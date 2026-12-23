@@ -688,6 +688,49 @@ export type KicadRender =
   | { status: 'lfs'; size: number }
   | { status: 'missing' }
 
+/** A part placed on an EasyEDA sheet or board, for the list of changed parts. */
+export interface EdaPart {
+  /** Designator, e.g. R12 (or the part's own id when it has none). */
+  ref: string
+  value: string
+  footprint: string
+  /** Where it is, mm. */
+  x: number
+  y: number
+  rot: number
+  side: 'top' | 'bottom' | null
+}
+
+/** One sheet or board of an EasyEDA file, drawn by GitDesk. */
+export interface EdaDocument {
+  /** Stays the same from version to version (the file's own id, else its name). */
+  id: string
+  name: string
+  kind: 'sch' | 'pcb'
+  /** Every layer's SVG covers this page (mm). */
+  page: { w: number; h: number }
+  /** What to frame: the board outline, or everything drawn (mm, page coordinates). */
+  bounds: { x: number; y: number; w: number; h: number } | null
+  /** Bottom of the stack first; a sheet has one. Names as KiCad's (F.Cu, Edge.Cuts…), labels as EasyEDA's. */
+  layers: KicadLayer[]
+  parts: EdaPart[]
+}
+
+/** One version of an EasyEDA Standard (.json) or Pro (.epro) file. */
+export type EdaRender =
+  | {
+      status: 'ok'
+      format: 'standard' | 'pro'
+      size: number
+      documents: EdaDocument[]
+      /** What couldn't be drawn, said once (e.g. a part whose symbol isn't in the project). */
+      notes: string[]
+    }
+  | { status: 'error'; message: string }
+  | { status: 'too-large'; size: number }
+  | { status: 'lfs'; size: number }
+  | { status: 'missing' }
+
 /** One version of an image in a diff, read for the image viewer. */
 export type ImageBlob =
   | { status: 'ok'; size: number; /** The file's bytes, base64. */ data: string }
@@ -1315,6 +1358,8 @@ export interface GitDesktopApi {
   kicadRender(repoId: string, oid: string, path: string, force?: boolean): Promise<KicadRender>
   /** The KiCad in use; with again, look for it again (after installing it). */
   kicadInfo(again?: boolean): Promise<KicadInfo>
+  /** A version of an EasyEDA schematic or board (Standard .json, Pro .epro), drawn by GitDesk. Over 20 MB only with force. */
+  easyedaRender(repoId: string, oid: string, path: string, force?: boolean): Promise<EdaRender>
   /** One commit's change to one file. Pass oldPath for a rename. */
   fileDiff(repoId: string, sha: string, path: string, oldPath: string | null): Promise<string>
   /** Blame the working-copy file (rev null) or the file as of a commit. */
@@ -1538,6 +1583,7 @@ export const API_METHODS = [
   'imageBlob',
   'kicadRender',
   'kicadInfo',
+  'easyedaRender',
   'fileDiff',
   'blame',
   'stashes',

@@ -98,6 +98,11 @@ const BY_EXT: Record<string, Entry> = {
   exe: ['EXE', 'Windows program', 0],
   dll: ['DLL', 'Windows library', 0],
   wasm: ['WASM', 'WebAssembly', 255],
+  epro: ['EDA', 'EasyEDA Pro project', 205],
+  esch: ['SCH', 'EasyEDA Pro schematic', 205],
+  epcb: ['PCB', 'EasyEDA Pro board', 145],
+  esym: ['SYM', 'EasyEDA Pro symbol', 205],
+  efoo: ['FOOT', 'EasyEDA Pro footprint', 145],
   nsh: ['NSIS', 'NSIS script', 0],
   nsi: ['NSIS', 'NSIS script', 0]
 }

@@ -5,38 +5,44 @@
 // are textures put together on the GPU, which also gives the overlay: both versions in one view, red
 // what only the version before has, green what only the version after has. Without WebGL the layers
 // are stacked pictures, and there is no overlay.
+// EasyEDA files (source 'easyeda') go through the same viewer: GitDesk draws them itself, a file can
+// hold several sheets and boards (picked above the drawing), and the parts that changed are listed.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
-import type { KicadLayer, KicadRender } from '../../../shared/api'
+import type { EdaDocument, EdaPart, EdaRender, KicadLayer, KicadRender } from '../../../shared/api'
 import { formatSize } from '../fileType'
 import { errorMessage } from '../store'
 import { usePref, type ImageFile, sideName } from './ImageDiff'
 import { KicadGl, rasterize, type LayerDraw, type MmRect, type PaneFrame } from './kicadGl'
 import { isKicadBoard } from './kicadFiles'
+import { easyedaBoardByName } from './easyedaFiles'
 
 type Side = 'before' | 'after'
 type Mode = 'side' | 'swipe' | 'overlay'
 type Backdrop = 'dark' | 'light'
-type Loaded = { state: 'loading' } | { state: 'failed'; message: string } | KicadRender
+type Source = 'kicad' | 'easyeda'
+type AnyRender = KicadRender | EdaRender
+type Loaded = { state: 'loading' } | { state: 'failed'; message: string } | AnyRender
 type Ok = Extract<KicadRender, { status: 'ok' }>
+type EdaOk = Extract<EdaRender, { status: 'ok' }>
 
 
 // ---------------------------------------------------------------- loading
 
 /** Drawn versions by repository and blob id (a blob never changes); the oldest are let go. */
-const cache = new Map<string, KicadRender>()
+const cache = new Map<string, AnyRender>()
 const CACHE_MAX = 30
 /** Bumped when the user asks to look for KiCad again, so every viewer loads again. */
 let generation = 0
 const listeners = new Set<() => void>()
 
-function remember(key: string, value: KicadRender): void {
+function remember(key: string, value: AnyRender): void {
   cache.delete(key)
   if (value.status === 'ok') cache.set(key, value)
   while (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value!)
 }
 
-function useKicadVersion(repoId: string, oid: string | undefined, path: string): [Loaded | null, () => void] {
-  const key = `${repoId}:${oid}`
+function useVersion(source: Source, repoId: string, oid: string | undefined, path: string): [Loaded | null, () => void] {
+  const key = `${source}:${repoId}:${oid}`
   const [loaded, setLoaded] = useState<Loaded | null>(() => (oid ? (cache.get(key) ?? { state: 'loading' }) : null))
   const [force, setForce] = useState(false)
   const [gen, setGen] = useState(generation)
@@ -53,7 +59,7 @@ function useKicadVersion(repoId: string, oid: string | undefined, path: string):
     if (hit && !force) return setLoaded(hit)
     let live = true
     setLoaded({ state: 'loading' })
-    window.api.kicadRender(repoId, oid, path, force).then(
+    ;(source === 'easyeda' ? window.api.easyedaRender(repoId, oid, path, force) : window.api.kicadRender(repoId, oid, path, force)).then(
       (r) => {
         remember(key, r)
         if (live) setLoaded(r)
@@ -63,7 +69,7 @@ function useKicadVersion(repoId: string, oid: string | undefined, path: string):
     return () => {
       live = false
     }
-  }, [repoId, oid, path, key, force, gen])
+  }, [source, repoId, oid, path, key, force, gen])
   return [loaded, () => setForce(true)]
 }
 
@@ -71,6 +77,82 @@ async function lookAgain(): Promise<void> {
   await window.api.kicadInfo(true)
   generation++
   for (const on of listeners) on()
+}
+
+// ---------------------------------------------------------------- EasyEDA: documents and parts
+
+/** One sheet or board of an EasyEDA file as the viewer shows it (what a KiCad export gives). */
+function asOk(r: EdaOk | null, doc: EdaDocument | undefined): Ok | null {
+  if (!r || !doc) return null
+  return { status: 'ok', kind: doc.kind, kicad: '', size: r.size, page: doc.page, bounds: doc.bounds, layers: doc.layers }
+}
+
+type DocState = 'changed' | 'same' | 'added' | 'removed' | 'only'
+interface DocEntry {
+  id: string
+  name: string
+  kind: 'sch' | 'pcb'
+  state: DocState
+}
+
+/** Every sheet and board either version has, in the file's order (the newer version's first). */
+function docEntries(a: EdaOk | null, b: EdaOk | null, both: boolean): DocEntry[] {
+  const out: DocEntry[] = []
+  for (const d of [...(b?.documents ?? []), ...(a?.documents ?? [])]) {
+    if (out.some((o) => o.id === d.id)) continue
+    const x = a?.documents.find((o) => o.id === d.id)
+    const y = b?.documents.find((o) => o.id === d.id)
+    const same = x && y && x.layers.length === y.layers.length && x.layers.every((l, i) => l.name === y.layers[i].name && l.hash === y.layers[i].hash)
+    out.push({ id: d.id, name: d.name, kind: d.kind, state: !both ? 'only' : !x ? 'added' : !y ? 'removed' : same ? 'same' : 'changed' })
+  }
+  return out
+}
+
+type PartChange = 'added' | 'removed' | 'moved' | 'changed'
+interface PartRow {
+  ref: string
+  change: PartChange
+  before?: EdaPart
+  after?: EdaPart
+  /** What changed, said shortly. */
+  detail: string
+}
+
+/** Parts added, removed, changed (value, footprint) or moved (place, angle, side), by designator. */
+function partChanges(a: EdaPart[], b: EdaPart[]): PartRow[] {
+  const byRef = (list: EdaPart[]) => {
+    const m = new Map<string, EdaPart>()
+    for (const p of list) if (!m.has(p.ref)) m.set(p.ref, p)
+    return m
+  }
+  const before = byRef(a)
+  const after = byRef(b)
+  const out: PartRow[] = []
+  const mm = (v: number) => `${Math.round(v * 100) / 100} mm`
+  for (const [ref, x] of before) {
+    const y = after.get(ref)
+    if (!y) {
+      out.push({ ref, change: 'removed', before: x, detail: [x.value, x.footprint].filter(Boolean).join(' · ') })
+      continue
+    }
+    const what: string[] = []
+    if (x.value !== y.value) what.push(`value ${x.value || '—'} → ${y.value || '—'}`)
+    if (x.footprint !== y.footprint) what.push(`footprint ${x.footprint || '—'} → ${y.footprint || '—'}`)
+    if (what.length) {
+      out.push({ ref, change: 'changed', before: x, after: y, detail: what.join(', ') })
+      continue
+    }
+    const moved: string[] = []
+    const dist = Math.hypot(x.x - y.x, x.y - y.y)
+    if (dist > 0.005) moved.push(`moved ${mm(dist)}`)
+    const turn = ((((y.rot - x.rot) % 360) + 540) % 360) - 180
+    if (Math.abs(turn) > 0.01) moved.push(`turned ${Math.round(turn * 10) / 10}°`)
+    if (x.side !== y.side && y.side) moved.push(`to the ${y.side}`)
+    if (moved.length) out.push({ ref, change: 'moved', before: x, after: y, detail: moved.join(', ') })
+  }
+  for (const [ref, y] of after) if (!before.has(ref)) out.push({ ref, change: 'added', after: y, detail: [y.value, y.footprint].filter(Boolean).join(' · ') })
+  const order: Record<PartChange, number> = { added: 0, removed: 1, changed: 2, moved: 3 }
+  return out.sort((p, q) => order[p.change] - order[q.change] || p.ref.localeCompare(q.ref, undefined, { numeric: true }))
 }
 
 // ---------------------------------------------------------------- pictures
@@ -143,23 +225,49 @@ interface Props {
   onExpand?(): void
   onShowText?(): void
   extra?: ReactNode
+  /** Who draws it: the user's KiCad, or GitDesk from an EasyEDA file. */
+  source?: Source
 }
 
-export default function KicadDiff({ repoId, file, fill = false, wheelZoom = false, title = false, onExpand, onShowText, extra }: Props) {
-  const board = isKicadBoard(file.path)
-  const [before, loadBefore] = useKicadVersion(repoId, file.oldOid, file.path)
-  const [after, loadAfter] = useKicadVersion(repoId, file.newOid, file.path)
+export default function KicadDiff({ repoId, file, fill = false, wheelZoom = false, title = false, onExpand, onShowText, extra, source = 'kicad' }: Props) {
+  const eda = source === 'easyeda'
+  const [before, loadBefore] = useVersion(source, repoId, file.oldOid, file.path)
+  const [after, loadAfter] = useVersion(source, repoId, file.newOid, file.path)
   const both = !!file.oldOid && !!file.newOid
-  const [prefMode, setMode] = usePref<Mode>('gitdesk.kicadDiff.mode', ['side', 'swipe', 'overlay'], 'side')
+
+  // EasyEDA: which sheet or board is shown (one that changed, at first).
+  const edaOk = (l: Loaded | null) => (eda && l && 'status' in l && l.status === 'ok' ? (l as EdaOk) : null)
+  const edaBefore = edaOk(before)
+  const edaAfter = edaOk(after)
+  const docs = useMemo(() => (eda ? docEntries(edaBefore, edaAfter, both) : []), [eda, edaBefore, edaAfter, both])
+  const [pickedDoc, setPickedDoc] = useState<string | null>(null)
+  const docId = docs.some((d) => d.id === pickedDoc) ? pickedDoc! : (docs.find((d) => d.state !== 'same')?.id ?? docs[0]?.id ?? null)
+  const docBefore = edaBefore?.documents.find((d) => d.id === docId)
+  const docAfter = edaAfter?.documents.find((d) => d.id === docId)
+  const shownDoc = docs.find((d) => d.id === docId)
+  const board = eda ? (shownDoc ? shownDoc.kind === 'pcb' : easyedaBoardByName(file.path)) : isKicadBoard(file.path)
+  const [prefMode, setMode] = usePref<Mode>(eda ? 'gitdesk.easyedaDiff.mode' : 'gitdesk.kicadDiff.mode', ['side', 'swipe', 'overlay'], 'side')
   const mode: Mode = both ? prefMode : 'side'
-  const [backdrop, setBackdrop] = usePref<Backdrop>(board ? 'gitdesk.kicadDiff.boardBackdrop' : 'gitdesk.kicadDiff.sheetBackdrop', ['dark', 'light'], board ? 'dark' : 'light')
+  const [backdrop, setBackdrop] = usePref<Backdrop>(
+    `gitdesk.${eda ? 'easyedaDiff' : 'kicadDiff'}.${board ? 'boardBackdrop' : 'sheetBackdrop'}`,
+    ['dark', 'light'],
+    board ? 'dark' : 'light'
+  )
   const [swipe, setSwipe] = useState(0.5)
   const [view, setView] = useState<View>({ zoom: 1, x: 0, y: 0, fit: true })
   const stage = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState({ w: 0, h: 0 })
 
-  const okBefore = before && 'status' in before && before.status === 'ok' ? before : null
-  const okAfter = after && 'status' in after && after.status === 'ok' ? after : null
+  // The drawings shown: a KiCad export, or the chosen sheet or board of an EasyEDA file.
+  const okBefore = useMemo<Ok | null>(
+    () => (eda ? asOk(edaBefore, docBefore) : before && 'status' in before && before.status === 'ok' ? (before as Ok) : null),
+    [eda, edaBefore, docBefore, before]
+  )
+  const okAfter = useMemo<Ok | null>(
+    () => (eda ? asOk(edaAfter, docAfter) : after && 'status' in after && after.status === 'ok' ? (after as Ok) : null),
+    [eda, edaAfter, docAfter, after]
+  )
+  const parts = useMemo(() => (eda && both && docBefore && docAfter ? partChanges(docBefore.parts, docAfter.parts) : []), [eda, both, docBefore, docAfter])
 
   // One crop for both versions: the board outlines (or pages) of both, with a margin.
   const box = useMemo<Box | null>(() => {
@@ -211,11 +319,11 @@ export default function KicadDiff({ repoId, file, fill = false, wheelZoom = fals
   }, [okBefore, okAfter, both])
   const changed = layers.filter((l) => l.changed)
   const [shownLayers, setShownLayers] = useState<Set<string> | null>(null)
-  // A new file: the usual layers, fitted.
+  // A new file (or another sheet or board of it): the usual layers, fitted.
   useEffect(() => {
     setShownLayers(null)
     setView({ zoom: 1, x: 0, y: 0, fit: true })
-  }, [file.path, file.oldOid, file.newOid])
+  }, [file.path, file.oldOid, file.newOid, docId])
   const visible = shownLayers ?? new Set(layers.filter((l) => usual(l.name)).map((l) => l.name))
   const usualSet = () => new Set(layers.filter((l) => usual(l.name)).map((l) => l.name))
   const toggle = (name: string) =>
@@ -445,6 +553,14 @@ export default function KicadDiff({ repoId, file, fill = false, wheelZoom = fals
     setView({ zoom, x: px - (px - current.x) * f, y: py - (py - current.y) * f, fit: false })
   }
   const fit = () => setView((v) => ({ ...v, fit: true }))
+  /** Zoom in on a point of the drawing (mm, page coordinates): a part in the list. */
+  const focus = (x: number, y: number) => {
+    if (!box) return
+    const zoom = Math.max(current.zoom, 4)
+    const sc = fitScale * zoom
+    setView({ zoom, x: (box.w * sc) / 2 - (x - box.x) * sc, y: (box.h * sc) / 2 - (y - box.y) * sc, fit: false })
+    stage.current?.focus()
+  }
   const pan = (dx: number, dy: number) => setView({ ...current, x: current.x + dx, y: current.y + dy, fit: false })
 
   const wheel = useRef({ wheelZoom, zoomBy })
@@ -508,9 +624,11 @@ export default function KicadDiff({ repoId, file, fill = false, wheelZoom = fals
   const problem = (side: Side): ReactNode | null => {
     const l = side === 'before' ? before : after
     if (!l) return null
-    if ('state' in l) return l.state === 'loading' ? `Drawing the ${what} with KiCad…` : `Couldn’t draw this version: ${l.message}`
+    if ('state' in l) return l.state === 'loading' ? (eda ? 'Reading the EasyEDA file…' : `Drawing the ${what} with KiCad…`) : `Couldn’t draw this version: ${l.message}`
     switch (l.status) {
       case 'ok':
+        // An EasyEDA file without this sheet or board (added or removed in the other version).
+        if (eda && !(side === 'before' ? docBefore : docAfter) && docs.length) return `This ${what} isn’t in this version.`
         return null
       case 'no-kicad':
         return (
@@ -538,7 +656,7 @@ export default function KicadDiff({ repoId, file, fill = false, wheelZoom = fals
       case 'missing':
         return 'This version isn’t available any more.'
       case 'error':
-        return `KiCad couldn’t draw this version: ${l.message}`
+        return eda ? `Couldn’t draw this version: ${l.message}` : `KiCad couldn’t draw this version: ${l.message}`
     }
   }
 
@@ -588,7 +706,17 @@ export default function KicadDiff({ repoId, file, fill = false, wheelZoom = fals
     )
   }
 
-  const kicadVersion = okAfter?.kicad ?? okBefore?.kicad
+  const kicadVersion = eda ? null : (okAfter?.kicad ?? okBefore?.kicad)
+  const edaFormat = (edaAfter ?? edaBefore)?.format
+  const edaNotes = [...new Set([...(edaBefore?.notes ?? []), ...(edaAfter?.notes ?? [])])]
+  const partCount = (c: PartChange) => parts.filter((p) => p.change === c).length
+  const partSummary = (['added', 'removed', 'changed', 'moved'] as const)
+    .map((c) => [c, partCount(c)] as const)
+    .filter(([, k]) => k > 0)
+    .map(([c, k]) => `${k} ${c}`)
+    .join(' · ')
+  const docLabel = (d: DocEntry) =>
+    `${d.kind === 'pcb' ? 'Board' : 'Sheet'}: ${d.name}${d.state === 'changed' ? ' — changed' : d.state === 'added' ? ' — added' : d.state === 'removed' ? ' — removed' : ''}`
   const sizeOf = (side: Side) => {
     const r = side === 'before' ? okBefore : okAfter
     return [r && board ? `${r.layers.length} layers` : null, r ? formatSize(r.size) : null].filter(Boolean).join(' · ')
@@ -611,6 +739,21 @@ export default function KicadDiff({ repoId, file, fill = false, wheelZoom = fals
           <span className="img-diff-title" title={file.path}>
             {file.path}
           </span>
+        )}
+        {eda && docs.length > 1 && (
+          <select
+            className="small eda-docs"
+            aria-label="Sheet or board"
+            title={`${docs.length} sheets and boards in this file; ${docs.filter((d) => d.state !== 'same' && d.state !== 'only').length} changed`}
+            value={docId ?? ''}
+            onChange={(e) => setPickedDoc(e.target.value)}
+          >
+            {docs.map((d) => (
+              <option key={d.id} value={d.id}>
+                {docLabel(d)}
+              </option>
+            ))}
+          </select>
         )}
         {both && (
           <div className="segmented" role="group" aria-label="Compare">
@@ -686,7 +829,7 @@ export default function KicadDiff({ repoId, file, fill = false, wheelZoom = fals
               onClick={() => toggle(l.name)}
             >
               <span className="kicad-swatch" style={{ background: l.colour ?? 'transparent' }} />
-              {l.name}
+              {eda ? l.label : l.name}
               {l.changed && <span className="kicad-dot" aria-label="changed" />}
             </button>
           ))}
@@ -754,7 +897,36 @@ export default function KicadDiff({ repoId, file, fill = false, wheelZoom = fals
         )}
         <span className="spacer" />
         {kicadVersion && <span className="muted">Drawn by KiCad {kicadVersion}</span>}
+        {edaFormat && (
+          <span className="muted" title={edaNotes.join('\n') || undefined}>
+            Drawn by GitDesk from EasyEDA {edaFormat === 'pro' ? 'Pro' : 'Standard'}
+            {edaNotes.length > 0 ? ' · some parts not drawn' : ''}
+          </span>
+        )}
       </div>
+      {eda && both && docBefore && docAfter && (
+        <details className="eda-parts" open={parts.length > 0 && parts.length <= 12}>
+          <summary>
+            <strong>Parts</strong> <span className={parts.length ? 'img-changed' : 'muted'}>{parts.length ? partSummary : 'none added, removed, changed or moved'}</span>
+          </summary>
+          {parts.length > 0 && (
+            <ul className="eda-part-list" aria-label="Changed parts">
+              {parts.map((p) => {
+                const at = p.after ?? p.before!
+                return (
+                  <li key={p.ref}>
+                    <button type="button" className="eda-part" title={`Show ${p.ref} in the drawing`} onClick={() => focus(at.x, at.y)}>
+                      <span className={`eda-part-tag ${p.change}`}>{p.change}</span>
+                      <strong>{p.ref}</strong>
+                      <span className="muted">{p.detail}</span>
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </details>
+      )}
     </div>
   )
 }

@@ -2,6 +2,7 @@
 // browser preview server (src/web/server.ts), which each add their own host-specific parts:
 // folder pickers, the file manager, the trash, and GitHub sign-in.
 import * as kicad from './kicad'
+import { easyedaRender } from './easyeda'
 import * as ssh from './git/sshKeys'
 import type { ChildProcess } from 'node:child_process'
 import { existsSync, promises as fs } from 'node:fs'
@@ -454,6 +455,8 @@ export function createCore(host: Host) {
     kicadRender: async (repoId: string, oid: string, path: string, force?: boolean) =>
       kicad.kicadRender((await repos.getRepo(repoId)).path, oid, path, force === true),
     kicadInfo: (again?: boolean) => kicad.kicadInfo(again === true),
+    easyedaRender: async (repoId: string, oid: string, path: string, force?: boolean) =>
+      easyedaRender((await repos.getRepo(repoId)).path, oid, path, force === true),
     aboutInfo: async () => {
       // "git version 2.47.1" → "2.47.1" (Windows adds ".windows.1", kept).
       const gitVersion = await git(['--version'], homedir())

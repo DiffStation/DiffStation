@@ -39,6 +39,8 @@ export interface ImageFile {
   newOid?: string
   /** What to call the two versions, if not Before and After (e.g. the sides of a conflict). */
   names?: { before: string; after: string }
+  /** An EasyEDA schematic or board (a Standard one is a .json: its name alone doesn't tell). */
+  easyeda?: boolean
 }
 
 /** What a viewer calls one version of the file. */
@@ -135,9 +137,11 @@ function stored<T extends string>(key: string, allowed: readonly T[], fallback: 
 }
 
 export function usePref<T extends string>(key: string, allowed: readonly T[], fallback: T): [T, (v: T) => void] {
-  const [value, setValue] = useState<T>(() => stored(key, allowed, fallback))
+  // Kept with its key: a viewer that learns what it shows only later (EasyEDA files) switches keys.
+  const [state, setState] = useState<{ key: string; value: T }>(() => ({ key, value: stored(key, allowed, fallback) }))
+  const value = state.key === key ? state.value : stored(key, allowed, fallback)
   const set = (v: T) => {
-    setValue(v)
+    setState({ key, value: v })
     try {
       localStorage.setItem(key, v)
     } catch {

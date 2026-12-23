@@ -8,6 +8,7 @@ import { formatSize } from '../fileType'
 import type { SideLabels } from '../mergeDoc'
 import { ImageDiff, imageMime, isDrawio, isDxf, isPdf, type ImageFile } from './ImageDiff'
 import { isKicad } from './kicadFiles'
+import { isEasyeda } from './easyedaFiles'
 
 const PdfDiff = lazy(() => import('./PdfDiff'))
 const DxfDiff = lazy(() => import('./DxfDiff'))
@@ -86,14 +87,18 @@ function ChangeList({ base, text, title }: { base: string; text: string; title: 
 
 export function ConflictPreview({ repoId, info, labels }: { repoId: string; info: ConflictInfo; labels: SideLabels }) {
   const { path, blobs } = info
-  const visual = isPdf(path) || isDxf(path) || isDrawio(path) || isKicad(path) || !!imageMime(path)
+  // A text conflict is no EasyEDA Pro project (a zip): an .epro then is some other program's.
+  const easyeda = isEasyeda(path, [info.ours, info.theirs, info.base], info.textMergeable ? false : undefined)
+  const visual = easyeda || isPdf(path) || isDxf(path) || isDrawio(path) || isKicad(path) || !!imageMime(path)
 
   if (visual && (blobs.ours || blobs.theirs)) {
     const file: ImageFile = { path, oldOid: blobs.ours?.oid, newOid: blobs.theirs?.oid, names: { before: labels.ours, after: labels.theirs } }
     return (
       <div className="conflict-preview">
         <Suspense fallback={<div className="muted">Loading…</div>}>
-          {isPdf(path) ? (
+          {easyeda ? (
+            <KicadDiff repoId={repoId} file={{ ...file, easyeda: true }} source="easyeda" />
+          ) : isPdf(path) ? (
             <PdfDiff repoId={repoId} file={file} />
           ) : isKicad(path) ? (
             <KicadDiff repoId={repoId} file={file} />

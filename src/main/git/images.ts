@@ -14,7 +14,7 @@ const IMAGE_MAX = 256 * 1024 * 1024
 
 const LFS_POINTER = /^version https:\/\/git-lfs\.github\.com\/spec\/v1\n/
 
-function readBlob(repo: string, oid: string): Promise<Buffer> {
+export function readBlob(repo: string, oid: string): Promise<Buffer> {
   return new Promise((done, reject) => {
     const child = GitProcess.spawn(['cat-file', 'blob', oid], repo, { env: { GIT_TERMINAL_PROMPT: '0' } })
     const chunks: Buffer[] = []
