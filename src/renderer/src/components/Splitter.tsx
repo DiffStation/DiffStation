@@ -36,6 +36,8 @@ export function Splitter({ id, kind, min, minRest, label, pane: which = 'first' 
   const vertical = kind !== 'height'
   const [pos, setPos] = useState<number | null>(null)
   const [size, setSize] = useState<number | null>(null)
+  /** True while the handle is being dragged: the size then comes from the pointer, not from storage. */
+  const dragging = useRef(false)
 
   const parts = () => {
     const container = ref.current?.parentElement ?? null
@@ -83,8 +85,12 @@ export function Splitter({ id, kind, min, minRest, label, pane: which = 'first' 
     const observer = new ResizeObserver(() => {
       cancelAnimationFrame(frame)
       frame = requestAnimationFrame(() => {
-        const want = saved(id)
-        if (want !== null) apply(want)
+        // Mid-drag the pane changes size on every move: putting the stored size back here would
+        // make it flick between the old and the new size (jitter).
+        if (!dragging.current) {
+          const want = saved(id)
+          if (want !== null) apply(want)
+        }
         place()
       })
     })
@@ -113,12 +119,23 @@ export function Splitter({ id, kind, min, minRest, label, pane: which = 'first' 
     const from = vertical ? pane.getBoundingClientRect().width : pane.getBoundingClientRect().height
     const handle = ref.current!
     handle.setPointerCapture(e.pointerId)
+    dragging.current = true
     document.body.classList.add(vertical ? 'resizing-x' : 'resizing-y')
+    // One layout per frame, however many pointer events arrive in it.
+    let frame = 0
+    let latest = start
     const move = (ev: PointerEvent) => {
-      apply(from + sign * ((vertical ? ev.clientX : ev.clientY) - start))
-      place()
+      latest = vertical ? ev.clientX : ev.clientY
+      if (frame) return
+      frame = requestAnimationFrame(() => {
+        frame = 0
+        apply(from + sign * (latest - start))
+        place()
+      })
     }
     const up = (ev: PointerEvent) => {
+      cancelAnimationFrame(frame)
+      dragging.current = false
       handle.removeEventListener('pointermove', move)
       handle.removeEventListener('pointerup', up)
       handle.removeEventListener('pointercancel', up)

@@ -101,8 +101,20 @@ export function TerminalPanel() {
     const startY = e.clientY
     const start = height
     const max = () => Math.max(MIN_HEIGHT, window.innerHeight - 220)
-    const move = (ev: PointerEvent) => setHeight(Math.min(max(), Math.max(MIN_HEIGHT, start + startY - ev.clientY)))
+    // One layout per frame, however many pointer events arrive in it.
+    let frame = 0
+    let latest = startY
+    const move = (ev: PointerEvent) => {
+      latest = ev.clientY
+      if (frame) return
+      frame = requestAnimationFrame(() => {
+        frame = 0
+        setHeight(Math.min(max(), Math.max(MIN_HEIGHT, start + startY - latest)))
+      })
+    }
     const up = (ev: PointerEvent) => {
+      cancelAnimationFrame(frame)
+      setHeight(Math.min(max(), Math.max(MIN_HEIGHT, start + startY - ev.clientY)))
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', up)
       localStorage.setItem(HEIGHT_KEY, String(Math.min(max(), Math.max(MIN_HEIGHT, start + startY - ev.clientY))))
