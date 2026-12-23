@@ -1169,6 +1169,8 @@ export interface GitDesktopApi {
   changelog(repoId: string, from: string | null, to: string, merges: boolean): Promise<ChangelogRange>
   /** The newest tag before `to`, where a changelog usually starts; null without one. */
   changelogStart(repoId: string, to: string): Promise<string | null>
+  /** A commit's whole message (History loads only the first line of each). */
+  commitMessage(repoId: string, sha: string): Promise<string>
   /** A commit's message and the files it changed, without the diffs. */
   commitSummary(repoId: string, sha: string): Promise<CommitSummary>
   /** One file's diff in a commit (`oldPath` for a rename). */
@@ -1425,6 +1427,7 @@ export const API_METHODS = [
   'writeCommitGraph',
   'changelog',
   'changelogStart',
+  'commitMessage',
   'commitSummary',
   'commitFileDiff',
   'blobs',

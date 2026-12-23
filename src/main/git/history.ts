@@ -172,3 +172,9 @@ export async function hasCommitGraph(repo: string): Promise<boolean> {
 export async function writeCommitGraph(repo: string): Promise<void> {
   await git(['commit-graph', 'write', '--reachable', '--no-progress'], repo)
 }
+
+/** A commit's whole message (subject, blank line, body), as written. */
+export async function commitMessage(repo: string, sha: string): Promise<string> {
+  if (!isCommitId(sha)) throw new Error('Invalid commit id')
+  return (await git(['show', '-s', '--format=%B', sha], repo)).replace(/\s+$/, '')
+}

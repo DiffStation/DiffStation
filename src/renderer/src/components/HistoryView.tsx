@@ -12,6 +12,7 @@ import { Splitter } from './Splitter'
 import { FileTree, FileViewSwitch } from './FileTree'
 import { ChangesDiff, ChangesPanel } from './ChangesView'
 import { Avatar } from './Avatar'
+import { CommitHoverCard } from './CommitHoverCard'
 import { Icon } from './Icon'
 import { OperationBanner } from './OperationBanner'
 import { CHANGE_LABELS } from '../format'
@@ -194,6 +195,15 @@ export function GraphView() {
   } = useStore.getState()
   const layout = useMemo(() => new GraphLayout(commits), [commits])
   const [menu, setMenu] = useState<{ commit: Commit; x: number; y: number; from: HTMLElement } | null>(null)
+  // The commit the pointer rests on: its whole message shows in a card after a moment.
+  const [hover, setHover] = useState<{ commit: Commit; row: DOMRect; x: number } | null>(null)
+  const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const endHover = () => {
+    if (hoverTimer.current) clearTimeout(hoverTimer.current)
+    hoverTimer.current = null
+    setHover(null)
+  }
+  useEffect(() => endHover, [])
   const searchRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLUListElement>(null)
   // A commit to scroll to once the graph is shown again ("Show in graph").
@@ -521,10 +531,27 @@ export function GraphView() {
         className={`commit ${selectedSha === c.sha ? 'selected' : ''}`}
         style={{ height: ROW_H }}
         {...rowDrop(c)}
-        onClick={() => pick(c.sha)}
+        onClick={() => {
+          endHover()
+          pick(c.sha)
+        }}
         onDoubleClick={() => searching && showInGraph(c)}
+        onMouseEnter={(e) => {
+          const el = e.currentTarget
+          const x = e.clientX
+          if (hoverTimer.current) clearTimeout(hoverTimer.current)
+          setHover((h) => (h && h.commit.sha !== c.sha ? null : h))
+          hoverTimer.current = setTimeout(() => {
+            // Still there, and no menu or drag in the way.
+            if (el.matches(':hover') && !document.querySelector('.context-menu')) setHover({ commit: c, row: el.getBoundingClientRect(), x })
+          }, 450)
+        }}
+        onMouseLeave={endHover}
+        onMouseDown={endHover}
+        aria-describedby={hover?.commit.sha === c.sha ? 'commit-hover-card' : undefined}
         onContextMenu={(e) => {
           e.preventDefault()
+          endHover()
           const el = e.currentTarget
           // The keyboard menu key gives no pointer position: open at the row instead.
           const r = el.getBoundingClientRect()
@@ -532,7 +559,6 @@ export function GraphView() {
           setMenu({ commit: c, x: keyboard ? r.left + 40 : e.clientX, y: keyboard ? r.bottom : e.clientY, from: el })
         }}
         aria-haspopup="menu"
-        title={searching ? 'Double-click to show in the graph. Right-click for more.' : 'Right-click to check out, branch, tag, merge and more'}
       >
         {graph}
         <span className="commit-subject">
@@ -701,7 +727,10 @@ export function GraphView() {
                 className="commit-list"
                 ref={listRef}
                 aria-label={searching ? 'Search results' : 'Commits'}
-                onScroll={(e) => setViewport({ top: e.currentTarget.scrollTop, height: e.currentTarget.clientHeight })}
+                onScroll={(e) => {
+                  setViewport({ top: e.currentTarget.scrollTop, height: e.currentTarget.clientHeight })
+                  if (hover || hoverTimer.current) endHover()
+                }}
                 onKeyDown={onListKey}
               >
                 {/* Rows above and below the rendered ones are empty space of the same height. (Not
@@ -764,6 +793,15 @@ export function GraphView() {
         <Splitter id="graph-side" kind="width" pane="last" min={280} minRest={420} label="Resize the side panel" />
       </div>
 
+      {hover && !menu && (
+        <CommitHoverCard
+          repoId={useStore.getState().repoId}
+          commit={hover.commit}
+          row={hover.row}
+          x={hover.x}
+          hint={searching ? 'Click for details · double-click to show it in the graph · right-click for more' : 'Click for details · right-click to check out, branch, tag, merge and more'}
+        />
+      )}
       {menu && (
         <ContextMenu
           x={menu.x}

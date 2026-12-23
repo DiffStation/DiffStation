@@ -6463,3 +6463,58 @@ button.dxf-change:hover {
   gap: 6px;
   margin: 0;
 }
+
+/* The whole message of the commit the pointer rests on. */
+.commit-hover-card {
+  position: fixed;
+  z-index: 60;
+  width: max-content;
+  max-width: min(560px, calc(100vw - 16px));
+  min-width: 260px;
+  padding: 10px 12px;
+  background: var(--bg-2);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+  pointer-events: none;
+  font-size: 12px;
+}
+.chc-subject {
+  font-weight: 600;
+  font-size: 13px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.chc-body {
+  margin: 6px 0 0;
+  max-height: 260px;
+  overflow: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: inherit;
+  font-size: 12px;
+  color: var(--text);
+  -webkit-mask-image: linear-gradient(to bottom, #000 220px, transparent 260px);
+  mask-image: linear-gradient(to bottom, #000 220px, transparent 260px);
+}
+.chc-loading {
+  margin-top: 6px;
+}
+.chc-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.chc-sha {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
+}
+.chc-hint {
+  margin-top: 6px;
+  font-size: 11px;
+}

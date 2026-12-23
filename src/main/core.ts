@@ -388,6 +388,7 @@ export function createCore(host: Host) {
     writeCommitGraph: async (repoId: string) => historyCmd.writeCommitGraph((await repos.getRepo(repoId)).path),
     changelog: async (repoId: string, from: string | null, to: string, merges: boolean) => changelogCmd.changelog((await repos.getRepo(repoId)).path, from, to, merges),
     changelogStart: async (repoId: string, to: string) => changelogCmd.changelogStart((await repos.getRepo(repoId)).path, to),
+    commitMessage: async (repoId: string, sha: string) => historyCmd.commitMessage((await repos.getRepo(repoId)).path, sha),
     commitSummary: async (repoId: string, sha: string) => historyCmd.commitSummary((await repos.getRepo(repoId)).path, sha),
     commitFileDiff: async (repoId: string, sha: string, path: string, oldPath: string | null) =>
       historyCmd.commitFileDiff((await repos.getRepo(repoId)).path, sha, path, oldPath),
