@@ -1,7 +1,7 @@
 name: build
 
-# Kept small, because a private repository's Actions minutes and artifact storage are limited
-# (macOS minutes count 10 times, Windows twice, and one full set of packages is about 1 GB):
+# Kept small, to save Actions minutes and artifact storage (on a private repository macOS minutes
+# count 10 times and Windows twice; one full set of packages is about 1 GB):
 #   - push to main, pull request: Linux only, checked, built and packaged, nothing uploaded.
 #   - Run workflow (Actions → build): every platform, or Linux only, with the packages kept as
 #     the run's artifacts for 3 days (Actions → the run → Artifacts).

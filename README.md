@@ -2,33 +2,38 @@
 
 <h1 align="center">GitDesk</h1>
 
-> Working title. Pick the final name before the first public release.
+> GitDesk is a working title: the app will get a new name (see the [roadmap](docs/ROADMAP.md)).
 
-An open-source desktop Git client for Windows (and macOS and Linux). The everyday flow is simple, and the power features are those of a full Git GUI: a commit graph, line-level staging, a 3-way merge editor and interactive rebase.
+An open-source desktop Git client for Windows, macOS and Linux. The everyday flow is simple, and the power features are those of a full Git GUI: a commit graph, line-level staging, a 3-way merge editor and interactive rebase.
 
 Built with Electron, React, TypeScript and [dugite](https://github.com/desktop/dugite). dugite bundles its own Git, so users don't need Git installed.
 
 ## Status
 
-**v0.1 (Phase 1 in progress).** It works today:
+**Early releases (v0.1).** It works today, and changes quickly between releases:
 
 - Add, clone and create repositories, with a repository switcher
-- Changes view: unstaged and staged lists, stage/unstage per file or all, discard (new files go to the Recycle Bin)
+- Changes view: unstaged and staged lists, stage/unstage per file or all, discard (new files go to the Recycle Bin or Trash)
 - Diff viewer built on Monaco: inline or side by side, syntax highlighting, stage or discard single lines and hunks
 - Commit, and amend the last commit
 - History with a **commit graph** (all branches), ref badges and a commit diff
-- Local and remote branches: double-click to check out, create a branch
+- Local and remote branches: double-click to check out; create, rename and delete; merge or rebase one onto another (also by dragging one branch onto another); compare two branches or commits
+- **History tools**: search commits on every branch, cherry-pick, revert, reset (with a preview), tags, and an **interactive rebase** editor (reorder, reword, squash, fixup, drop)
+- **Undo and redo** (Ctrl+Z, Ctrl+Shift+Z) for commits, merges, rebases, resets, branch and tag changes; refused, with nothing changed, if the repository moved since
+- **Stashes**: save (with untracked files, or staged changes only), view, apply, pop, drop
+- **Blame and file history** (Files): follows renames, and opens from Changes, History and the diff
 - Fetch, pull and push (sets the upstream on the first push)
 - **Sign in to GitHub** (Device Flow). Private repos then work over HTTPS with no extra setup. See [docs/GITHUB_OAUTH.md](docs/GITHUB_OAUTH.md) for the one-time OAuth App registration.
 - **Updates itself** from GitHub Releases (Windows installer and Linux AppImage; the macOS build is downloaded from the release page); see [docs/RELEASING.md](docs/RELEASING.md)
 - **Publish** a local repository to GitHub, or **fork** the one you cloned to push your work to your own copy
 - **Remotes**: every remote is listed in the sidebar, fetched or not; add one with + (a URL, or one of your repositories on a host you're signed in to), and right-click one to fetch it, push to it, edit it or remove it. Adding checks that the address answers first, and can set a separate push URL, which tags to fetch and which branches. The ▾ next to Fetch, Pull and Push fetches one remote, pulls any remote branch once, or pushes to one remote, several or all of them (one that refuses doesn't stop the others). Change what a branch tracks (right-click it → Track remote branch…), and choose a remote that Push uses for every branch, as for a fork: pull from the original, push to your copy (repository menu → Remotes…).
+- **Pull requests**: the open and closed lists, details with CI checks, check out (also from forks), and create one for the current branch (pushing it first if needed, optionally as a draft)
 - **Issues**: browse the repository's issues; type `#` in the commit message to link one, or start a branch from it. History shows the issues each commit refers to.
 - **GitHub Enterprise Server**: sign in with your server's address and a personal access token (Settings → Accounts). Its repositories get the same pull requests, publishing, forking, clone list and HTTPS sign-in as github.com.
 - **GitLab, Gitea / Forgejo and Bitbucket Cloud**: sign in with an access token (Settings → Accounts). Merge and pull requests, issues, publishing, forking, the clone list and HTTPS sign-in work there too, on gitlab.com, Codeberg, bitbucket.org or a company's own GitLab or Gitea server. See [docs/OTHER_HOSTS.md](docs/OTHER_HOSTS.md).
 - **Image diffs**: a changed image (PNG, JPEG, GIF, WebP, AVIF, SVG, BMP, ICO) shows its version before and after instead of "Binary files differ", in Changes, History, Files, Compare and Stashes. Side by side or with a swipe handle, zoomed and moved together (wheel, + / −, Fit, 100%, drag), on a checkerboard, light or dark background, with each version's size. SVGs switch between the picture and the text diff. Images over 20 MB load when asked; Git LFS pointers say so.
 - **PDF diffs**: every page of a changed PDF before and after, in one scrolling list with page N next to page N: side by side or with a swipe handle, zoomed together (Ctrl + wheel, + / −, Fit width, 100%, drag). Pages whose text changed, and pages added or removed, are marked, with ↑ / ↓ to jump between them. Pages are drawn as they scroll into view, so long PDFs stay quick. Drawn with [pdf.js](https://mozilla.github.io/pdf.js/) (Apache 2.0), loaded only when a PDF is shown; JavaScript inside PDFs never runs.
-- **Conflicts**: a 3-way merge editor for merges, rebases, cherry-picks and reverts: the current and incoming versions side by side and an editable result, with buttons per conflict (current, incoming, both). Conflicts are split finer than Git splits them: lines only one side changed are taken from it (and marked), so only lines both sides changed are left to decide. Files that can't be merged line by line (binary files, a file one side deleted) are resolved by picking a side, after seeing both pictures for images, PDFs, drawings and KiCad files, what the other side changed for a deleted file, or each version's size.
+- **Conflicts**: a 3-way merge editor for merges, rebases, cherry-picks and reverts: the current and incoming versions side by side and an editable result, with buttons per conflict (current, incoming, both). Conflicts are split finer than Git splits them: lines only one side changed are taken from it (and marked), so only lines both sides changed are left to decide. Files that can't be merged line by line (binary files, a file one side deleted) are resolved by picking a side, after seeing both pictures for images, PDFs, drawings, KiCad and EasyEDA files, what the other side changed for a deleted file, or each version's size.
 - **DXF drawing diffs**: a changed `.dxf` drawing before and after, side by side, with a swipe handle, or as an overlay (red only before, green only after, the rest dimmed), moved and zoomed together (wheel, + / −, Fit, drag), on a dark or light background. Both versions line up in the drawing's own coordinates. Beside the drawing, a list of what changed, entity by entity: added, removed, changed (moved, reshaped, edited text, a block whose contents changed) and restyled (another layer, color or line type), plus changed layers; pick one to zoom to it. Entities match by their geometry, so a file saved again with new handles shows no changes. The text diff is one click away (Text). 2D drawings; drawn with [dxf-viewer](https://github.com/vagran/dxf-viewer) (MPL-2.0) on WebGL, loaded only when a drawing is shown. DWG files aren't shown as drawings yet.
 - **draw.io diagram diffs**: a changed `.drawio` diagram (diagrams.net) before and after, side by side or with a swipe handle, moved and zoomed together, one page at a time (the page list says which pages changed). Shapes and connectors that were added, removed or changed are outlined in green, red and amber, and listed beside the diagram with what changed (text, position or size, colors, connections); pick one to zoom to it. Compressed and uncompressed files both work. Nothing in a diagram can run or load anything: labels keep only their formatting, and pictures show only when they are inside the file. Drawn with [maxGraph](https://github.com/maxGraph/maxGraph) (Apache 2.0), loaded only when a diagram is shown; shapes from draw.io's extra libraries are drawn as plain boxes.
 - **KiCad schematic and board diffs**: a changed `.kicad_sch` or `.kicad_pcb` before and after, drawn by your own KiCad (7 or later, found automatically; if it isn't installed, GitDesk says so), side by side or with a swipe, moved and zoomed together. Boards show one picture per layer: switch layers on and off at once, and layers that changed are marked (show only those with **Changed**). The text diff is one click away (Text). A schematic is drawn from that one file, so a sub-sheet of a hierarchy may show references as `R?`.
@@ -40,7 +45,8 @@ Built with Electron, React, TypeScript and [dugite](https://github.com/desktop/d
 - **Patches**: save a commit, a branch's commits (Compare), your uncommitted changes or the difference between any two files as a `.patch` file, or copy it. Apply one from the repository menu or by dropping it on the window: GitDesk shows its commits and files and whether it applies, then makes the commits (`git am`, keeping authors and messages) or only changes the files, with an optional 3-way merge.
 - **Changelogs**: release notes from History (Changelog…, or right-click a commit → Changelog since this commit). By default the commits since the newest tag; any branch, tag or commit works as start and end. Messages written as `feat: …` or `fix(usb): …` are grouped into Features, Bug fixes and so on, with breaking changes first. Markdown or plain text, with commit IDs (short or the full hash, linked to the hosted repository), authors, their emails and dates if you like; copy it, download it to your Downloads folder, or save it anywhere.
 - **Large repositories**: History loads in pages as you scroll and, when branches move, fetches only what changed; a commit lists its files at once and loads each file's diff when opened; long file lists draw only the rows on screen. In a large repository without a commit-graph, GitDesk writes one (as `git gc` would) the first time History is slow, so it opens in about a second after that. Each History row shows the commit's date both ways (3 days ago · 2026-12-19 14:05). Rest the pointer on a commit to read its whole message, with the author's email and the full commit ID.
-- **Themes**: dark, light, and high-contrast dark and light (Settings → Appearance, or the command palette). "System" follows Windows' light or dark setting, and switches to high contrast when a Windows contrast theme is on.
+- **Command palette** (Ctrl+Shift+P, Ctrl+K or F1): every view, Git action, branch, repository and open issue, by fuzzy search; Ctrl+/ lists the keyboard shortcuts
+- **Themes**: dark, light, and high-contrast dark and light (Settings → Appearance, or the command palette). "System" follows the operating system's light or dark setting, and switches to high contrast when Windows' contrast themes or the system's increased-contrast setting is on.
 
 See [docs/ROADMAP.md](docs/ROADMAP.md) for what comes next.
 
@@ -76,6 +82,7 @@ Requirements: **Node.js 22+**. You don't need Git installed to run the app, but 
 npm install        # also downloads Electron and dugite's bundled Git; the terminal's
                    # native module comes ready-built (no compiler needed on any OS)
 npm run dev        # start the app with hot reload
+npm run web        # the same UI in a browser at http://localhost:5199 (for quick UI work)
 npm run typecheck
 npm run build
 ```
@@ -111,6 +118,10 @@ src/
     hosting/publish.ts Remotes, publishing a repository and forking, on any host
     hosting/store.ts   GitLab, Gitea and Bitbucket accounts and their token storage
     hosting/serverStore.ts Plain Git server sign-ins and their password storage
+    git/images.ts      A file's version for the picture viewers (images, PDFs, drawings)
+    kicad.ts           KiCad files drawn by the user's own kicad-cli
+    easyeda/           EasyEDA Standard and Pro files, drawn by GitDesk (zip reader, shapes to SVG)
+    terminal/          Built-in terminal (node-pty)
     repos.ts           Saved repository list
     updater.ts         App updates (electron-updater, GitHub Releases)
     ipc.ts             IPC handlers (dialogs, validation, queueing)
@@ -119,6 +130,7 @@ src/
     src/store.ts       App state (zustand)
     src/graph.ts       Commit-graph lane layout
     src/components/    Toolbar, Sidebar, ChangesView, HistoryView, DiffView…
+  web/server.ts        Browser preview: the same main-process code behind a local HTTP server
 ```
 
 ### Security model
@@ -131,7 +143,9 @@ To report a security problem, see [SECURITY.md](SECURITY.md).
 
 ## Contributing
 
-Issues and PRs are welcome. Please open an issue before starting a large feature.
+Issues and pull requests are welcome. Please open an issue before starting a large feature, and run `npm run typecheck` and `npm run build` before sending a pull request.
+
+GitDesk's code and look are its own. Please don't copy code, icons, images or text from other Git clients unless their license allows it, and say where anything borrowed comes from.
 
 ## License
 
@@ -139,4 +153,10 @@ GitDesk is free software: you can redistribute it and/or modify it under the ter
 
 Copyright (C) 2026 Ahsan Habib
 
-"Git" is a trademark of the Software Freedom Conservancy.
+### Third-party software
+
+GitDesk ships with Git (through dugite), which is licensed under the GNU GPL version 2; its source is at [git-scm.com](https://git-scm.com/). Other parts GitDesk uses and their licenses are listed in each package's `LICENSE` file under `node_modules`; the main ones are Electron, React, Monaco Editor and xterm.js (MIT), pdf.js and maxGraph (Apache 2.0) and dxf-viewer (MPL-2.0).
+
+### Trademarks
+
+"Git" is a trademark of the Software Freedom Conservancy. GitHub, GitLab, Gitea, Forgejo, Bitbucket, KiCad, EasyEDA, draw.io and the other names of products and services used here are trademarks of their owners. They are named only to say what GitDesk works with; GitDesk isn't affiliated with or endorsed by any of them.

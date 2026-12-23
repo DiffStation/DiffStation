@@ -50,8 +50,24 @@ Goal: everyday simplicity together with the power features of advanced Git clien
 - [x] Publish a local repository to GitHub (you or an organization, private by default; Push becomes Publish without a remote) and fork on GitHub (origin → your fork, the original → upstream, pushes go to the fork)
 - [x] Provider interface → GitLab (merge requests, pipelines as checks, subgroups), Gitea / Forgejo (Codeberg), Bitbucket Cloud: token sign-in per server, pull / merge requests (list, details with CI, check out, create), issues, clone list, HTTPS sign-in for Git (see docs/OTHER_HOSTS.md)
 - [x] Publish and fork on GitLab (into you or a group), Gitea (you or an organization) and Bitbucket (a workspace); Publish lists every signed-in host the repository isn't on yet
+- [x] Several remotes: add (a URL or one of your repositories on a signed-in host, checked first), edit (push URL, tags, branches), remove; fetch, pull from or push to one, several or all; change what a branch tracks; a push remote for every branch (fork workflow)
+- [x] Any other Git server: a user name and password or token per server, folder or repository, used for HTTPS without prompts
+- [x] SSH keys: create ed25519 keys, add existing ones, copy the public key; GitDesk's own known-hosts file, `~/.ssh` never written
 
-## Phase 5: Polish & distribution
+## Phase 5: Files that aren't text
+- [x] Image diffs (PNG, JPEG, GIF, WebP, AVIF, SVG, BMP, ICO): side by side or swipe, zoomed together; Git LFS pointers recognised
+- [x] PDF diffs: page next to page, changed, added and removed pages marked, drawn as they scroll into view (pdf.js)
+- [x] DXF drawing diffs: side by side, swipe or overlay, with a list of the entities that changed (dxf-viewer)
+- [x] draw.io diagram diffs: changed shapes and connectors outlined and listed, page by page (maxGraph)
+- [x] KiCad schematic and board diffs, drawn by the user's own kicad-cli, layer by layer
+- [x] EasyEDA Standard and Pro schematic and board diffs, drawn by GitDesk; unpacked Pro projects read their symbols and footprints from the same commit
+- [x] Binary conflicts resolved by picking a side after seeing both pictures
+- [ ] DWG drawings
+
+## Phase 6: Polish & distribution
+- [ ] Final name: "GitDesk" is a working title. Git's trademark policy rules out names that join "Git" with another word, and another Git client is already called GitDesk
+- [x] Patches: save commits, a branch, uncommitted changes or any two files as a `.patch`; apply one (`git am` or files only, optional 3-way)
+- [x] Changelogs from History, grouped by Conventional Commit type, in Markdown or plain text
 - [x] Command palette (Ctrl+Shift+P, Ctrl+K or F1: fuzzy search over views, Git actions, branches, repositories, open issues, theme; recently used first) and keyboard shortcuts (Ctrl+1…7 views, Ctrl+Shift+N new branch, F5 refresh, Ctrl+/ shortcut list)
 - [x] Light theme (and following the system setting)
 - [x] High-contrast dark and light themes; "System" switches to them when Windows contrast themes (forced colors) or prefers-contrast is on

@@ -12,7 +12,7 @@ import type {
   TerminalEvent,
   BranchRef,
   DiscardRequest,
-  GitDesktopApi,
+  AppApi,
   HostKind,
   OperationProgress,
   ProgressOperation,
@@ -79,9 +79,9 @@ export interface Host {
   appVersion(): string
 }
 
-/** The handlers in this file; the host adds the rest of GitDesktopApi. */
+/** The handlers in this file; the host adds the rest of AppApi. */
 export type CoreHandlers = Omit<
-  GitDesktopApi,
+  AppApi,
   | 'addRepo'
   | 'takeLaunchRequests'
   | 'windowsIntegration'

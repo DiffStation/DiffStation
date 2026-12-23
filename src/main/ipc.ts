@@ -3,7 +3,7 @@
 import { promises as fs } from 'node:fs'
 import { basename, join } from 'node:path'
 import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme, shell, type OpenDialogOptions, type SaveDialogOptions } from 'electron'
-import { API_METHODS, LAUNCH_CHANNEL, TERMINAL_CHANNEL, PROGRESS_CHANNEL, REPO_CHANGED_CHANNEL, UPDATE_CHANNEL, type GitDesktopApi, type UpdateStatus, type ThemeSetting } from '../shared/api'
+import { API_METHODS, LAUNCH_CHANNEL, TERMINAL_CHANNEL, PROGRESS_CHANNEL, REPO_CHANGED_CHANNEL, UPDATE_CHANNEL, type AppApi, type UpdateStatus, type ThemeSetting } from '../shared/api'
 import { createCore } from './core'
 import { saveNew } from './downloads'
 import * as github from './github/auth'
@@ -67,7 +67,7 @@ export const stopWatching = () => {
 /** Files saved in Downloads this run: the only ones showDownload reveals. */
 const downloaded = new Set<string>()
 
-const handlers: GitDesktopApi = {
+const handlers: AppApi = {
   ...core.handlers,
 
   async addRepo() {

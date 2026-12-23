@@ -22,7 +22,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createServer as createViteServer } from 'vite'
-import { API_METHODS, type GitDesktopApi, type GitHubAccount, type OperationProgress, type UpdateStatus } from '../shared/api'
+import { API_METHODS, type AppApi, type GitHubAccount, type OperationProgress, type UpdateStatus } from '../shared/api'
 import { createCore } from '../main/core'
 import { setDataDir } from '../main/dataDir'
 import { createGitHubClient, fetchAccount, GITHUB_API, verifyEnterpriseToken, type GitHubClient } from '../main/github/client'
@@ -199,9 +199,9 @@ const desktopOnly = (what: string) => async (): Promise<never> => {
   throw new Error(`${what} is only available in the desktop app, not the browser preview.`)
 }
 
-// Same names as GitDesktopApi. The browser asks for folder paths itself, so the three
+// Same names as AppApi. The browser asks for folder paths itself, so the three
 // folder-picking methods take the folder as an extra argument here.
-const handlers: Record<keyof GitDesktopApi, (...args: never[]) => Promise<unknown>> = {
+const handlers: Record<keyof AppApi, (...args: never[]) => Promise<unknown>> = {
   ...core.handlers,
   addRepo: (dir: string) => core.addRepoAt(folder(dir)),
   initRepo: (dir: string) => core.initRepoAt(folder(dir)),
@@ -261,14 +261,14 @@ const handlers: Record<keyof GitDesktopApi, (...args: never[]) => Promise<unknow
     )
   },
   hostAccounts: async () => hostSessions.map((h) => h.account),
-  async hostSignIn(request: Parameters<GitDesktopApi['hostSignIn']>[0]) {
+  async hostSignIn(request: Parameters<AppApi['hostSignIn']>[0]) {
     const session = await verifyHostToken(request, fetchFn, hostApiOrigin)
     hostSessions = [...hostSessions.filter((h) => h.account.host !== session.account.host), session]
     syncHosts()
     return session.account
   },
   gitServers: async () => serverSessions.map((s) => s.login),
-  async gitServerAdd(request: Parameters<GitDesktopApi['gitServerAdd']>[0]) {
+  async gitServerAdd(request: Parameters<AppApi['gitServerAdd']>[0]) {
     // Kept in memory only: the preview has no secure storage.
     const session = gitServerSession(request, false)
     serverSessions = withSession(serverSessions, session)
@@ -337,7 +337,7 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, method: stri
   try {
     const args = JSON.parse((await readBody(req)) || '[]')
     if (!Array.isArray(args)) throw new Error('Arguments must be an array')
-    const fn = handlers[method as keyof GitDesktopApi] as (...a: unknown[]) => Promise<unknown>
+    const fn = handlers[method as keyof AppApi] as (...a: unknown[]) => Promise<unknown>
     const value = await fn(...args)
     sendJson(res, 200, { value: value ?? null })
   } catch (e) {

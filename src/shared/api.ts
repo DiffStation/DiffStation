@@ -1183,7 +1183,7 @@ export interface WatchStatus {
   error: string | null
 }
 
-export interface GitDesktopApi {
+export interface AppApi {
   // Repositories
   listRepos(): Promise<RepoInfo[]>
   addRepo(): Promise<RepoInfo | null>
@@ -1650,10 +1650,10 @@ export const API_METHODS = [
   'createPullRequest',
   'issues',
   'issue'
-] as const satisfies readonly (keyof GitDesktopApi)[]
+] as const satisfies readonly (keyof AppApi)[]
 
-// Compile-time check: fails if a method of GitDesktopApi is missing from API_METHODS.
-type Missing = Exclude<keyof GitDesktopApi, (typeof API_METHODS)[number]>
+// Compile-time check: fails if a method of AppApi is missing from API_METHODS.
+type Missing = Exclude<keyof AppApi, (typeof API_METHODS)[number]>
 const allMethodsListed: [Missing] extends [never] ? true : Missing = true
 void allMethodsListed
 
@@ -1664,7 +1664,7 @@ export const UPDATE_CHANNEL = 'event:update'
 export const LAUNCH_CHANNEL = 'event:launch'
 export const TERMINAL_CHANNEL = 'event:terminal'
 
-export interface GitDesktopEvents {
+export interface AppEvents {
   /** Subscribe to clone/fetch/pull/push progress; returns an unsubscribe function. */
   onProgress(listener: (progress: OperationProgress) => void): () => void
   /** Subscribe to outside changes in the watched repository; returns an unsubscribe function. */
@@ -1678,4 +1678,4 @@ export interface GitDesktopEvents {
 }
 
 /** What the preload script exposes as `window.api`. */
-export type WindowApi = GitDesktopApi & GitDesktopEvents
+export type WindowApi = AppApi & AppEvents
