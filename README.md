@@ -86,7 +86,7 @@ npm run dist:linux   # run on Linux   → dist/*.AppImage
 npm run dist:mac     # run on a Mac   → dist/*.dmg and *.zip for that Mac's CPU
 ```
 
-dugite downloads the Git build for the OS it is installed on, so **build each platform on that platform**. CI does this for Windows, Linux and both kinds of Mac: every push to `main` leaves the packages as downloadable artifacts of the `build` run, and a version tag makes a draft release. See [docs/RELEASING.md](docs/RELEASING.md).
+dugite downloads the Git build for the OS it is installed on, so **build each platform on that platform**. CI does this for Windows, Linux and both kinds of Mac: every push to `main` checks the Linux build, a hand-started `build` run leaves every platform's packages as downloadable artifacts, and a version tag makes a draft release. See [docs/RELEASING.md](docs/RELEASING.md).
 
 ## Project layout
 
@@ -124,6 +124,8 @@ src/
 - The renderer is sandboxed (`contextIsolation`, `sandbox`, no Node). It can only call the methods in `src/shared/api.ts`.
 - The renderer refers to repositories by id. The main process acts only on repositories the user added.
 - Git runs with `GIT_TERMINAL_PROMPT=0` and `GIT_LITERAL_PATHSPECS=1`, and paths are passed on stdin, never interpreted as options.
+
+To report a security problem, see [SECURITY.md](SECURITY.md).
 
 ## Contributing
 

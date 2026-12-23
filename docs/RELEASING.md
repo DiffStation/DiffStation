@@ -27,7 +27,9 @@ The same files are attached to the workflow run as artifacts.
 
 ## Builds without a release
 
-Every push to `main` and every pull request runs the `build` workflow (`.github/workflows/build.yml`). It makes the same packages, without uploading them anywhere public. Download them from the run's page: **Actions → build → the run → Artifacts**, one zip per platform (`GitDesk-Windows`, `GitDesk-Linux`, `GitDesk-macOS-arm64`, `GitDesk-macOS-x64`). They are kept for 30 days. You can also start the workflow by hand: **Actions → build → Run workflow**.
+Every push to `main` and every pull request runs the `build` workflow (`.github/workflows/build.yml`) on **Linux only**: it checks, builds and packages, and keeps nothing. Pushes that change only Markdown or `docs/` don't run it, and a newer push stops the run still going for the same branch. This keeps a private repository within its Actions minutes (macOS minutes count 10 times, Windows twice) and its artifact storage.
+
+To get packages for testing, start it by hand: **Actions → build → Run workflow**, with **Platforms** set to `all` (Windows, Linux and both kinds of Mac) or `linux`. That run keeps the packages for 3 days: **Actions → build → the run → Artifacts**, one zip per platform (`GitDesk-Windows`, `GitDesk-Linux`, `GitDesk-macOS-arm64`, `GitDesk-macOS-x64`).
 
 ### How the Intel Mac build is made
 

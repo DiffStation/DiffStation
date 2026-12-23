@@ -1,35 +1,66 @@
 name: build
 
-# Every push to main and every pull request: check, build and package for Windows, Linux and
-# macOS (Apple Silicon and Intel). The packages are kept as the run's artifacts for 3 days
-# (Actions → the run → Artifacts). Releases are made by release.yml from a tag.
+# Kept small, because a private repository's Actions minutes and artifact storage are limited
+# (macOS minutes count 10 times, Windows twice, and one full set of packages is about 1 GB):
+#   - push to main, pull request: Linux only, checked, built and packaged, nothing uploaded.
+#   - Run workflow (Actions → build): every platform, or Linux only, with the packages kept as
+#     the run's artifacts for 3 days (Actions → the run → Artifacts).
+# Releases are built for every platform by release.yml from a tag.
 
 on:
   push:
     branches: [main]
+    paths-ignore: ['**.md', 'docs/**', 'LICENSE']
   pull_request:
+    paths-ignore: ['**.md', 'docs/**', 'LICENSE']
   workflow_dispatch:
+    inputs:
+      platforms:
+        description: Platforms to build
+        type: choice
+        options: [all, linux]
+        default: all
+
+# A newer push stops the run that is still going for the same branch.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
+  # Which platforms this run builds, and whether it keeps the packages.
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.pick.outputs.matrix }}
+      upload: ${{ steps.pick.outputs.upload }}
+    steps:
+      - id: pick
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          PLATFORMS: ${{ inputs.platforms }}
+        run: |
+          linux='{"name":"Linux","os":"ubuntu-latest","package":"npx electron-builder --linux --x64 --publish never"}'
+          windows='{"name":"Windows","os":"windows-latest","package":"npx electron-builder --win --x64 --publish never"}'
+          mac_arm='{"name":"macOS-arm64","os":"macos-latest","package":"npx electron-builder --mac --arm64 --publish never"}'
+          # Built on the Apple Silicon runner with the Intel versions of the native parts.
+          mac_x64='{"name":"macOS-x64","os":"macos-latest","arch":"x64","package":"npx electron-builder --mac --x64 --publish never"}'
+          if [ "$EVENT" = workflow_dispatch ]; then
+            echo "upload=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "upload=false" >> "$GITHUB_OUTPUT"
+          fi
+          if [ "$EVENT" = workflow_dispatch ] && [ "$PLATFORMS" = all ]; then
+            echo "matrix={\"include\":[$windows,$linux,$mac_arm,$mac_x64]}" >> "$GITHUB_OUTPUT"
+          else
+            echo "matrix={\"include\":[$linux]}" >> "$GITHUB_OUTPUT"
+          fi
+
   build:
+    needs: plan
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - name: Windows
-            os: windows-latest
-            package: npx electron-builder --win --x64 --publish never
-          - name: Linux
-            os: ubuntu-latest
-            package: npx electron-builder --linux --x64 --publish never
-          - name: macOS-arm64
-            os: macos-latest
-            package: npx electron-builder --mac --arm64 --publish never
-          # Built on the Apple Silicon runner with the Intel versions of the native parts.
-          - name: macOS-x64
-            os: macos-latest
-            arch: x64
-            package: npx electron-builder --mac --x64 --publish never
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     steps:
@@ -51,6 +82,7 @@ jobs:
         run: ${{ matrix.package }}
 
       - uses: actions/upload-artifact@v7
+        if: needs.plan.outputs.upload == 'true'
         with:
           name: GitDesk-${{ matrix.name }}
           path: |
