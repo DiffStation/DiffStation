@@ -683,7 +683,7 @@ function RemoteForm(props: {
               )}
               {editing?.customFetch && (
                 <span className="muted hint">
-                  This remote has hand-written fetch settings; DiffDesk leaves
+                  This remote has hand-written fetch settings; DiffStation leaves
                   them as they are.
                 </span>
               )}

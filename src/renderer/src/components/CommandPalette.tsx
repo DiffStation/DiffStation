@@ -3,7 +3,7 @@ import { buildCommands, fuzzy, type Command } from '../commands'
 import { shortcut } from '../keys'
 import { useStore } from '../store'
 
-const RECENT_KEY = 'diffdesk.recentCommands'
+const RECENT_KEY = 'diffstation.recentCommands'
 const MAX_RECENT = 5
 const MAX_SHOWN = 200
 

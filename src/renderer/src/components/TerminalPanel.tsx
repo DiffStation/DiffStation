@@ -5,7 +5,7 @@ import { attachTerminal, fitTerminal, focusTerminal } from '../terminals'
 import { ContextMenu, type MenuItem } from './ContextMenu'
 import { Icon } from './Icon'
 
-const HEIGHT_KEY = 'diffdesk.terminalHeight'
+const HEIGHT_KEY = 'diffstation.terminalHeight'
 const MIN_HEIGHT = 120
 
 function savedHeight(): number {

@@ -252,9 +252,9 @@ export default function DxfDiff({ repoId, file, fill = false, wheelZoom = false,
   const [beforeFile, loadBefore] = useImageVersion(repoId, file.oldOid, file.path)
   const [afterFile, loadAfter] = useImageVersion(repoId, file.newOid, file.path)
   const both = !!file.oldOid && !!file.newOid
-  const [prefMode, setMode] = usePref<Mode>('diffdesk.dxfDiff.mode', ['side', 'swipe', 'overlay'], 'side')
+  const [prefMode, setMode] = usePref<Mode>('diffstation.dxfDiff.mode', ['side', 'swipe', 'overlay'], 'side')
   const mode: Mode = both ? prefMode : 'side'
-  const [backdrop, setBackdrop] = usePref<Backdrop>('diffdesk.dxfDiff.backdrop', ['dark', 'light'], 'dark')
+  const [backdrop, setBackdrop] = usePref<Backdrop>('diffstation.dxfDiff.backdrop', ['dark', 'light'], 'dark')
   const [swipe, setSwipe] = useState(0.5)
   const stage = useRef<HTMLDivElement>(null)
   const [hostBefore, setHostBefore] = useState<HTMLDivElement | null>(null)
@@ -265,7 +265,7 @@ export default function DxfDiff({ repoId, file, fill = false, wheelZoom = false,
   const [view, setView] = useState<View>({ cx: 0, cy: 0, upp: 1, fit: true })
   const [size, setSize] = useState({ w: 0, h: 0 })
   const comparison = useComparison(beforeFile, afterFile, both)
-  const [listPref, setListPref] = usePref<'shown' | 'hidden'>('diffdesk.dxfDiff.list', ['shown', 'hidden'], 'shown')
+  const [listPref, setListPref] = usePref<'shown' | 'hidden'>('diffstation.dxfDiff.list', ['shown', 'hidden'], 'shown')
   const listShown = both && listPref === 'shown'
   const [hiddenKinds, setHiddenKinds] = useState<ReadonlySet<ChangeKind>>(new Set())
   const [listLimit, setListLimit] = useState(LIST_PAGE)

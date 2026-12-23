@@ -69,7 +69,7 @@ async function filesPatch(a: { name: string; text: string }, b: { name: string; 
   }
   const an = safeName(a.name, 'first')
   const bn = safeName(b.name, 'second')
-  const dir = await fs.mkdtemp(join(tmpdir(), 'diffdesk-patch-'))
+  const dir = await fs.mkdtemp(join(tmpdir(), 'diffstation-patch-'))
   try {
     await fs.mkdir(join(dir, '1'))
     await fs.mkdir(join(dir, '2'))

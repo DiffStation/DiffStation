@@ -5,7 +5,7 @@
 //  - squash and fixup both become `fixup` (combine, keep the first commit's message);
 //  - a new message (reword, or the combined message of a squash) is set by an
 //    `exec git commit --amend -F <file>` line after the commit's group.
-// The todo and message files live in <git dir>/diffdesk-rebase, so they outlast a stop for conflicts.
+// The todo and message files live in <git dir>/diffstation-rebase, so they outlast a stop for conflicts.
 import { promises as fs } from 'node:fs'
 import { join } from 'node:path'
 import type {
@@ -176,7 +176,7 @@ export async function interactiveRebase(repo: string, plan: InteractiveRebasePla
 
   // Write the todo list and the new messages where they survive a stop for conflicts.
   const gitDir = (await git(['rev-parse', '--absolute-git-dir'], repo)).trim()
-  const dir = join(gitDir, 'diffdesk-rebase')
+  const dir = join(gitDir, 'diffstation-rebase')
   await fs.rm(dir, { recursive: true, force: true })
   await fs.mkdir(dir, { recursive: true })
   const lines: string[] = []

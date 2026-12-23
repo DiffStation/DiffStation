@@ -4,7 +4,7 @@ import { useStore } from '../store'
 import { ContextMenu, type MenuItem } from './ContextMenu'
 import { Icon } from './Icon'
 
-const DRAG_TYPE = 'application/x-diffdesk-tab'
+const DRAG_TYPE = 'application/x-diffstation-tab'
 
 interface Menu {
   x: number

@@ -102,7 +102,7 @@ export function checkRemoteUrl(url: unknown, what = 'URL'): string {
   if (u.startsWith('-')) throw new Error(`A ${what} can’t start with “-”.`)
   // eslint-disable-next-line no-control-regex
   if (/[\0-\x1f\x7f]/.test(u)) throw new Error(`The ${what} contains a line break or another control character.`)
-  if (/^(ext|fd)::/i.test(u)) throw new Error(`DiffDesk doesn’t use “${u.split('::')[0]}::” remotes: they run commands.`)
+  if (/^(ext|fd)::/i.test(u)) throw new Error(`DiffStation doesn’t use “${u.split('::')[0]}::” remotes: they run commands.`)
   return u
 }
 
@@ -238,7 +238,7 @@ export async function editRemote(repo: string, name: string, req: RemoteRequest)
     else await git(['config', '--', `remote.${at}.tagOpt`, tags === 'all' ? '--tags' : '--no-tags'], repo)
   }
   const same = branches === null ? current.branches === null : current.branches !== null && branches.join('\n') === current.branches.join('\n')
-  // Fetch settings DiffDesk doesn't understand stay as they are unless a list of branches is chosen.
+  // Fetch settings DiffStation doesn't understand stay as they are unless a list of branches is chosen.
   if (!same && !(current.customFetch && branches === null)) {
     await git(['remote', 'set-branches', '--', at, ...(branches ?? ['*'])], repo)
   }

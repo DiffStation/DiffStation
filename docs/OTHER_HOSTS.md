@@ -1,6 +1,6 @@
 # GitLab, Gitea / Forgejo and Bitbucket
 
-Besides GitHub (see [GITHUB_OAUTH.md](GITHUB_OAUTH.md)), DiffDesk works with repositories on:
+Besides GitHub (see [GITHUB_OAUTH.md](GITHUB_OAUTH.md)), DiffStation works with repositories on:
 
 | Service | Hosts | Called in the app |
 |---|---|---|
@@ -25,7 +25,7 @@ For a repository whose `upstream` or `origin` remote is on one of these hosts, o
   - Gitea: under you or one of your organizations.
   - Bitbucket: in one of your workspaces. The repository's slug is its name in lower case.
   - The new remote is `origin`, or, when `origin` is taken, named after the service (`gitlab`, `gitea`, `bitbucket`, `github`). The current branch is pushed.
-- **Fork** origin into your account (or a group, organization or workspace): origin becomes the fork, the original becomes `upstream`, and pushes go to the fork. GitLab copies a fork in the background, so DiffDesk retries the first fetch for a few seconds; if it isn't ready yet, Fetch later.
+- **Fork** origin into your account (or a group, organization or workspace): origin becomes the fork, the original becomes `upstream`, and pushes go to the fork. GitLab copies a fork in the background, so DiffStation retries the first fetch for a few seconds; if it isn't ready yet, Fetch later.
 - **HTTPS sign-in for Git**: fetch, pull and push use the token, like a GitHub sign-in.
 
 ## Signing in
@@ -40,7 +40,7 @@ For a repository whose `upstream` or `origin` remote is on one of these hosts, o
 
 Only `https://` server addresses are accepted, because the token goes with every request. A server under a path (`https://example.com/gitlab`) isn't supported.
 
-DiffDesk checks the token with the server (`/api/v4/user`, `/api/v1/user` or `https://api.bitbucket.org/2.0/user`) before saving it.
+DiffStation checks the token with the server (`/api/v4/user`, `/api/v1/user` or `https://api.bitbucket.org/2.0/user`) before saving it.
 
 ## How it works
 
@@ -57,10 +57,10 @@ DiffDesk checks the token with the server (`/api/v4/user`, `/api/v1/user` or `ht
 
 ## Testing without a server
 
-`DIFFDESK_HOST_API_URL` sends the API calls of every GitLab, Gitea and Bitbucket account to another address (instead of `https://<host>`), for a test double that serves `/api/v4`, `/api/v1` and `/2.0`:
+`DIFFSTATION_HOST_API_URL` sends the API calls of every GitLab, Gitea and Bitbucket account to another address (instead of `https://<host>`), for a test double that serves `/api/v4`, `/api/v1` and `/2.0`:
 
 ```bash
-DIFFDESK_HOST_API_URL=http://127.0.0.1:<port> npm run web
+DIFFSTATION_HOST_API_URL=http://127.0.0.1:<port> npm run web
 ```
 
 It also works for `npm run dev`, but an installed app ignores it. In the browser preview, accounts are signed in from Settings and kept in memory only.

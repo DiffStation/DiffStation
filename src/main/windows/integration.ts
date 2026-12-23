@@ -1,4 +1,4 @@
-// Desktop glue for the Windows extras: how to start this DiffDesk again (for the jump list and
+// Desktop glue for the Windows extras: how to start this DiffStation again (for the jump list and
 // the Explorer menu), reg.exe, and the jump list itself.
 import { app } from 'electron'
 import { execFile } from 'node:child_process'
@@ -9,7 +9,7 @@ import { buildJumpList } from './jumpList'
 
 const isWindows = process.platform === 'win32'
 
-/** The program and leading arguments that start this DiffDesk (in development: electron.exe <app folder>). */
+/** The program and leading arguments that start this DiffStation (in development: electron.exe <app folder>). */
 export function appCommand(): { exe: string; baseArgs: string[] } {
   if (!process.defaultApp) return { exe: process.execPath, baseArgs: [] }
   // Switches (Chromium's, --user-data-dir…) may come before the app's script or folder.

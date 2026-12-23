@@ -24,7 +24,7 @@ export interface SplitterProps {
   pane?: 'first' | 'last'
 }
 
-const KEY = (id: string) => `diffdesk.size.${id}`
+const KEY = (id: string) => `diffstation.size.${id}`
 
 function saved(id: string): number | null {
   const n = Number(localStorage.getItem(KEY(id)))

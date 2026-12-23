@@ -1,7 +1,7 @@
 {
-  "name": "diffdesk",
-  "productName": "DiffDesk",
-  "desktopName": "diffdesk.desktop",
+  "name": "diffstation",
+  "productName": "DiffStation",
+  "desktopName": "diffstation.desktop",
   "version": "0.1.3",
   "description": "Open-source desktop Git client: simple for everyday work, powerful like a full Git GUI (commit graph, line staging, merge editor).",
   "main": "./out/main/index.js",

@@ -1,4 +1,4 @@
-// Run from an AppImage, DiffDesk is not installed: the desktop (GNOME's dock, the app grid) finds no
+// Run from an AppImage, DiffStation is not installed: the desktop (GNOME's dock, the app grid) finds no
 // launcher for its window and shows a generic icon. So, as an installer would, write a launcher
 // and the icon to the user's own folders, pointing at this AppImage. They are rewritten when the
 // AppImage moves; TryExec hides the launcher once the AppImage is gone.
@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path'
 import icon from '../../resources/icon.png?asset'
 
 /** Same name as package.json's desktopName, which the window reports on Wayland. */
-const LAUNCHER = 'diffdesk.desktop'
+const LAUNCHER = 'diffstation.desktop'
 
 /** A path as one argument of a launcher's Exec line, escaped as the Desktop Entry spec asks. */
 export function execArg(path: string): string {
@@ -24,7 +24,7 @@ export function launcherFor(appImage: string, iconPath: string): string {
   return [
     '[Desktop Entry]',
     'Type=Application',
-    'Name=DiffDesk',
+    'Name=DiffStation',
     'Comment=Open-source desktop Git client',
     `TryExec=${str(appImage)}`,
     // GLib checks that the program exists before it turns %% back into %, so a path with a % in
@@ -34,8 +34,8 @@ export function launcherFor(appImage: string, iconPath: string): string {
     'Terminal=false',
     'Categories=Development;RevisionControl;',
     // The window's WM_CLASS on X11 (productName), so the dock puts the window under this launcher.
-    'StartupWMClass=DiffDesk',
-    'X-DiffDesk-AppImage=true',
+    'StartupWMClass=DiffStation',
+    'X-DiffStation-AppImage=true',
     ''
   ].join('\n')
 }
@@ -53,11 +53,11 @@ export async function integrateAppImage(): Promise<void> {
   const appImage = process.env.APPIMAGE
   if (process.platform !== 'linux' || !app.isPackaged || !appImage || /[\n\r]/.test(appImage)) return
   const data = process.env.XDG_DATA_HOME || join(app.getPath('home'), '.local', 'share')
-  const iconPath = join(data, 'icons', 'hicolor', '512x512', 'apps', 'diffdesk.png')
+  const iconPath = join(data, 'icons', 'hicolor', '512x512', 'apps', 'diffstation.png')
   try {
     await writeIfChanged(iconPath, await readFile(icon))
     await writeIfChanged(join(data, 'applications', LAUNCHER), launcherFor(appImage, iconPath))
   } catch (e) {
-    console.warn('Could not add the DiffDesk launcher:', e)
+    console.warn('Could not add the DiffStation launcher:', e)
   }
 }

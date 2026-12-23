@@ -64,7 +64,7 @@ export function createGitHubClient(opts: { token: string; login: string; fetch: 
           Accept: 'application/vnd.github+json',
           Authorization: `Bearer ${opts.token}`,
           'X-GitHub-Api-Version': '2022-11-28',
-          'User-Agent': 'DiffDesk',
+          'User-Agent': 'DiffStation',
           ...(body !== undefined ? { 'Content-Type': 'application/json' } : {})
         },
         ...(body !== undefined ? { body: JSON.stringify(body) } : {})

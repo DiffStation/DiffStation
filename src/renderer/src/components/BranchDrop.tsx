@@ -4,7 +4,7 @@ import type { Branch, BranchRef, BranchRelation } from '../../../shared/api'
 import { useStore } from '../store'
 import { ContextMenu, type MenuItem } from './ContextMenu'
 
-const MIME = 'application/x-diffdesk-branch'
+const MIME = 'application/x-diffstation-branch'
 /** The branch being dragged (drop targets can't read the drag data until the drop). */
 let dragging: BranchRef | null = null
 

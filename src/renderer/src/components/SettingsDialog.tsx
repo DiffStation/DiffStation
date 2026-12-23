@@ -18,7 +18,7 @@ const SECTIONS: { id: Section; label: string }[] = [
   { id: 'accounts', label: 'Accounts' },
   { id: 'windows', label: 'Windows' },
   { id: 'updates', label: 'Updates' },
-  { id: 'about', label: 'About DiffDesk' }
+  { id: 'about', label: 'About DiffStation' }
 ]
 
 /** App settings: Git identity, default clone folder, theme, and accounts on GitHub and other hosts. */
@@ -519,12 +519,12 @@ function GpuSetting() {
       <p className="muted settings-note">
         {status && !status.applies
           ? 'In the browser preview, the browser decides how pages are drawn; this setting is for the desktop app.'
-          : 'Smooth scrolling, and fast comparison of boards and schematics. Turn it off if windows flicker, go blank or draw wrongly with your graphics driver: DiffDesk then draws everything on the CPU, which is slower. Takes effect when DiffDesk starts again.'}
+          : 'Smooth scrolling, and fast comparison of boards and schematics. Turn it off if windows flicker, go blank or draw wrongly with your graphics driver: DiffStation then draws everything on the CPU, which is slower. Takes effect when DiffStation starts again.'}
       </p>
       {pending && (
         <div className="settings-row">
           <span className="warn">
-            {wanted ? 'DiffDesk is drawing on the CPU until it starts again.' : 'DiffDesk is still using the graphics card until it starts again.'}
+            {wanted ? 'DiffStation is drawing on the CPU until it starts again.' : 'DiffStation is still using the graphics card until it starts again.'}
           </span>
           <button
             type="button"
@@ -558,7 +558,7 @@ function AccountsSection() {
   return (
     <>
       <SectionHead title="GitHub">
-        Signing in lets DiffDesk list your repositories when cloning, and fetch, pull and push over HTTPS without
+        Signing in lets DiffStation list your repositories when cloning, and fetch, pull and push over HTTPS without
         asking for a password.
       </SectionHead>
       {account ? (
@@ -892,7 +892,7 @@ function HostAccounts() {
           {isServer ? (
             <p className="muted small-print">
               The address of the server, or of a folder or repository on it (like example.com/git) to use this sign-in
-              only there. DiffDesk can’t check it now: you’ll know when you fetch. For an address like git@host:repo, add
+              only there. DiffStation can’t check it now: you’ll know when you fetch. For an address like git@host:repo, add
               an SSH key below instead.
               {/^\s*http:\/\//i.test(server) && <span className="warn"> With plain http the password is sent unencrypted.</span>}
             </p>
@@ -945,12 +945,12 @@ function sshKeyPages(enterprise: GitHubAccount | null, hosts: HostAccount[]): { 
   return pages
 }
 
-/** Where a key is and whether Git in DiffDesk uses it. */
+/** Where a key is and whether Git in DiffStation uses it. */
 function keyStatus(key: SshKey): ReactNode {
-  if (key.source === 'diffdesk') return 'Created by DiffDesk · used by Git in DiffDesk'
-  if (key.source === 'added') return `From ${key.path.replace(/[\\/][^\\/]*$/, '')} · used by Git in DiffDesk`
+  if (key.source === 'diffstation') return 'Created by DiffStation · used by Git in DiffStation'
+  if (key.source === 'added') return `From ${key.path.replace(/[\\/][^\\/]*$/, '')} · used by Git in DiffStation`
   if (key.automatic) return 'In ~/.ssh · used by SSH automatically'
-  if (key.used) return 'In ~/.ssh · used by Git in DiffDesk'
+  if (key.used) return 'In ~/.ssh · used by Git in DiffStation'
   return <span className="muted">In ~/.ssh · not used (SSH looks only for the usual names, like id_ed25519)</span>
 }
 
@@ -1002,7 +1002,7 @@ function SshKeysBlock() {
   }
 
   const startCreate = () => {
-    const taken = new Set((info?.keys ?? []).filter((k) => k.source === 'diffdesk').map((k) => keyName(k.path)))
+    const taken = new Set((info?.keys ?? []).filter((k) => k.source === 'diffstation').map((k) => keyName(k.path)))
     let suggestion = 'id_ed25519'
     for (let n = 2; taken.has(suggestion); n++) suggestion = `id_ed25519_${n}`
     setName(suggestion)
@@ -1016,7 +1016,7 @@ function SshKeysBlock() {
     const ok = await act(
       () => window.api.sshKeyCreate(name.trim(), label.trim()),
       (keys) => {
-        const key = keys.keys.find((k) => k.source === 'diffdesk' && keyName(k.path) === name.trim())
+        const key = keys.keys.find((k) => k.source === 'diffstation' && keyName(k.path) === name.trim())
         if (key) void window.api.copyText(key.publicKey).catch(() => undefined)
         return `Created ${keyName(key?.path ?? name)}${key ? ' and copied its public key' : ''}. Add the public key to your server, then use its SSH address (git@…) for your repositories.`
       }
@@ -1030,12 +1030,12 @@ function SshKeysBlock() {
     <div className="settings-enterprise-block">
       <SectionHead title="SSH keys">
         With an SSH key, Git signs in to SSH addresses (git@github.com:owner/repo.git) with no user name or password.
-        Create a key or add one you have, then add its public key to your account on the server. Keys DiffDesk creates
-        stay in its own folder, and your keys in ~/.ssh keep working too: DiffDesk never changes ~/.ssh.
+        Create a key or add one you have, then add its public key to your account on the server. Keys DiffStation creates
+        stay in its own folder, and your keys in ~/.ssh keep working too: DiffStation never changes ~/.ssh.
       </SectionHead>
       {info?.ownCommand && (
         <p className="warn small-print" role="note">
-          Git uses your own SSH command ({info.ownCommand}), so DiffDesk leaves SSH to it: keys added here aren’t given to Git.
+          Git uses your own SSH command ({info.ownCommand}), so DiffStation leaves SSH to it: keys added here aren’t given to Git.
         </p>
       )}
       {info && !info.keys.length && <p className="settings-value">No SSH keys yet.</p>}
@@ -1063,7 +1063,7 @@ function SshKeysBlock() {
                 Use with Git
               </button>
             )}
-            {key.source === 'diffdesk' && (
+            {key.source === 'diffstation' && (
               <button
                 type="button"
                 className="danger"
@@ -1081,13 +1081,13 @@ function SshKeysBlock() {
                 Delete
               </button>
             )}
-            {key.source !== 'diffdesk' && key.used && !key.automatic && (
+            {key.source !== 'diffstation' && key.used && !key.automatic && (
               <button
                 type="button"
                 disabled={working}
                 onClick={() => {
-                  if (confirm(`Stop using ${keyName(key.path)} in DiffDesk? Its files stay where they are.`)) {
-                    void act(() => window.api.sshKeyRemove(key.path), () => `DiffDesk no longer uses ${keyName(key.path)}. Its files are still in ${key.path.replace(/[\\/][^\\/]*$/, '')}.`)
+                  if (confirm(`Stop using ${keyName(key.path)} in DiffStation? Its files stay where they are.`)) {
+                    void act(() => window.api.sshKeyRemove(key.path), () => `DiffStation no longer uses ${keyName(key.path)}. Its files are still in ${key.path.replace(/[\\/][^\\/]*$/, '')}.`)
                   }
                 }}
               >
@@ -1125,7 +1125,7 @@ function SshKeysBlock() {
             <input value={label} placeholder="you@example.com" spellCheck={false} onChange={(e) => setLabel(e.target.value)} />
           </label>
           <p className="muted small-print">
-            An ed25519 key kept in DiffDesk’s own folder ({info?.ownFolder ?? 'its data folder'}), used only by Git in DiffDesk,
+            An ed25519 key kept in DiffStation’s own folder ({info?.ownFolder ?? 'its data folder'}), used only by Git in DiffStation,
             with no passphrase so Git never has to ask. Delete it here when you no longer need it. The label helps you
             recognize it on the server.
           </p>
@@ -1242,14 +1242,14 @@ function WindowsSection({ integration, onChange }: { integration: WindowsIntegra
             }
           }}
         />
-        Show “Open in DiffDesk” when you right-click a folder in File Explorer
+        Show “Open in DiffStation” when you right-click a folder in File Explorer
       </label>
       <p className="muted settings-hint">
         On Windows 11 it is under “Show more options”. Only your Windows account is changed; no administrator rights
         needed.
       </p>
       <p className="muted settings-hint">
-        Right-click DiffDesk on the taskbar for your recent repositories, and to clone or add one. Git can use paths longer
+        Right-click DiffStation on the taskbar for your recent repositories, and to clone or add one. Git can use paths longer
         than 260 characters in every repository.
       </p>
       <Feedback saved={false} problem={problem} />
@@ -1270,7 +1270,7 @@ function AboutSection() {
 
   // What a bug report needs, in the order a reader looks for it.
   const rows: [string, string | null | undefined][] = [
-    ['DiffDesk', info?.version],
+    ['DiffStation', info?.version],
     ['Git', info?.git ?? (info ? 'not found' : undefined)],
     ['Electron', info?.electron],
     ['Chromium', info?.chrome],
@@ -1293,7 +1293,7 @@ function AboutSection() {
       <div className="about-head">
         <AppLogo size={64} />
         <div>
-          <h2 className="settings-title">DiffDesk</h2>
+          <h2 className="settings-title">DiffStation</h2>
           <p className="muted">Version {info?.version ?? '…'}</p>
         </div>
       </div>
@@ -1332,16 +1332,16 @@ function AboutSection() {
 
       <h3 className="settings-sub">Credits</h3>
       <p className="settings-value">
-        The name DiffDesk was suggested by{' '}
+        Thanks to{' '}
         <a href="https://github.com/omar-faruk" target="_blank" rel="noreferrer">
           Omar Faruk
         </a>
-        .
+        , whose suggestion of the name DiffDesk led to DiffStation.
       </p>
 
       <h3 className="settings-sub">License</h3>
       <p className="settings-value">
-        DiffDesk is free software under the{' '}
+        DiffStation is free software under the{' '}
         <a href={LICENSE_URL} target="_blank" rel="noreferrer">
           GNU General Public License, version 3 or later
         </a>{' '}
@@ -1369,9 +1369,9 @@ function UpdatesSection() {
       : state === 'checking'
         ? 'Checking for updates…'
         : state === 'downloading'
-          ? `Downloading DiffDesk ${update?.version}… ${update?.percent ?? 0}%`
+          ? `Downloading DiffStation ${update?.version}… ${update?.percent ?? 0}%`
           : state === 'ready'
-            ? `DiffDesk ${update?.version} is ready: restart to install it.`
+            ? `DiffStation ${update?.version} is ready: restart to install it.`
             : state === 'up-to-date'
               ? `You have the newest version.${checked}`
               : state === 'error'
@@ -1381,7 +1381,7 @@ function UpdatesSection() {
   return (
     <>
       <SectionHead title="Updates">
-        DiffDesk asks GitHub Releases whether a newer version exists and downloads it in the background. Nothing about
+        DiffStation asks GitHub Releases whether a newer version exists and downloads it in the background. Nothing about
         you or your repositories is sent.
       </SectionHead>
       <p className="settings-value">

@@ -88,7 +88,7 @@ function defineThemes(): void {
   const dark = !isLightTheme(painted)
   const hc = isHighContrast(painted)
   const color = (name: string) => hex(cssVar(name === 'plain' ? '--text' : `--tk-${name}`)).slice(1)
-  monaco.editor.defineTheme('diffdesk', {
+  monaco.editor.defineTheme('diffstation', {
     // Monaco's own high-contrast bases add borders around widgets and the current line.
     base: hc ? (dark ? 'hc-black' : 'hc-light') : dark ? 'vs-dark' : 'vs',
     inherit: true,
@@ -114,7 +114,7 @@ function defineThemes(): void {
       focusBorder: hex(cssVar('--accent'))
     }
   })
-  monaco.editor.setTheme('diffdesk')
+  monaco.editor.setTheme('diffstation')
 }
 
 defineThemes()

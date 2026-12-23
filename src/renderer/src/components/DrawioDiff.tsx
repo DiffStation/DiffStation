@@ -162,10 +162,10 @@ export default function DrawioDiff({ repoId, file, fill = false, wheelZoom = fal
   const [beforeFile, loadBefore] = useImageVersion(repoId, file.oldOid, file.path)
   const [afterFile, loadAfter] = useImageVersion(repoId, file.newOid, file.path)
   const both = !!file.oldOid && !!file.newOid
-  const [prefMode, setMode] = usePref<Mode>('diffdesk.drawioDiff.mode', ['side', 'swipe'], 'side')
+  const [prefMode, setMode] = usePref<Mode>('diffstation.drawioDiff.mode', ['side', 'swipe'], 'side')
   const mode: Mode = both ? prefMode : 'side'
-  const [marking, setMarking] = usePref<'on' | 'off'>('diffdesk.drawioDiff.marks', ['on', 'off'], 'on')
-  const [listPref, setListPref] = usePref<'shown' | 'hidden'>('diffdesk.drawioDiff.list', ['shown', 'hidden'], 'shown')
+  const [marking, setMarking] = usePref<'on' | 'off'>('diffstation.drawioDiff.marks', ['on', 'off'], 'on')
+  const [listPref, setListPref] = usePref<'shown' | 'hidden'>('diffstation.drawioDiff.list', ['shown', 'hidden'], 'shown')
   const listShown = both && listPref === 'shown'
   const beforePages = usePages(file.oldOid ? beforeFile : null)
   const afterPages = usePages(file.newOid ? afterFile : null)

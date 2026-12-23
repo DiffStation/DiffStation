@@ -1,5 +1,5 @@
 :root {
-  /* "Ink": DiffDesk's dark theme. The middle (graph, diffs) is the darkest layer; panels and
+  /* "Ink": DiffStation's dark theme. The middle (graph, diffs) is the darkest layer; panels and
      chrome sit a step lighter, controls a step lighter again. */
   --bg: #111318;
   --bg-2: #171a21;
@@ -5995,14 +5995,14 @@ button.tool-more {
   gap: 6px;
 }
 
-/* The DiffDesk logo at the left end of the top bar. */
+/* The DiffStation logo at the left end of the top bar. */
 .app-logo {
   display: flex;
   flex: none;
   align-items: center;
 }
 
-/* Settings → About DiffDesk */
+/* Settings → About DiffStation */
 .about-head {
   display: flex;
   align-items: center;

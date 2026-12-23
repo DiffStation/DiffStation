@@ -1,4 +1,4 @@
-// What DiffDesk needs from a hosting service, in its own terms. Each service (GitHub, GitLab, Gitea /
+// What DiffStation needs from a hosting service, in its own terms. Each service (GitHub, GitLab, Gitea /
 // Forgejo, Bitbucket Cloud) implements it over its REST API; pulls.ts and issues.ts hold the parts that
 // are the same everywhere (the local branch, checking out, suggesting a title). No Electron import.
 import type { GitHubOwner, GitHubRepo, HostKind, Issue, IssueDetail, PullRequest, PullRequestCheck } from '../../shared/api'

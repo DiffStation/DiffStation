@@ -31,7 +31,7 @@ if (app.isPackaged) {
 // The graphics card, or the CPU only (Settings): Electron needs to know before it is ready.
 applyGpuSetting()
 
-// One DiffDesk at a time: starting it again (from File Explorer, the jump list or a command
+// One DiffStation at a time: starting it again (from File Explorer, the jump list or a command
 // line) hands the folder or task to the running one.
 const { exe, baseArgs } = appCommand()
 const launchSkip = [exe, ...baseArgs]
@@ -56,7 +56,7 @@ function createWindow(): void {
     minWidth: 960,
     minHeight: 600,
     show: false,
-    title: 'DiffDesk',
+    title: 'DiffStation',
     // Matches --bg in styles.css, so the window doesn't flash the wrong colour while loading.
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#16181d' : '#ffffff',
     autoHideMenuBar: true,
@@ -96,7 +96,7 @@ app.whenReady().then(async () => {
   await loadHostAccounts()
   await loadGitServers()
   await loadSshKeys()
-  if (!app.isPackaged) setKicadOverride(process.env.DIFFDESK_KICAD_CLI ?? null)
+  if (!app.isPackaged) setKicadOverride(process.env.DIFFSTATION_KICAD_CLI ?? null)
   registerIpc()
   // Before the window opens, so the dock already finds the launcher for it.
   await integrateAppImage()

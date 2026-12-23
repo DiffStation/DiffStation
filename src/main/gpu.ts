@@ -22,7 +22,7 @@ export async function gpuStatus(): Promise<GpuStatus> {
   return { accelerated, applies: true }
 }
 
-/** Start DiffDesk again (the new one starts once this one has quit). */
+/** Start DiffStation again (the new one starts once this one has quit). */
 export async function restartApp(): Promise<void> {
   app.relaunch()
   app.quit()

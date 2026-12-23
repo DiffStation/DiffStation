@@ -73,7 +73,7 @@ export function Toolbar() {
 
   return (
     <header className="toolbar">
-      <span className="app-logo" title="DiffDesk">
+      <span className="app-logo" title="DiffStation">
         <AppLogo />
       </span>
       <div className="toolbar-group repo-crumbs">
@@ -498,7 +498,7 @@ export function Toolbar() {
               separator: true,
               hint: 'Files on disk are not touched',
               onSelect: () => {
-                if (confirm('Remove this repository from DiffDesk? Files on disk are not touched.')) void removeCurrentRepo()
+                if (confirm('Remove this repository from DiffStation? Files on disk are not touched.')) void removeCurrentRepo()
               }
             }
           ]}

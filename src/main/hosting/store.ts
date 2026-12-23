@@ -16,7 +16,7 @@ let sessions: HostSession[] = []
 const storeFile = () => join(app.getPath('userData'), 'host-accounts.json')
 /** For testing against a stand-in server: the address to use instead of https://<host>.
  *  Development only: an installed app never sends a token anywhere but the server itself. */
-const apiOrigin = () => (app.isPackaged ? undefined : process.env.DIFFDESK_HOST_API_URL?.trim() || undefined)
+const apiOrigin = () => (app.isPackaged ? undefined : process.env.DIFFSTATION_HOST_API_URL?.trim() || undefined)
 const netFetch = (url: string, init: Parameters<typeof net.fetch>[1]) => net.fetch(url, init)
 
 function apply(): void {

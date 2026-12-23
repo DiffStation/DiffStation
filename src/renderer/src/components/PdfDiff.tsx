@@ -207,7 +207,7 @@ export default function PdfDiff({ repoId, file, fill = false, title = false, onE
   const beforeTexts = usePageTexts(before)
   const afterTexts = usePageTexts(after)
   const both = !!file.oldOid && !!file.newOid
-  const [prefMode, setMode] = usePref<Mode>('diffdesk.pdfDiff.mode', ['side', 'swipe'], 'side')
+  const [prefMode, setMode] = usePref<Mode>('diffstation.pdfDiff.mode', ['side', 'swipe'], 'side')
   const mode: Mode = both ? prefMode : 'side'
   const [view, setView] = useState<{ scale: number; fit: boolean }>({ scale: 1, fit: true })
   const [swipe, setSwipe] = useState(0.5)

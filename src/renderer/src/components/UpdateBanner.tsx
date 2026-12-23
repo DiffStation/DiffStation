@@ -1,6 +1,6 @@
 import { useStore } from '../store'
 
-/** A downloaded update, ready to install: restart now or later (it also installs when DiffDesk quits). */
+/** A downloaded update, ready to install: restart now or later (it also installs when DiffStation quits). */
 export function UpdateBanner() {
   const update = useStore((s) => s.update)
   const dismissed = useStore((s) => s.updateDismissed)
@@ -10,7 +10,7 @@ export function UpdateBanner() {
   return (
     <div className="notice-banner update-banner" role="status">
       <span>
-        DiffDesk {update.version} is ready. Restart to update, or it installs the next time you quit.
+        DiffStation {update.version} is ready. Restart to update, or it installs the next time you quit.
       </span>
       <button className="small primary" disabled={!!busy} title={busy ? 'Wait for the current action to finish' : undefined} onClick={() => void installUpdate()}>
         Restart to update

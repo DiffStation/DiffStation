@@ -74,7 +74,7 @@ jobs:
       - run: npm run build
         env:
           # GitHub sign-in's OAuth App (a repository variable, not in the source: see docs/GITHUB_OAUTH.md).
-          MAIN_VITE_GITHUB_CLIENT_ID: ${{ vars.DIFFDESK_GITHUB_CLIENT_ID }}
+          MAIN_VITE_GITHUB_CLIENT_ID: ${{ vars.DIFFSTATION_GITHUB_CLIENT_ID }}
       - name: Use the ${{ matrix.arch }} native modules
         if: matrix.arch
         run: node scripts/use-native-arch.mjs ${{ matrix.arch }}
@@ -84,7 +84,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: needs.plan.outputs.upload == 'true'
         with:
-          name: DiffDesk-${{ matrix.name }}
+          name: DiffStation-${{ matrix.name }}
           path: |
             dist/*.exe
             dist/*.AppImage

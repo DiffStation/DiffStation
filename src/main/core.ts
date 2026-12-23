@@ -75,7 +75,7 @@ export interface Host {
   sendTerminal(event: TerminalEvent): void
   /** How to start pseudo-terminals (node-pty), or why there are none. */
   ptySpawner(): PtySpawner | string
-  /** DiffDesk's version. */
+  /** DiffStation's version. */
   appVersion(): string
 }
 
@@ -181,7 +181,7 @@ export function createCore(host: Host) {
   const repoWatcher = new RepoWatcher((change) => host.sendRepoChanged(change))
   const terminals = new TerminalSessions(() => host.ptySpawner(), (event) => host.sendTerminal(event))
 
-  /** The Git that comes with DiffDesk, for terminals on computers without Git. */
+  /** The Git that comes with DiffStation, for terminals on computers without Git. */
   function bundledGit(): { bin: string; env: Record<string, string> } | null {
     try {
       const { env, gitLocation } = setupEnvironment({})

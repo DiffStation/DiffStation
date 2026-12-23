@@ -67,7 +67,7 @@ export function nodePtySpawner(): PtySpawner | string {
 }
 
 /**
- * For tests only (DIFFDESK_TEST_PTY / DIFFDESK_PREVIEW_PTY=script): util-linux's script(1) gives
+ * For tests only (DIFFSTATION_TEST_PTY / DIFFSTATION_PREVIEW_PTY=script): util-linux's script(1) gives
  * the shell a real terminal; resizing is not passed on.
  */
 export const scriptSpawner: PtySpawner = (file, args, opts) => {

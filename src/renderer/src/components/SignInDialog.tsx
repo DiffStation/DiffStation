@@ -32,7 +32,7 @@ export function SignInDialog() {
       <h2>Sign in to GitHub</h2>
       {code ? (
         <>
-          <p className="muted">Enter this code on GitHub to authorize DiffDesk:</p>
+          <p className="muted">Enter this code on GitHub to authorize DiffStation:</p>
           <div className="device-code" aria-live="polite">
             {code.userCode}
           </div>

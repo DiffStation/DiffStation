@@ -124,8 +124,8 @@ export function useImageVersion(repoId: string, oid: string | undefined, path: s
 
 export type Mode = 'side' | 'swipe'
 type Backdrop = 'checker' | 'light' | 'dark'
-const MODE_KEY = 'diffdesk.imageDiff.mode'
-const BACKDROP_KEY = 'diffdesk.imageDiff.backdrop'
+const MODE_KEY = 'diffstation.imageDiff.mode'
+const BACKDROP_KEY = 'diffstation.imageDiff.backdrop'
 
 function stored<T extends string>(key: string, allowed: readonly T[], fallback: T): T {
   try {

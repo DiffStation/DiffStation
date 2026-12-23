@@ -64,8 +64,8 @@ export function folderPaths<T>(items: T[], pathOf: (t: T) => string): string[] {
 
 // ---- Remembered choices (this computer only) ----
 
-const MODE_KEY = 'diffdesk.fileView'
-const COLLAPSED_KEY = 'diffdesk.fileTree.collapsed'
+const MODE_KEY = 'diffstation.fileView'
+const COLLAPSED_KEY = 'diffstation.fileTree.collapsed'
 const listeners = new Set<() => void>()
 const notify = () => listeners.forEach((l) => l())
 const subscribe = (l: () => void) => {

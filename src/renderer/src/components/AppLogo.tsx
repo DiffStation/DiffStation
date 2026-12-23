@@ -1,4 +1,4 @@
-// DiffDesk's logo, the same drawing as the app icon (build/icon.svg).
+// DiffStation's logo, the same drawing as the app icon (build/icon.svg).
 export function AppLogo({ size = 28 }: { size?: number }) {
   return (
     <svg viewBox="0 0 256 256" width={size} height={size} aria-hidden="true" focusable="false">

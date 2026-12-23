@@ -1,4 +1,4 @@
-// The GitHub hosts DiffDesk knows: github.com, and a GitHub Enterprise Server once the user signs
+// The GitHub hosts DiffStation knows: github.com, and a GitHub Enterprise Server once the user signs
 // in to one. No Electron import (the browser preview uses it too).
 
 export const GITHUB_HOST = 'github.com'
@@ -49,9 +49,9 @@ export function apiBaseFor(host: string): string {
   return host === GITHUB_HOST ? 'https://api.github.com' : `https://${host}/api/v3`
 }
 
-/** The page where a user creates a personal access token with the scopes DiffDesk needs. */
+/** The page where a user creates a personal access token with the scopes DiffStation needs. */
 export function newTokenUrl(host: string): string {
-  return `https://${host}/settings/tokens/new?description=DiffDesk&scopes=repo,workflow,read:org,user:email`
+  return `https://${host}/settings/tokens/new?description=DiffStation&scopes=repo,workflow,read:org,user:email`
 }
 
 /** host, owner and name from a remote URL (https, ssh or scp-like) on a known GitHub host; null otherwise. */

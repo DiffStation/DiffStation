@@ -1,4 +1,4 @@
-// The hosts DiffDesk knows and what runs on each: GitHub (github.com and a signed-in GitHub Enterprise
+// The hosts DiffStation knows and what runs on each: GitHub (github.com and a signed-in GitHub Enterprise
 // Server), GitLab, Gitea / Forgejo and Bitbucket Cloud. The well-known public hosts are always known
 // (so a repository there can say "sign in to see its merge requests"); a company's own server becomes
 // known once the user signs in to it. No Electron import (the browser preview uses it too).
@@ -15,7 +15,7 @@ export function setSignedInHosts(hosts: KnownHost[]): void {
   signedIn = hosts.map((h) => ({ host: h.host.toLowerCase(), kind: h.kind }))
 }
 
-/** Every host whose remotes DiffDesk recognizes. A signed-in server says what it runs. */
+/** Every host whose remotes DiffStation recognizes. A signed-in server says what it runs. */
 export function knownHosts(): KnownHost[] {
   const list: KnownHost[] = [...signedIn]
   const ghe = enterpriseHost()
@@ -95,7 +95,7 @@ export function normalizeServer(input: string, kind: Exclude<HostKind, 'github'>
   }
   if (url.protocol !== 'https:') throw new Error('Use an https:// address.')
   if (url.username || url.password || url.search || url.hash || !/^\/?$/.test(url.pathname)) {
-    throw new Error('Enter just the server’s address, like gitlab.example.com (DiffDesk doesn’t support a server under a path).')
+    throw new Error('Enter just the server’s address, like gitlab.example.com (DiffStation doesn’t support a server under a path).')
   }
   const host = url.host.toLowerCase()
   if (host === GITHUB_HOST || host.endsWith('.github.com')) throw new Error('That’s GitHub: sign in to GitHub above instead.')

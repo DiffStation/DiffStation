@@ -52,7 +52,7 @@ Goal: everyday simplicity together with the power features of advanced Git clien
 - [x] Publish and fork on GitLab (into you or a group), Gitea (you or an organization) and Bitbucket (a workspace); Publish lists every signed-in host the repository isn't on yet
 - [x] Several remotes: add (a URL or one of your repositories on a signed-in host, checked first), edit (push URL, tags, branches), remove; fetch, pull from or push to one, several or all; change what a branch tracks; a push remote for every branch (fork workflow)
 - [x] Any other Git server: a user name and password or token per server, folder or repository, used for HTTPS without prompts
-- [x] SSH keys: create ed25519 keys, add existing ones, copy the public key; DiffDesk's own known-hosts file, `~/.ssh` never written
+- [x] SSH keys: create ed25519 keys, add existing ones, copy the public key; DiffStation's own known-hosts file, `~/.ssh` never written
 
 ## Phase 5: Files that aren't text
 - [x] Image diffs (PNG, JPEG, GIF, WebP, AVIF, SVG, BMP, ICO): side by side or swipe, zoomed together; Git LFS pointers recognised
@@ -60,12 +60,12 @@ Goal: everyday simplicity together with the power features of advanced Git clien
 - [x] DXF drawing diffs: side by side, swipe or overlay, with a list of the entities that changed (dxf-viewer)
 - [x] draw.io diagram diffs: changed shapes and connectors outlined and listed, page by page (maxGraph)
 - [x] KiCad schematic and board diffs, drawn by the user's own kicad-cli, layer by layer
-- [x] EasyEDA Standard and Pro schematic and board diffs, drawn by DiffDesk; unpacked Pro projects read their symbols and footprints from the same commit
+- [x] EasyEDA Standard and Pro schematic and board diffs, drawn by DiffStation; unpacked Pro projects read their symbols and footprints from the same commit
 - [x] Binary conflicts resolved by picking a side after seeing both pictures
 - [ ] DWG drawings
 
 ## Phase 6: Polish & distribution
-- [x] Final name: DiffDesk (suggested by [Omar Faruk](https://github.com/omar-faruk)), with no "Git" in it, as Git's trademark policy asks
+- [x] Final name: DiffStation (grown from [Omar Faruk](https://github.com/omar-faruk)'s suggestion, DiffDesk), with no "Git" in it, as Git's trademark policy asks
 - [x] Patches: save commits, a branch, uncommitted changes or any two files as a `.patch`; apply one (`git am` or files only, optional 3-way)
 - [x] Changelogs from History, grouped by Conventional Commit type, in Markdown or plain text
 - [x] Command palette (Ctrl+Shift+P, Ctrl+K or F1: fuzzy search over views, Git actions, branches, repositories, open issues, theme; recently used first) and keyboard shortcuts (Ctrl+1…7 views, Ctrl+Shift+N new branch, F5 refresh, Ctrl+/ shortcut list)
@@ -74,6 +74,6 @@ Goal: everyday simplicity together with the power features of advanced Git clien
 - [ ] i18n: translatable UI strings, language setting, right-to-left layout
 - [x] Auto-update (electron-updater + GitHub Releases): Windows installer and Linux AppImage; background download, "Restart to update"; release workflow on version tags (see docs/RELEASING.md)
 - [ ] Code signing (SignPath.io for OSS) to avoid SmartScreen warnings
-- [x] Windows extras: "Open in DiffDesk" in File Explorer's right-click menu (installer + Settings → Windows), taskbar jump list (recent repositories, Clone / Add tasks), one DiffDesk at a time (`DiffDesk <folder>` hands the folder to the running one), `core.longpaths` for every Git command
+- [x] Windows extras: "Open in DiffStation" in File Explorer's right-click menu (installer + Settings → Windows), taskbar jump list (recent repositories, Clone / Add tasks), one DiffStation at a time (`DiffStation <folder>` hands the folder to the running one), `core.longpaths` for every Git command
 - [ ] Workspaces (groups of repos), worktrees, submodules, LFS
-- [x] Built-in terminal (xterm.js + node-pty, ready-built for every OS, like VS Code): docked panel (Ctrl+`), tabs, opens in the repository's folder, shell choice in Settings (PowerShell, Command Prompt, Git Bash; bash/zsh/fish), follows the theme, DiffDesk's Git on PATH when none is installed
+- [x] Built-in terminal (xterm.js + node-pty, ready-built for every OS, like VS Code): docked panel (Ctrl+`), tabs, opens in the repository's folder, shell choice in Settings (PowerShell, Command Prompt, Git Bash; bash/zsh/fish), follows the theme, DiffStation's Git on PATH when none is installed
