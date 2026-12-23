@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { GitHubRepo } from '../../../shared/api'
 import { repoNameFromUrl } from '../../../shared/repoName'
-import { relativeTime } from '../format'
 import { useStore } from '../store'
-import { GITHUB_HOST, hostLabel } from '../githubHosts'
+import { AccountRepoList } from './AccountRepoList'
 
 type Tab = 'github' | 'url'
 
@@ -137,44 +136,17 @@ export function CloneDialog({ onClose }: { onClose(): void }) {
                 ↻
               </button>
             </div>
-            <ul className="repo-list" role="listbox" aria-label="Your repositories">
-              {loading && repos === null && <li className="clone-empty">Loading repositories…</li>}
-              {loadError && (
-                <li className="clone-empty">
-                  <p className="warn">{loadError}</p>
-                  <button type="button" onClick={() => void loadGitHubRepos()}>
-                    Retry
-                  </button>
-                </li>
-              )}
-              {repos !== null && filtered.length === 0 && (
-                <li className="clone-empty muted">{query ? 'No repositories match.' : 'No repositories found.'}</li>
-              )}
-              {filtered.map((r) => (
-                <li key={`${r.host}/${r.id}`} role="option" aria-selected={selected?.cloneUrl === r.cloneUrl}>
-                  <button
-                    type="button"
-                    className={`repo-item ${selected?.cloneUrl === r.cloneUrl ? 'selected' : ''}`}
-                    onClick={() => setSelected(r)}
-                    onDoubleClick={() => clone(r.cloneUrl)}
-                    title={r.description ?? r.fullName}
-                  >
-                    <span className="repo-title">
-                      <span className="muted">{r.owner}/</span>
-                      {r.name}
-                      {r.host !== GITHUB_HOST && <span className="tag">{hostLabel(r.host)}</span>}
-                      {r.private && <span className="tag">Private</span>}
-                      {r.fork && <span className="tag">Fork</span>}
-                      {r.archived && <span className="tag">Archived</span>}
-                    </span>
-                    <span className="repo-meta">
-                      {r.description && <span className="repo-desc">{r.description}</span>}
-                      <span className="muted">{relativeTime(r.pushedAt)}</span>
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
+            <AccountRepoList
+              repos={repos}
+              filtered={filtered}
+              loading={loading}
+              loadError={loadError}
+              query={query}
+              selectedUrl={selected?.cloneUrl ?? null}
+              onSelect={setSelected}
+              onPick={(r) => clone(r.cloneUrl)}
+              onRetry={() => void loadGitHubRepos()}
+            />
           </>
         )}
 

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { RemoteInfo } from '../../../shared/api'
 import { shortcut } from '../keys'
 import { forkBlocker, forkTitle, publishBlocker, publishTitle } from '../remoteActions'
+import { pushRemoteOf, remoteBranches, splitRemoteBranch } from '../remoteNames'
 import { moveUndo, useStore } from '../store'
 import { AccountButton } from './AccountButton'
 import { ContextMenu } from './ContextMenu'
@@ -56,9 +57,15 @@ export function Toolbar() {
   const api = window.api
   const [repoMenu, setRepoMenu] = useState<{ x: number; y: number; from: HTMLElement } | null>(null)
   const [pushMenu, setPushMenu] = useState<{ x: number; y: number; from: HTMLElement } | null>(null)
+  const [fetchMenu, setFetchMenu] = useState<{ x: number; y: number; from: HTMLElement } | null>(null)
+  const [pullMenu, setPullMenu] = useState<{ x: number; y: number; from: HTMLElement } | null>(null)
+  const branches = useStore((s) => s.branches)
+  const { openRemotes, fetchRemote, pullFrom, pushToRemotes, openUpstream } = useStore.getState()
   const repoPath = repos.find((r) => r.id === repoId)?.path
 
   const branch = status?.branch
+  const pushTarget = pushRemoteOf(remotes, branch?.upstream)
+  const remoteNames = (remotes ?? []).map((r) => r.name)
   const hasRepo = repoId !== null
 
   const stashes = useStore((s) => s.stashes)
@@ -180,6 +187,20 @@ export function Toolbar() {
             <span className="tool-label">Fetch</span>
           </button>
           <button
+            className="tool tool-more fetch-more"
+            disabled={!!busy}
+            aria-label="More fetch options"
+            aria-haspopup="menu"
+            aria-expanded={!!fetchMenu}
+            title="Fetch one remote"
+            onClick={(e) => {
+              const r = e.currentTarget.getBoundingClientRect()
+              setFetchMenu({ x: r.left, y: r.bottom + 2, from: e.currentTarget })
+            }}
+          >
+            ▾
+          </button>
+          <button
             className="tool"
             disabled={!!busy}
             onClick={() => void run('Pulling', (id) => api.pull(id), moveUndo(`pull into ${branch?.head ?? 'HEAD'}`, 'keep'))}
@@ -188,6 +209,20 @@ export function Toolbar() {
             <Icon name="pull" size={18} />
             <span className="tool-label">Pull</span>
             {branch?.behind ? <span className="tool-badge">↓{branch.behind}</span> : null}
+          </button>
+          <button
+            className="tool tool-more pull-more"
+            disabled={!!busy}
+            aria-label="More pull options"
+            aria-haspopup="menu"
+            aria-expanded={!!pullMenu}
+            title="Pull from another remote or branch"
+            onClick={(e) => {
+              const r = e.currentTarget.getBoundingClientRect()
+              setPullMenu({ x: r.left, y: r.bottom + 2, from: e.currentTarget })
+            }}
+          >
+            ▾
           </button>
           {remotes && remotes.length === 0 ? (
             <button
@@ -313,6 +348,70 @@ export function Toolbar() {
         </button>
       </div>
 
+      {fetchMenu && (
+        <ContextMenu
+          x={fetchMenu.x}
+          y={fetchMenu.y}
+          label="Fetch options"
+          onClose={() => {
+            fetchMenu.from.focus()
+            setFetchMenu(null)
+          }}
+          items={[
+            { label: 'Fetch all remotes', hint: 'What the Fetch button does', disabled: !!busy, onSelect: () => void run('Fetching', (id) => api.fetch(id)) },
+            ...(remotes ?? []).map((r, i) => ({
+              label: `Fetch ${r.name}`,
+              hint: r.url,
+              separator: i === 0,
+              disabled: !!busy,
+              onSelect: () => void fetchRemote(r.name)
+            })),
+            { label: 'Manage remotes…', separator: true, onSelect: () => openRemotes({ mode: 'list' }) }
+          ]}
+        />
+      )}
+
+      {pullMenu && (
+        <ContextMenu
+          x={pullMenu.x}
+          y={pullMenu.y}
+          label="Pull options"
+          onClose={() => {
+            pullMenu.from.focus()
+            setPullMenu(null)
+          }}
+          items={[
+            // The branch with this one's name on each remote, as last fetched.
+            ...(branch?.head
+              ? remoteBranches(branches)
+                  .filter((b) => splitRemoteBranch(b.name, remoteNames)?.branch === branch.head)
+                  .map((b) => ({
+                    label: `Pull from ${b.name}`,
+                    hint: b.name === branch.upstream ? 'Its upstream: what Pull does' : `Once; ${branch.head} keeps tracking ${branch.upstream ?? 'nothing'}`,
+                    disabled: !!busy,
+                    onSelect: () => {
+                      const split = splitRemoteBranch(b.name, remoteNames)!
+                      void pullFrom(split.remote, split.branch)
+                    }
+                  }))
+              : []),
+            {
+              label: 'Pull from…',
+              hint: 'Any remote branch, once',
+              separator: !!branch?.head,
+              disabled: !!busy || !remotes?.length,
+              onSelect: () => setDialog('pullFrom')
+            },
+            {
+              label: 'Change upstream…',
+              hint: branch?.upstream ? `${branch.head} tracks ${branch.upstream}` : branch?.head ? `${branch.head} tracks nothing yet` : 'Check out a branch first',
+              disabled: !branch?.head || !!busy,
+              onSelect: () => openUpstream(branch!.head!)
+            }
+          ]}
+        />
+      )}
+
       {pushMenu && (
         <ContextMenu
           x={pushMenu.x}
@@ -323,8 +422,43 @@ export function Toolbar() {
             setPushMenu(null)
           }}
           items={[
+            ...(remotes ?? []).map((r) => ({
+              label: `Push to ${r.name}`,
+              hint: !branch?.head
+                ? 'Check out a branch first'
+                : r.name === pushTarget
+                  ? `Where Push goes${branch.upstream ? '' : `: ${branch.head} will track ${r.name}/${branch.head}`}`
+                  : branch.upstream
+                    ? `Once, as ${branch.head}; ${branch.head} keeps tracking ${branch.upstream}`
+                    : `${branch.head} will track ${r.name}/${branch.head}`,
+              disabled: !branch?.head || !!busy,
+              onSelect: () => void pushToRemotes([r.name], branch!.head!, false)
+            })),
+            ...((remotes?.length ?? 0) > 1
+              ? [
+                  {
+                    label: 'Push to all remotes',
+                    hint: !branch?.head ? 'Check out a branch first' : `${branch.head} to ${remotes!.map((r) => r.name).join(', ')}`,
+                    disabled: !branch?.head || !!busy,
+                    onSelect: () => void pushToRemotes(remotes!.map((r) => r.name), branch!.head!, false)
+                  }
+                ]
+              : []),
+            {
+              label: 'Push to…',
+              hint: 'Choose remotes, the branch name there and the upstream',
+              disabled: !branch?.head || !remotes?.length || !!busy,
+              onSelect: () => setDialog('pushTo')
+            },
+            {
+              label: 'Change upstream…',
+              hint: branch?.upstream ? `${branch.head} tracks ${branch.upstream}` : branch?.head ? `${branch.head} tracks nothing yet` : 'Check out a branch first',
+              disabled: !branch?.head || !!busy,
+              onSelect: () => openUpstream(branch!.head!)
+            },
             {
               label: 'Force push (with lease)…',
+              separator: true,
               hint: !branch?.head
                 ? 'Check out a branch first'
                 : !branch.upstream
@@ -348,6 +482,7 @@ export function Toolbar() {
           }}
           items={[
             { label: 'Open folder', hint: repoPath, onSelect: () => void api.openInFileManager(repoId) },
+            { label: 'Remotes…', hint: remotes?.length ? remotes.map((r) => r.name).join(', ') : 'Add, edit or remove remotes', onSelect: () => openRemotes({ mode: 'list' }) },
             publishItem(remotes, !!busy, () => setDialog('publish')),
             forkItem(remotes, !!busy, () => setDialog('fork')),
             {

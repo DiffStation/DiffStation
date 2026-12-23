@@ -46,6 +46,7 @@ import * as pick from './git/pick'
 import * as interactive from './git/interactiveRebase'
 import * as patch from './git/patch'
 import * as rebaseCmd from './git/rebase'
+import * as remotesCmd from './git/remotes'
 import * as resetCmd from './git/reset'
 import * as searchCmd from './git/search'
 import * as stash from './git/stash'
@@ -146,16 +147,16 @@ export function createCore(host: Host) {
   }
 
   /** A network command in a repo's queue that reports progress. */
-  function withProgress(
+  function withProgress<A extends unknown[], R>(
     operation: ProgressOperation,
-    fn: (repoPath: string, onProgress: (p: ProgressPhase) => void) => Promise<void>
+    fn: (repoPath: string, onProgress: (p: ProgressPhase) => void, ...args: A) => Promise<R>
   ) {
-    return async (repoId: string): Promise<void> => {
+    return async (repoId: string, ...args: A): Promise<R> => {
       const repo = await repos.getRepo(repoId)
       const report = progressReporter(operation, repoId)
       return enqueue(repo.path, () => {
         report({ phase: 'Connecting', percent: 0, detail: '' })
-        return fn(repo.path, report)
+        return fn(repo.path, report, ...args)
       })
     }
   }
@@ -477,6 +478,18 @@ export function createCore(host: Host) {
     fetch: withProgress('fetch', cmd.fetch),
     pull: withProgress('pull', cmd.pull),
     push: withProgress('push', cmd.push),
+    fetchRemote: withProgress('fetch', remotesCmd.fetchRemote),
+    pullFrom: withProgress('pull', remotesCmd.pullFrom),
+    pushTo: withProgress('push', remotesCmd.pushTo),
+    // Read-only, and can wait for a slow server: outside the repository's queue.
+    async remoteCheck(repoId, url) {
+      return remotesCmd.checkRemote((await repos.getRepo(repoId)).path, url)
+    },
+    remoteAdd: withProgress('fetch', remotesCmd.addRemote),
+    remoteEdit: inRepo(remotesCmd.editRemote),
+    remoteRemove: inRepo(remotesCmd.removeRemote),
+    setPushDefault: inRepo(remotesCmd.setPushDefault),
+    setUpstream: inRepo(remotesCmd.setUpstream),
     // Pull requests (merge requests on GitLab): the host's API calls run outside the repository's queue;
     // checkout changes files, so it queues.
     async pullRequests(repoId, state) {

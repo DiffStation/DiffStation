@@ -18,6 +18,7 @@ import { GraphView } from './components/HistoryView'
 import { IdentityDialog } from './components/IdentityDialog'
 import { InteractiveRebaseDialog } from './components/InteractiveRebaseDialog'
 import { ResetDialog } from './components/ResetDialog'
+import { PullFromDialog, PushToDialog, RemotesDialog, UpstreamDialog } from './components/RemotesDialog'
 import { ChangelogDialog } from './components/ChangelogDialog'
 import { Sidebar } from './components/Sidebar'
 import { SettingsDialog } from './components/SettingsDialog'
@@ -220,6 +221,10 @@ export function App() {
       {dialog === 'filesPatch' && <FilesPatchDialog />}
       {dialog === 'reset' && <ResetDialog />}
       {dialog === 'changelog' && <ChangelogDialog />}
+      {dialog === 'remotes' && <RemotesDialog />}
+      {dialog === 'pushTo' && <PushToDialog />}
+      {dialog === 'pullFrom' && <PullFromDialog />}
+      {dialog === 'upstream' && <UpstreamDialog />}
       {dialog === 'renameBranch' && <RenameBranchDialog />}
       {dialog === 'deleteBranch' && <DeleteBranchDialog />}
       {dialog === 'rebase' && <RebaseDialog />}

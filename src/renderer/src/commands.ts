@@ -120,6 +120,29 @@ export function buildCommands(s: State): Command[] {
       disabled: !current ? 'Check out a branch first' : !b?.upstream ? 'Not published yet: use Push' : busy,
       run: () => s.setDialog('forcePush')
     })
+    const remoteCount = s.remotes?.length ?? 0
+    add({ id: 'remotes', group: 'Remote', title: 'Remotes…', keywords: 'manage edit rename remove url origin upstream', run: () => s.openRemotes({ mode: 'list' }) })
+    add({ id: 'remote:add', group: 'Remote', title: 'Add a remote…', keywords: 'new origin upstream url mirror', disabled: busy, run: () => s.openRemotes({ mode: 'add' }) })
+    add({
+      id: 'push-to',
+      group: 'Remote',
+      title: 'Push to…',
+      keywords: 'upload remote choose several all mirror',
+      disabled: !current ? 'Check out a branch first' : !remoteCount ? 'No remotes yet' : busy,
+      run: () => s.setDialog('pushTo')
+    })
+    add({ id: 'pull-from', group: 'Remote', title: 'Pull from…', keywords: 'download merge remote branch choose', disabled: !remoteCount ? 'No remotes yet' : busy, run: () => s.setDialog('pullFrom') })
+    add({
+      id: 'upstream',
+      group: 'Remote',
+      title: 'Change upstream…',
+      keywords: 'track tracking remote branch set-upstream',
+      disabled: !current ? 'Check out a branch first' : busy,
+      run: () => s.openUpstream(current!)
+    })
+    for (const r of s.remotes ?? []) {
+      add({ id: `fetch:${r.name}`, group: 'Remote', title: `Fetch ${r.name}`, keywords: `download ${r.url}`, disabled: busy, run: () => void s.fetchRemote(r.name) })
+    }
 
     // Working copy
     const files = status?.files ?? []

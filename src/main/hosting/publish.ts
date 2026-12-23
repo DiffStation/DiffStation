@@ -5,20 +5,14 @@ import type { ForkInfo, ForkResult, GitHubOwner, PublishRequest, PublishResult, 
 import { siteLabel } from '../../shared/hosting'
 import { pushBranch, status, type OnProgress } from '../git/commands'
 import { git } from '../git/exec'
+import { listRemotes } from '../git/remotes'
 import { parseGitHubUrl } from '../github/hosts'
 import { parseHostedUrl } from './hosts'
 import type { HostProvider } from './provider'
 
 /** The repository's remotes and the hosted repositories they point to. */
 export async function remotes(repo: string): Promise<RemoteInfo[]> {
-  const out = await git(['config', '--get-regexp', '^remote\\..*\\.url$'], repo, { okExitCodes: [0, 1] })
-  const list: RemoteInfo[] = []
-  for (const line of out.split('\n')) {
-    const m = /^remote\.(.+)\.url (.*)$/.exec(line)
-    if (!m || list.some((r) => r.name === m[1])) continue
-    list.push({ name: m[1], url: m[2], github: parseGitHubUrl(m[2]), hosted: parseHostedUrl(m[2]) })
-  }
-  return list
+  return (await listRemotes(repo)).map((r) => ({ ...r, github: parseGitHubUrl(r.url), hosted: parseHostedUrl(r.url) }))
 }
 
 export const owners = (provider: HostProvider): Promise<GitHubOwner[]> => provider.owners()

@@ -22,7 +22,7 @@ export const MAX_DIFF_CHARS = 2_000_000
 export type OnProgress = (progress: ProgressPhase) => void
 
 /** Run a network command with `--progress`, parsing its stderr into progress updates. */
-async function gitWithProgress(
+export async function gitWithProgress(
   args: string[],
   cwd: string,
   phases: PhaseSpec[],
@@ -42,7 +42,7 @@ async function gitWithProgress(
 }
 
 /** All of Git's stderr: error messages shown to the user are trimmed, and drop lines such as "! [rejected] … (stale info)". */
-const fullStderr = (e: unknown) => (e instanceof GitError ? e.stderr : String(e))
+export const fullStderr = (e: unknown) => (e instanceof GitError ? e.stderr : String(e))
 
 /** Feed paths on stdin instead of argv: avoids Windows command-line length limits. */
 const pathspecStdin = (paths: string[]) => ({
@@ -234,22 +234,27 @@ export async function push(repo: string, onProgress?: OnProgress): Promise<void>
     const remote = remotes.includes(pushDefault) ? pushDefault : remotes.includes('origin') ? 'origin' : remotes[0]
     await pushBranch(repo, remote, branch.head, onProgress)
   } catch (e) {
-    const stderr = fullStderr(e)
-    if (/non-fast-forward|fetch first|Updates were rejected/i.test(stderr)) {
-      throw new Error(
-        `${e instanceof Error ? e.message : String(e)}\n\n` +
-          'The remote branch has commits this branch does not. Pull to bring them in first. ' +
-          'If you rewrote this branch on purpose (rebase, reset, amend), use “Force push…” from the ▾ next to Push.'
-      )
-    }
-    if (/github\.com/i.test(stderr) && /Permission to .* denied|returned error: 403|403 Forbidden/i.test(stderr)) {
-      throw new Error(
-        `${e instanceof Error ? e.message : String(e)}\n\n` +
-          'Your GitHub account can’t push to this repository. To propose changes, fork it (⋯ menu → Fork on GitHub…), then push to your fork.'
-      )
-    }
-    throw e
+    throw explainPushError(e)
   }
+}
+
+/** A failed push's error, with advice for the usual reasons (the remote moved on, no permission). */
+export function explainPushError(e: unknown): unknown {
+  const stderr = fullStderr(e)
+  if (/non-fast-forward|fetch first|Updates were rejected/i.test(stderr)) {
+    return new Error(
+      `${e instanceof Error ? e.message : String(e)}\n\n` +
+        'The remote branch has commits this branch does not. Pull to bring them in first. ' +
+        'If you rewrote this branch on purpose (rebase, reset, amend), use “Force push…” from the ▾ next to Push.'
+    )
+  }
+  if (/github\.com/i.test(stderr) && /Permission to .* denied|returned error: 403|403 Forbidden/i.test(stderr)) {
+    return new Error(
+      `${e instanceof Error ? e.message : String(e)}\n\n` +
+        'Your GitHub account can’t push to this repository. To propose changes, fork it (⋯ menu → Fork on GitHub…), then push to your fork.'
+    )
+  }
+  return e
 }
 
 /** Push a branch to a remote and make it the branch's upstream. */

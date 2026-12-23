@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { LOG_MAX, LOG_PAGE, LOG_PAGE_MAX } from '../../shared/api'
 import { mergeLog } from './logMerge'
 import type {
+  PushToResult,
   CommitSummary,
   PatchApplyResult,
   TerminalShell,
@@ -63,7 +64,10 @@ import { disposeTerminal, focusTerminal, setTerminalHooks, terminalExited, write
 
 export type View = 'changes' | 'history' | 'stashes' | 'files' | 'pulls' | 'issues' | 'compare'
 export type FileMode = 'changes' | 'history' | 'blame'
-export type Dialog = null | 'applyPatch' | 'filesPatch' | 'clone' | 'branch' | 'identity' | 'stash' | 'reset' | 'renameBranch' | 'deleteBranch' | 'rebase' | 'forcePush' | 'settings' | 'createRef' | 'interactiveRebase' | 'createPull' | 'palette' | 'shortcuts' | 'publish' | 'fork' | 'changelog'
+export type Dialog = null | 'applyPatch' | 'filesPatch' | 'clone' | 'branch' | 'identity' | 'stash' | 'reset' | 'renameBranch' | 'deleteBranch' | 'rebase' | 'forcePush' | 'settings' | 'createRef' | 'interactiveRebase' | 'createPull' | 'palette' | 'shortcuts' | 'publish' | 'fork' | 'changelog' | 'remotes' | 'pushTo' | 'pullFrom' | 'upstream'
+
+/** What the Remotes dialog shows: the list, the form for a new remote, or one remote's settings. */
+export type RemotesMode = { mode: 'list' } | { mode: 'add' } | { mode: 'edit'; name: string }
 
 /** Git's errors when it doesn't know who you are (no user.name / user.email). */
 const MISSING_IDENTITY = /Please tell me who you are|unable to auto-detect email|empty ident name|Author identity unknown/i
@@ -167,6 +171,9 @@ interface State {
   file: { path: string; mode: FileMode; rev: string | null } | null
   /** The branch the rename / delete dialog acts on. */
   branchTarget: Branch | null
+  remotesMode: RemotesMode
+  /** The local branch the upstream dialog changes. */
+  upstreamBranch: string | null
   /** The commit the reset dialog resets to. */
   resetTarget: Commit | null
   /** Where the changelog dialog starts: a commit id, or null for the newest tag. */
@@ -374,6 +381,14 @@ interface State {
   /** Check out a branch (local, or remote: creates or switches to the local branch tracking it). */
   checkoutBranch(name: string, remote: boolean): Promise<void>
   openBranchDialog(kind: 'renameBranch' | 'deleteBranch' | 'rebase', branch: Branch): void
+  openRemotes(mode: RemotesMode): void
+  /** Choose what a local branch tracks. */
+  openUpstream(branch: string): void
+  fetchRemote(name: string): Promise<boolean>
+  /** Pull one remote branch into the current branch, once. */
+  pullFrom(remote: string, branch: string): Promise<boolean>
+  /** Push the current branch to remotes; a failure on some of several is reported, the rest still go. */
+  pushToRemotes(remotes: string[], remoteBranch: string, setUpstream: boolean): Promise<boolean>
   /** Rebase the current branch onto branchTarget (the dialog confirms first). Returns success. */
   rebaseOnto(autostash: boolean, expectedHead: string): Promise<boolean>
   forcePush(expectedLocalSha: string, expectedRemoteSha: string, label: string): Promise<boolean>
@@ -731,6 +746,8 @@ The repository changed since, so nothing was changed. The undo history was clear
     resetTarget: null,
     changelogFrom: null,
     branchTarget: null,
+    remotesMode: { mode: 'list' },
+    upstreamBranch: null,
     file: null,
     progress: null,
     error: null,
@@ -1274,6 +1291,44 @@ The repository changed since, so nothing was changed. The undo history was clear
 
     openBranchDialog(kind, branch) {
       set({ branchTarget: branch, dialog: kind })
+    },
+
+    openRemotes(mode) {
+      set({ remotesMode: mode, dialog: 'remotes' })
+    },
+
+    openUpstream(branch) {
+      set({ upstreamBranch: branch, dialog: 'upstream' })
+    },
+
+    fetchRemote(name) {
+      return get().run(`Fetching ${name}`, (id) => api.fetchRemote(id, name))
+    },
+
+    pullFrom(remote, branch) {
+      const head = get().status?.branch.head ?? 'HEAD'
+      return get().run(`Pulling ${remote}/${branch}`, (id) => api.pullFrom(id, remote, branch), moveUndo(`pull ${remote}/${branch} into ${head}`, 'keep'))
+    },
+
+    async pushToRemotes(remotes, remoteBranch, setUpstream) {
+      let results: PushToResult[] = []
+      const where = remotes.length === 1 ? remotes[0] : `${remotes.length} remotes`
+      const ok = await get().run(`Pushing to ${where}`, async (id) => {
+        results = await api.pushTo(id, remotes, remoteBranch, setUpstream)
+      })
+      if (!ok || remotes.length === 1) return ok
+      const failed = results.filter((r) => r.error)
+      const done = results.filter((r) => !r.error).map((r) => r.remote)
+      if (failed.length === 0) {
+        set({ notice: `Pushed to ${done.join(', ')}.`, noticeAction: null })
+        return true
+      }
+      set({
+        error:
+          (done.length ? `Pushed to ${done.join(', ')}. ` : '') +
+          failed.map((r) => `Not pushed to ${r.remote}:\n${r.error}`).join('\n\n')
+      })
+      return false
     },
 
     async forcePush(expectedLocalSha, expectedRemoteSha, label) {

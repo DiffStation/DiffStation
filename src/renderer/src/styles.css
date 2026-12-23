@@ -6532,3 +6532,209 @@ button.dxf-change:hover {
   margin-top: 6px;
   font-size: 11px;
 }
+
+/* Remotes: the sidebar section */
+.sidebar .side-section h3 {
+  display: flex;
+  align-items: center;
+}
+.side-section-action {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  margin-left: 2px;
+  background: none;
+  border-color: transparent;
+  color: var(--muted);
+}
+.side-section-action:hover:not(:disabled) {
+  color: var(--text);
+}
+.remote-groups,
+.remote-groups ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.sidebar .branch.remote-head {
+  padding-left: 18px;
+  gap: 6px;
+  color: var(--text);
+}
+.remote-group.folded .remote-head .side-chevron {
+  transform: none;
+}
+.remote-host {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 11px;
+}
+.remote-head .side-count {
+  margin-left: auto;
+}
+.remote-head .tag {
+  flex: none;
+}
+.sidebar .remote-group .branch:not(.remote-head) {
+  padding-left: 40px;
+}
+.remote-unfetched {
+  padding-left: 40px !important;
+  font-size: 12px;
+}
+
+/* Remotes dialog */
+.dialog.remotes-dialog {
+  width: 600px;
+}
+.dialog-actions .grow-left {
+  margin-right: auto;
+}
+.remotes-empty {
+  margin: 0 0 8px;
+}
+.remote-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 320px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+}
+.remote-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--bg-3);
+}
+.remote-item:last-child {
+  border-bottom: none;
+}
+.remote-item-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+.remote-item-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: var(--strong);
+}
+.remote-item-url {
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.remote-item-meta {
+  font-size: 11px;
+}
+.remote-item-actions {
+  display: flex;
+  gap: 4px;
+  flex: none;
+}
+.remote-item-actions button {
+  padding: 3px 9px;
+}
+.dialog .remote-push-default {
+  margin-top: 14px;
+}
+.dialog .hint {
+  font-size: 12px;
+}
+.remote-repos .repo-list {
+  height: 220px;
+}
+.remote-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 10px;
+}
+.remote-url-row {
+  display: flex;
+  gap: 6px;
+}
+.remote-url-row input {
+  flex: 1;
+  min-width: 0;
+}
+.dialog .remote-check {
+  margin: -4px 0 0;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.remote-more summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+.remote-more-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 10px;
+}
+.remote-branches,
+.push-to-remotes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: none;
+  color: var(--muted);
+}
+.remote-branches legend,
+.push-to-remotes legend {
+  padding: 0;
+  margin-bottom: 6px;
+}
+.dialog .remote-branches .check,
+.dialog .push-to-remotes .check,
+.dialog .remote-fields > .check,
+.push-to-dialog form > .check {
+  flex-direction: row;
+}
+.push-to-dialog form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.push-to-remotes,
+.remote-branches,
+.push-to-remotes .check {
+  min-width: 0;
+}
+.push-to-remote {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.remotes-dialog [role='alert'],
+.push-to-dialog [role='alert'],
+.dialog .remote-check {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 180px;
+  overflow-y: auto;
+}
+.push-to-remotes .check strong {
+  color: var(--text);
+}
+.push-to-remotes button.link {
+  align-self: flex-start;
+}

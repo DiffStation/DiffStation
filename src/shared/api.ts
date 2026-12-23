@@ -891,15 +891,53 @@ export interface NewPullRequest {
   draft: boolean
 }
 
+/** Which tags a fetch brings in: Git's usual (tags on fetched commits), all, or none. */
+export type RemoteTags = 'default' | 'all' | 'none'
+
 /** A remote of a local repository. */
 export interface RemoteInfo {
   name: string
   /** Fetch URL as configured. */
   url: string
+  /** A separate URL for pushing (remote.<name>.pushurl), or null when pushes use `url`. */
+  pushUrl: string | null
+  tags: RemoteTags
+  /** The branches fetched: null for all, or names and patterns (feature/*). */
+  branches: string[] | null
+  /** Its fetch settings are hand-written refspecs that `branches` can't describe. */
+  customFetch: boolean
+  /** remote.pushDefault: Push goes to this remote for every branch. */
+  pushDefault: boolean
   /** The GitHub repository it points to, if it is on github.com or the signed-in GitHub Enterprise Server. */
   github: { host: string; owner: string; name: string } | null
   /** The hosted repository it points to on any known host (GitHub, GitLab, Gitea / Forgejo, Bitbucket). */
   hosted: { kind: HostKind; host: string; owner: string; name: string } | null
+}
+
+/** A remote to add, or a remote's new settings. */
+export interface RemoteRequest {
+  name: string
+  url: string
+  /** Empty: pushes use `url`. */
+  pushUrl: string
+  tags: RemoteTags
+  /** null: fetch all branches. */
+  branches: string[] | null
+}
+
+/** What connecting to a URL found, before it is added. */
+export interface RemoteCheck {
+  ok: boolean
+  branches: number
+  /** The branch its HEAD points to, when the server says. */
+  defaultBranch: string | null
+  error: string | null
+}
+
+/** One remote's part of a push to several. */
+export interface PushToResult {
+  remote: string
+  error: string | null
 }
 
 /** An account a repository can be created under: the signed-in user or one of their organizations. */
@@ -1294,6 +1332,27 @@ export interface GitDesktopApi {
   fetch(repoId: string): Promise<void>
   pull(repoId: string): Promise<void>
   push(repoId: string): Promise<void>
+  /** Fetch one remote. */
+  fetchRemote(repoId: string, name: string): Promise<void>
+  /** Pull `branch` of `remote` into the current branch once, whatever it tracks. */
+  pullFrom(repoId: string, remote: string, branch: string): Promise<void>
+  /**
+   * Push the current branch to each remote as `remoteBranch`. With one remote a failure throws;
+   * with several, each result is returned. The upstream changes with `setUpstream` (one remote
+   * only), or when the branch has none.
+   */
+  pushTo(repoId: string, remotes: string[], remoteBranch: string, setUpstream: boolean): Promise<PushToResult[]>
+  /** Connect to a URL without adding it. */
+  remoteCheck(repoId: string, url: string): Promise<RemoteCheck>
+  /** Add a remote and, with `fetch`, fetch it; a failed fetch keeps the remote. */
+  remoteAdd(repoId: string, request: RemoteRequest, fetch: boolean): Promise<{ fetchError: string | null }>
+  remoteEdit(repoId: string, name: string, request: RemoteRequest): Promise<void>
+  /** Remove a remote and its remote branches here; nothing changes on the server. */
+  remoteRemove(repoId: string, name: string): Promise<void>
+  /** Where Push goes for every branch, or null for each branch's upstream. */
+  setPushDefault(repoId: string, name: string | null): Promise<void>
+  /** Make a local branch track a remote branch such as `origin/main`, or nothing (null). */
+  setUpstream(repoId: string, branch: string, upstream: string | null): Promise<void>
   forcePushPreview(repoId: string): Promise<ForcePushPreview>
   /** Force push with lease: refused if the remote branch is no longer at expectedRemoteSha. */
   forcePush(repoId: string, expectedLocalSha: string, expectedRemoteSha: string): Promise<void>
@@ -1489,6 +1548,15 @@ export const API_METHODS = [
   'fetch',
   'pull',
   'push',
+  'fetchRemote',
+  'pullFrom',
+  'pushTo',
+  'remoteCheck',
+  'remoteAdd',
+  'remoteEdit',
+  'remoteRemove',
+  'setPushDefault',
+  'setUpstream',
   'forcePushPreview',
   'forcePush',
   'githubAccount',
