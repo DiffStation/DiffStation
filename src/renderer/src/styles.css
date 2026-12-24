@@ -6826,3 +6826,30 @@ button.dxf-change:hover {
 .push-to-remotes button.link {
   align-self: flex-start;
 }
+
+/* The 3D viewer while a version is read. */
+.cad-loading {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  width: min(320px, 90%);
+}
+.cad-loading .spinner {
+  width: 28px;
+  height: 28px;
+  border-width: 3px;
+}
+.cad-loading .progress {
+  width: 100%;
+}
+.cad-loading .progress.indeterminate .progress-fill {
+  width: 30%;
+  animation: indeterminate 1.2s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cad-loading .progress.indeterminate .progress-fill {
+    animation: none;
+    width: 100%;
+    opacity: 0.5;
+  }
+}

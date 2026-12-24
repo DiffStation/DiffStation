@@ -6,16 +6,14 @@
 import { BufferAttribute, BufferGeometry, EdgesGeometry } from 'three'
 import occtimportjs, { type OcctResult } from 'occt-import-js'
 import wasmUrl from 'occt-import-js/dist/occt-import-js.wasm?url'
-import type { CadFormat, CadPart, CadReply, CadRequest } from './cadFiles'
+import { EDGE_LIMIT, type CadFormat, type CadPart, type CadReply, type CadRequest, type CadSplitReply } from './cadFiles'
+import { splitStep } from './stepSplit'
 
 let occt: ReturnType<typeof occtimportjs> | null = null
 
 // An absolute tolerance (mm): a face is cut into the same triangles whatever else is in the model, so a
 // part that didn't change gives the same mesh in both versions.
 const PARAMS = { linearUnit: 'millimeter', linearDeflectionType: 'absolute_value', linearDeflection: 0.1, angularDeflection: 0.5 }
-
-/** Edges are drawn when the model is small enough for them not to slow it down (triangles). */
-const EDGE_LIMIT = 400_000
 
 const start = () => (occt ??= occtimportjs({ locateFile: () => wasmUrl }))
 
@@ -25,13 +23,25 @@ self.onmessage = async (e: MessageEvent<CadRequest | { id: 0; warm: true }>) => 
     void start().catch(() => {})
     return
   }
-  const { id, format, bytes } = e.data
+  if (e.data.kind === 'split') {
+    const { id, bytes, count } = e.data
+    let pieces: Uint8Array[] | null = null
+    try {
+      pieces = splitStep(new Uint8Array(bytes), count)
+    } catch {
+      // Read whole.
+    }
+    const buffers = pieces?.map((p) => p.buffer as ArrayBuffer) ?? null
+    ;(self as unknown as Worker).postMessage({ id, pieces: buffers } satisfies CadSplitReply, buffers ?? [])
+    return
+  }
+  const { id, format, bytes, piece } = e.data
   try {
     const o = await start()
     const r = o.ReadFile(format, new Uint8Array(bytes), PARAMS)
     if (!r?.success) return reply({ id, ok: false, message: `This ${label(format)} file couldn’t be read.` })
     const parts = toParts(r)
-    if (!parts.length) return reply({ id, ok: false, message: 'There’s nothing in this file to draw.' })
+    if (!parts.length && !piece) return reply({ id, ok: false, message: 'There’s nothing in this file to draw.' })
     if (parts.reduce((n, p) => n + p.index.length / 3, 0) <= EDGE_LIMIT) for (const p of parts) p.edges = edgesOf(p)
     const transfer: Transferable[] = []
     for (const p of parts) transfer.push(p.position.buffer, p.index.buffer, ...(p.normal ? [p.normal.buffer] : []), ...(p.edges ? [p.edges.buffer] : []))

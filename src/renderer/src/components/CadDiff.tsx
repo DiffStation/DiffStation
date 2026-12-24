@@ -11,7 +11,7 @@ import { formatSize } from '../fileType'
 import { errorMessage } from '../store'
 import { sideName, useImageVersion, usePref, type ImageFile } from './ImageDiff'
 import { cadFormat, compareParts, type CadPart, type PartChange, type PartRow, type Vec3 } from './cadFiles'
-import { keepModel, keptModel, readCad } from './cadReader'
+import { keepModel, keptModel, readCad, type CadProgress } from './cadReader'
 
 type Side = 'before' | 'after'
 type Mode = 'side' | 'swipe' | 'overlay'
@@ -24,6 +24,12 @@ type Model = { state: 'loading' } | { state: 'ok'; parts: CadPart[]; size: numbe
 /** Models by repository and blob id (a blob never changes); the oldest are let go. */
 const models = new Map<string, Extract<Model, { state: 'ok' }>>()
 const MODELS_MAX = 6
+/** Models up to this size are loaded without asking (past the 20 MB other files ask at). */
+const CAD_AUTO = 64 * 1024 * 1024
+/** Reads under way by repository and blob id: a model opened again while it is read waits for that read. */
+const reading = new Map<string, Promise<Model>>()
+/** How each read under way is going: when it started, and the pieces read (for the loading screen). */
+const readingNow = new Map<string, { since: number; progress: CadProgress }>()
 
 /**
  * One version of the model: kept from an earlier look (in memory, else on disk), or its bytes (as the
@@ -39,6 +45,12 @@ function useModel(repoId: string, oid: string | undefined, path: string): [Model
     models.set(key, m)
     while (models.size > MODELS_MAX) models.delete(models.keys().next().value!)
   }
+
+  // A model up to CAD_AUTO is read without asking (a big STEP assembly is read in pieces at once).
+  useEffect(() => {
+    if (bytes.state === 'too-large' && bytes.size <= CAD_AUTO) loadAnyway()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bytes])
 
   // Kept on disk?
   useEffect(() => {
@@ -68,20 +80,35 @@ function useModel(repoId: string, oid: string | undefined, path: string): [Model
     let live = true
     const format = cadFormat(path)
     if (!format) return setModel({ state: 'failed', message: 'Not a STEP, IGES or BREP file.' })
-    bytes.blob
-      .arrayBuffer()
-      .then((buf) => readCad(format, buf))
-      .then(
-        (r) => {
-          const m: Model = r.ok ? { state: 'ok', parts: r.parts, size: bytes.size } : { state: 'failed', message: r.message }
-          if (m.state === 'ok') {
-            remember(m)
-            void keepModel(oid, m.parts, m.size)
-          }
-          if (live) setModel(m)
-        },
-        (e) => live && setModel({ state: 'failed', message: errorMessage(e) })
-      )
+    let read = reading.get(key)
+    if (!read) {
+      read = bytes.blob
+        .arrayBuffer()
+        .then((buf) =>
+          readCad(format, buf, (progress) => {
+            const r = readingNow.get(key)
+            if (r) r.progress = progress
+          })
+        )
+        .then(
+          (r): Model => {
+            const m: Model = r.ok ? { state: 'ok', parts: r.parts, size: bytes.size } : { state: 'failed', message: r.message }
+            if (m.state === 'ok') {
+              remember(m)
+              void keepModel(oid, m.parts, m.size)
+            }
+            return m
+          },
+          (e): Model => ({ state: 'failed', message: errorMessage(e) })
+        )
+        .finally(() => {
+          reading.delete(key)
+          readingNow.delete(key)
+        })
+      reading.set(key, read)
+      readingNow.set(key, { since: Date.now(), progress: null })
+    }
+    read.then((m) => live && setModel(m))
     return () => {
       live = false
     }
@@ -91,24 +118,42 @@ function useModel(repoId: string, oid: string | undefined, path: string): [Model
 }
 
 /**
- * "Reading the model…", with the time it has taken so far once it takes a while. OpenCASCADE reads
- * about 2–4 MB of STEP a second (both versions at once), so a big model says so up front; once read,
- * a model is kept and opens at once.
+ * The loading screen while a version is read: what it is reading, the pieces read so far (a big STEP
+ * assembly is split and read in pieces at the same time), and the time it has taken. `readKey` names
+ * the read (repository and blob id), which goes on if the viewer is closed and opened again.
  */
-function Reading({ size }: { size?: number }) {
-  const [start] = useState(() => Date.now())
+function Reading({ size, readKey }: { size?: number; readKey?: string }) {
+  const [mounted] = useState(() => Date.now())
   const [, tick] = useState(0)
   useEffect(() => {
-    const t = setInterval(() => tick((n) => n + 1), 1000)
+    const t = setInterval(() => tick((n) => n + 1), 250)
     return () => clearInterval(t)
   }, [])
-  const s = Math.floor((Date.now() - start) / 1000)
-  const big = size !== undefined && size > 5 * 1024 * 1024
+  const now = readKey ? readingNow.get(readKey) : undefined
+  const s = Math.floor((Date.now() - (now?.since ?? mounted)) / 1000)
+  const p = now?.progress ?? null
+  const share = p?.step === 'pieces' ? (p.total ? p.done / p.total : 0) : null
+  const what =
+    size === undefined
+      ? 'Loading the file…'
+      : p?.step === 'split'
+        ? 'Splitting the assembly to read its parts at the same time…'
+        : p?.step === 'pieces'
+          ? `${p.done} of ${p.total} pieces read`
+          : 'Reading…'
   return (
-    <span>
-      Reading the model{size !== undefined ? ` (${formatSize(size)})` : ''}…{s >= 3 && ` ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`}
-      {big && <span className="muted"> A model this big can take a minute or more to read the first time.</span>}
-    </span>
+    <div className="cad-loading" role="status" aria-live="polite">
+      <span className="spinner" aria-hidden />
+      <strong>Reading the 3D model</strong>
+      <div className={`progress ${share === null ? 'indeterminate' : ''}`} aria-hidden>
+        <div className="progress-fill" style={share === null ? undefined : { width: `${Math.max(4, share * 100)}%` }} />
+      </div>
+      <span className="muted">
+        {what}
+        {size !== undefined && ` · ${formatSize(size)}`}
+        {s >= 2 && ` · ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`}
+      </span>
+    </div>
   )
 }
 
@@ -475,10 +520,10 @@ export default function CadDiff({ repoId, file, fill = false, wheelZoom = false,
     if (!m) return null
     if (m.state === 'loading' && !b) return <Reading />
     if (!b) return null
-    if (b.state === 'too-large')
+    if (b.state === 'too-large' && b.size > CAD_AUTO)
       return (
         <span>
-          This version is {formatSize(b.size)}, more than the 20 MB read without asking.{' '}
+          This version is {formatSize(b.size)}, more than the 64 MB read without asking.{' '}
           <button type="button" className="small" onClick={load}>
             Load it anyway
           </button>
@@ -487,7 +532,7 @@ export default function CadDiff({ repoId, file, fill = false, wheelZoom = false,
     if (b.state === 'lfs') return 'This version is stored with Git LFS, and isn’t in the repository.'
     if (b.state === 'missing') return 'This version isn’t there to read.'
     if (b.state === 'error') return `Couldn’t read this version: ${b.message}`
-    if (m.state === 'loading') return <Reading size={b.state === 'ok' ? b.size : undefined} />
+    if (m.state === 'loading') return <Reading size={b.state === 'ok' ? b.size : undefined} readKey={`${repoId}:${side === 'before' ? file.oldOid : file.newOid}`} />
     if (m.state === 'failed') return `Couldn’t read this version: ${m.message}`
     return null
   }

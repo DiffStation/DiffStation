@@ -636,7 +636,7 @@ export default function KicadDiff({ repoId, file, fill = false, wheelZoom = fals
       case 'missing':
         return 'This version isn’t available any more.'
       case 'error':
-        return eda ? `Couldn’t draw this version: ${l.message}` : `KiCad couldn’t draw this version: ${l.message}`
+        return `Couldn’t draw this version: ${l.message}`
     }
   }
 

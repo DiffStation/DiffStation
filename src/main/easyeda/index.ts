@@ -121,7 +121,7 @@ function remember(key: string, value: ProjectFiles | null, where: string | null)
 }
 
 /** A commit whose tree has `oid` at `path` ("<commit>"), the index (":") or null for the working copy. */
-async function treeOf(repo: string, oid: string, path: string): Promise<string | null> {
+export async function treeOf(repo: string, oid: string, path: string): Promise<string | null> {
   const full = (await git(['rev-parse', '--verify', '--quiet', `${oid}^{blob}`], repo, { okExitCodes: [0, 1, 128] })).trim()
   if (!/^[0-9a-f]{40,64}$/.test(full)) return null
   const at = async (spec: string) => (await git(['rev-parse', '--verify', '--quiet', spec], repo, { okExitCodes: [0, 1, 128] })).trim() === full
@@ -138,7 +138,7 @@ async function treeOf(repo: string, oid: string, path: string): Promise<string |
 }
 
 /** Text files of the project in a tree, by their path in the project; missing ones are left out. */
-async function readFromTree(repo: string, tree: string, root: string, files: string[]): Promise<Map<string, string>> {
+export async function readFromTree(repo: string, tree: string, root: string, files: string[]): Promise<Map<string, string>> {
   const found = new Map<string, string>()
   if (!files.length) return found
   const specs = files.map((f) => `${tree === ':' ? ':' : `${tree}:`}${root}${f}`)
@@ -164,7 +164,7 @@ async function readFromTree(repo: string, tree: string, root: string, files: str
 }
 
 /** The same from the working copy. */
-async function readFromDisk(repo: string, root: string, files: string[]): Promise<Map<string, string>> {
+export async function readFromDisk(repo: string, root: string, files: string[]): Promise<Map<string, string>> {
   const found = new Map<string, string>()
   const base = resolve(repo)
   await Promise.all(

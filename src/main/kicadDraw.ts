@@ -2,6 +2,7 @@
 // each version, and ShapeRenderer keeps the shapes so they can be written out as SVG. Boards come out
 // one SVG per layer, all on the board's page (millimetres, as in the file), so the viewer can stack
 // and switch layers and lay versions over each other. Loaded by kicad.ts the first time it's needed.
+import { legacyToKicadSch, parseLibrary } from './kicadLegacy'
 import { createHash } from 'node:crypto'
 import type { KicadLayer, KicadRender } from '../shared/api'
 import { hexOf, shapesBounds, shapesSvg, ShapeRenderer, type ShapeLayer } from './kicanvasSvg'
@@ -150,9 +151,14 @@ function drawSchematic(text: string, name: string): Extract<KicadRender, { statu
   return { status: 'ok', kind: 'sch', size: text.length, page, bounds: null, layers: [{ name: 'Sheet', label: 'Sheet', colour: null, hash: fingerprint(svg), svg }] }
 }
 
-/** Draw a .kicad_sch or .kicad_pcb's text (`name` is its file name: it says which). */
-export function drawKicad(text: string, name: string): KicadRender {
+/**
+ * Draw a .kicad_sch, .kicad_pcb or KiCad 4–5 .sch's text (`name` is its file name: it says which).
+ * An old .sch is drawn with its symbols from `libraries`, the texts of its symbol libraries (its
+ * project's cache first).
+ */
+export function drawKicad(text: string, name: string, libraries: string[] = []): KicadRender {
   try {
+    if (/\.sch$/i.test(name)) return drawSchematic(legacyToKicadSch(text, libraries.map(parseLibrary)), name)
     return /\.kicad_sch$/i.test(name) ? drawSchematic(text, name) : drawBoard(text, name)
   } catch (e) {
     return { status: 'error', message: `Couldn’t read this file: ${e instanceof Error ? e.message : String(e)}` }

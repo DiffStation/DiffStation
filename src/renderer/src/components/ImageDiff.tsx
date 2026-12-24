@@ -39,6 +39,8 @@ export interface ImageFile {
   newOid?: string
   /** What to call the two versions, if not Before and After (e.g. the sides of a conflict). */
   names?: { before: string; after: string }
+  /** A KiCad 4–5 schematic (a .sch: other tools use the name too). */
+  kicad?: boolean
   /** An EasyEDA schematic or board (a Standard one is a .json: its name alone doesn't tell). */
   easyeda?: boolean
 }
@@ -82,6 +84,9 @@ function toBlob(blob: Extract<ImageBlob, { status: 'ok' }>, mime: string): Blob 
   return new Blob([bytes], { type: mime })
 }
 
+/** Versions the user chose to load although they are big ("Load it anyway"), so it isn't asked again. */
+const forced = new Set<string>()
+
 /** One version of a file in a diff, loaded once per blob (as an object URL). Also used for PDFs. */
 export function useImageVersion(repoId: string, oid: string | undefined, path: string): [Loaded, () => void] {
   const key = `${repoId}:${oid}`
@@ -89,7 +94,8 @@ export function useImageVersion(repoId: string, oid: string | undefined, path: s
     const hit = oid ? cache.get(key) : undefined
     return hit ? { state: 'ok', ...hit } : { state: 'loading' }
   })
-  const [force, setForce] = useState(false)
+  const [, setForced] = useState(0)
+  const force = forced.has(key)
 
   useEffect(() => {
     if (!oid) return
@@ -117,7 +123,13 @@ export function useImageVersion(repoId: string, oid: string | undefined, path: s
     }
   }, [repoId, oid, path, key, force])
 
-  return [loaded, () => setForce(true)]
+  return [
+    loaded,
+    () => {
+      forced.add(key)
+      setForced((n) => n + 1)
+    }
+  ]
 }
 
 // ---------------------------------------------------------------- preferences

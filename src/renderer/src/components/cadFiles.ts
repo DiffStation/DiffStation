@@ -30,12 +30,19 @@ export interface CadPart {
   shape: string
 }
 
-export interface CadRequest {
-  id: number
-  format: CadFormat
-  bytes: ArrayBuffer
-}
+/** Edges are drawn when the model is small enough for them not to slow it down (triangles). */
+export const EDGE_LIMIT = 400_000
+
+/**
+ * What the reader (cadWorker) is asked: to read a model (or a piece of one: then an empty piece is
+ * no error), or to split a big STEP assembly into pieces read at the same time (stepSplit.ts).
+ */
+export type CadRequest =
+  | { id: number; kind: 'read'; format: CadFormat; bytes: ArrayBuffer; piece?: boolean }
+  | { id: number; kind: 'split'; bytes: ArrayBuffer; count: number }
 export type CadReply = { id: number; ok: true; parts: CadPart[] } | { id: number; ok: false; message: string }
+/** The pieces, or null when the file is read whole. */
+export type CadSplitReply = { id: number; pieces: ArrayBuffer[] | null }
 
 // ---------------------------------------------------------------- comparing versions
 
