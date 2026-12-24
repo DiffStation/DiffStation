@@ -53,7 +53,7 @@ See [docs/ROADMAP.md](docs/ROADMAP.md) for what comes next.
 
 ## Install
 
-Download DiffStation for Windows, macOS or Linux from the [releases page](https://github.com/its-ahsanhabib/DiffStation/releases/latest).
+Download DiffStation for Windows, macOS or Linux from the [releases page](https://github.com/DiffStation/DiffStation/releases/latest).
 
 ### Linux
 
