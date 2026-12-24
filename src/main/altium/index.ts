@@ -1,6 +1,6 @@
-// Altium schematics (.SchDoc) and boards (.PcbDoc) in a diff, drawn by DiffStation itself (no Altium
-// needed): parsed and turned into SVG by altiumts (MIT, github.com/tscircuit/altiumts), ASCII and
-// binary files alike. Each version becomes one EasyEDA-style document: one picture per layer, in
+// Altium schematics (.SchDoc) and boards (.PcbDoc), and Circuit Studio boards (.CSPcbDoc, see
+// circuitStudio.ts), in a diff, drawn by DiffStation itself (no Altium needed): parsed and turned
+// into SVG by altiumts (MIT, github.com/tscircuit/altiumts), ASCII and binary files alike. Each version becomes one EasyEDA-style document: one picture per layer, in
 // millimetres on one page, so the board viewer can stack layers and lay versions over each other.
 //
 // altiumts draws in the file's own units (mil on a board, 10 mil on a sheet) with y going down from
@@ -12,13 +12,14 @@ import { basename } from 'node:path'
 import type { EdaDocument, EdaPart, EdaRender, KicadLayer } from '../../shared/api'
 import { assertFilePath } from '../git/files'
 import { fileVersion } from '../git/images'
+import { fromCircuitStudio } from './circuitStudio'
 
 type Altium = typeof import('altiumts')
 type PcbDocument = InstanceType<Altium['AltiumPcbDoc']> | InstanceType<Altium['AltiumBinaryPcbDoc']>
 type SchDocument = InstanceType<Altium['AltiumSchDoc']>
 type Record_ = InstanceType<Altium['AltiumRecord']>
 
-export const isAltiumPath = (path: string) => /\.(pcbdoc|schdoc)$/i.test(path)
+export const isAltiumPath = (path: string) => /\.(pcbdoc|schdoc|cspcbdoc)$/i.test(path)
 
 let lib: Promise<Altium> | null = null
 /** altiumts, loaded the first time an Altium file is drawn. */
@@ -44,7 +45,8 @@ export function drawAltium(A: Altium, bytes: Uint8Array, path: string): { docume
   const name = basename(path).replace(/\.[^.]+$/, '')
   let parsed
   try {
-    parsed = A.parseAltiumFile(new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength))
+    const own = new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+    parsed = A.parseAltiumFile(/\.cspcbdoc$/i.test(path) ? (fromCircuitStudio(own) ?? own) : own)
   } catch (e) {
     throw new Error(`This isn’t an Altium file DiffStation can read (${(e as Error).message}).`)
   }

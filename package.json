@@ -34,6 +34,7 @@
     "@types/three": "0.186.0",
     "@vitejs/plugin-react": "^5.0.0",
     "altiumts": "0.0.98",
+    "cfb": "^1.2.2",
     "dxf-viewer": "1.0.51",
     "electron": "^38.0.0",
     "electron-builder": "^26.0.0",

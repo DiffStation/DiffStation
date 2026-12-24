@@ -709,7 +709,7 @@ export interface EdaDocument {
   parts: EdaPart[]
 }
 
-/** One version of an EasyEDA Standard (.json) or Pro (.epro) file, or of an Altium .SchDoc or .PcbDoc ('altium'). */
+/** One version of an EasyEDA Standard (.json) or Pro (.epro) file, or of an Altium .SchDoc or .PcbDoc or a Circuit Studio .CSPcbDoc ('altium'). */
 export type EdaRender =
   | {
       status: 'ok'
