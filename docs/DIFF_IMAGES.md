@@ -43,7 +43,7 @@ It holds only pictures, one folder per pull request with its newest pictures. Ol
 ```yaml
 - uses: actions/checkout@v4
   with: { ref: <head commit>, fetch-depth: 0, persist-credentials: false, path: repository }
-- uses: its-ahsanhabib/DiffStation/actions/diff-images@main
+- uses: DiffStation/DiffStation/actions/diff-images@main
   with:
     repository: repository
     base: <base commit>
@@ -52,7 +52,7 @@ It holds only pictures, one folder per pull request with its newest pictures. Ol
     # kicad: auto | always | never     kicad-ppa: ppa:kicad/kicad-9.0-releases     limit: 20
 ```
 
-It uploads the pictures and `manifest.json` as the artifact `diffstation-diff-images`; `its-ahsanhabib/DiffStation/actions/diff-images/publish@main` in a `workflow_run` workflow posts them.
+It uploads the pictures and `manifest.json` as the artifact `diffstation-diff-images`; `DiffStation/DiffStation/actions/diff-images/publish@main` in a `workflow_run` workflow posts them.
 
 ## Trying it locally
 

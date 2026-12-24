@@ -160,7 +160,7 @@ function commentBody({ repo, server, pr, head, commit, files }) {
     COMMENT_MARKER,
     `### Drawings and models changed`,
     '',
-    `As of ${head.slice(0, 7)}. Red: only before · green: only after · grey: unchanged. Made by [DiffStation](https://github.com/its-ahsanhabib/DiffStation).`,
+    `As of ${head.slice(0, 7)}. Red: only before · green: only after · grey: unchanged. Made by [DiffStation](https://github.com/DiffStation/DiffStation).`,
     ''
   ]
   for (const f of files) {

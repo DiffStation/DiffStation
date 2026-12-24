@@ -13,7 +13,7 @@ export const DIFF_IMAGES_WORKFLOW = '.github/workflows/diffstation-diff-images.y
 export const DIFF_IMAGES_PUBLISH_WORKFLOW = '.github/workflows/diffstation-diff-images-publish.yml'
 
 /** The actions the workflows use, at this version of DiffStation. */
-const ACTION = 'its-ahsanhabib/DiffStation/actions/diff-images'
+const ACTION = 'DiffStation/DiffStation/actions/diff-images'
 export const DIFF_IMAGES_ACTION_REF = 'main'
 
 // ${{ … }} is GitHub's, not JavaScript's: written as '$' + '{{' so these stay plain strings.
@@ -21,7 +21,7 @@ const gh = (expr: string) => '$' + `{{ ${expr} }}`
 
 export function diffImagesWorkflow(ref = DIFF_IMAGES_ACTION_REF): string {
   return `# Pictures of the drawings and models (KiCad, EasyEDA, Altium, DXF, draw.io, STEP, IGES, BREP) a
-# pull request changes, made by DiffStation: https://github.com/its-ahsanhabib/DiffStation
+# pull request changes, made by DiffStation: https://github.com/DiffStation/DiffStation
 #
 # Runs for pull requests whose description has ${DIFF_IMAGES_MARKER} (DiffStation adds it when
 # "Add diff images" is ticked). It only reads the repository: the pictures are kept with this run,
