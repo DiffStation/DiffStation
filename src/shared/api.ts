@@ -925,6 +925,18 @@ export interface PullRequestDraft {
   existing: PullRequest | null
   suggestedTitle: string
   suggestedBody: string
+  /** GitHub (github.com) only: the drawings and models it changes, for diff images (see shared/diffImages.ts). */
+  diffImages: DiffImagesInfo | null
+}
+
+/** Diff images for a new pull request, as far as the last fetch knows. */
+export interface DiffImagesInfo {
+  /** Drawings and models the branch changes since it left the default branch. */
+  files: string[]
+  /** The workflow that makes the pictures is in the branch or the default branch. */
+  workflow: boolean
+  /** The workflow that posts them is on the default branch (it only runs from there). */
+  publish: boolean
 }
 
 export interface NewPullRequest {
@@ -1491,6 +1503,8 @@ export interface AppApi {
   checkoutPullRequest(repoId: string, number: number): Promise<string>
   pullRequestDraft(repoId: string): Promise<PullRequestDraft>
   createPullRequest(repoId: string, pr: NewPullRequest): Promise<PullRequest>
+  /** Write the diff images workflows into the working copy (not committed); returns the files written. */
+  addDiffImagesWorkflows(repoId: string): Promise<string[]>
 
   // Issues (GitHub)
   /** Issues of the repository's GitHub remote (upstream if there is one), newest activity first; pull requests left out. */
@@ -1651,6 +1665,7 @@ export const API_METHODS = [
   'checkoutPullRequest',
   'pullRequestDraft',
   'createPullRequest',
+  'addDiffImagesWorkflows',
   'issues',
   'issue'
 ] as const satisfies readonly (keyof AppApi)[]

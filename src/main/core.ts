@@ -41,6 +41,7 @@ import { githubProvider } from './hosting/github'
 import * as issues from './hosting/issues'
 import type { HostProvider } from './hosting/provider'
 import * as pulls from './hosting/pulls'
+import { addDiffImagesWorkflows } from './hosting/diffImages'
 import { hostedRemotes } from './hosting/remotes'
 import * as publishCmd from './hosting/publish'
 import { kindOf } from './hosting/hosts'
@@ -515,6 +516,9 @@ export function createCore(host: Host) {
     async pullRequestDraft(repoId) {
       const path = (await repos.getRepo(repoId)).path
       return pulls.draft(path, await needProvider(path, 'pulls'))
+    },
+    async addDiffImagesWorkflows(repoId) {
+      return addDiffImagesWorkflows((await repos.getRepo(repoId)).path)
     },
     async createPullRequest(repoId, pr) {
       const path = (await repos.getRepo(repoId)).path

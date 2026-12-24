@@ -1,0 +1,20 @@
+name: DiffStation diff images (publish)
+description: Posts the pictures the DiffStation diff images action made as a comment on their pull request. Use it in a workflow_run workflow.
+author: DiffStation
+branding:
+  icon: image
+  color: green
+
+inputs:
+  token:
+    description: Token with contents and pull-requests write access.
+    default: ${{ github.token }}
+
+runs:
+  using: composite
+  steps:
+    - name: Post the pictures
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ inputs.token }}
+      run: node "$GITHUB_ACTION_PATH/publish.mjs"

@@ -6833,3 +6833,41 @@ button.dxf-change:hover {
 .push-to-remotes button.link {
   align-self: flex-start;
 }
+
+/* Diff images for pull requests (CaptureView): one viewer filling the window, without its toolbar. */
+.capture-box {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+.capture-box .img-diff-bar {
+  display: none;
+}
+.capture-message {
+  padding: 24px;
+  font-size: 14px;
+}
+
+/* Create pull request: diff images. */
+.diff-images-option {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.diff-images-option p {
+  margin: 0 0 0 24px;
+  font-size: 12px;
+}
+.diff-images-files {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.diff-images-setup {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: space-between;
+}

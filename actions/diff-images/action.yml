@@ -1,0 +1,96 @@
+name: DiffStation diff images
+description: Pictures of the drawings and models a pull request changes (KiCad, EasyEDA, Altium, DXF, draw.io, STEP, IGES, BREP), as DiffStation draws them.
+author: DiffStation
+branding:
+  icon: image
+  color: green
+
+inputs:
+  repository:
+    description: Folder of the checked-out repository, with the history of base and head (fetch-depth 0).
+    default: .
+  base:
+    description: Commit the pull request is compared with (its base).
+    required: true
+  head:
+    description: Commit of the pull request (its head).
+    required: true
+  pull-request:
+    description: Number of the pull request, for the publish workflow.
+    required: true
+  kicad:
+    description: "Install KiCad to draw KiCad files: auto (when one changed), always or never."
+    default: auto
+  kicad-ppa:
+    description: The Ubuntu PPA KiCad is installed from.
+    default: ppa:kicad/kicad-9.0-releases
+  limit:
+    description: At most this many pictures; further files are listed without one.
+    default: '20'
+
+outputs:
+  count:
+    description: How many drawings and models changed.
+    value: ${{ steps.files.outputs.count }}
+
+runs:
+  using: composite
+  steps:
+    - name: Find the changed drawings and models
+      id: files
+      shell: bash
+      env:
+        REPO: ${{ inputs.repository }}
+        BASE: ${{ inputs.base }}
+        HEAD: ${{ inputs.head }}
+      run: |
+        # As the pull request shows them: since the commit base and head share.
+        git -C "$REPO" diff --name-only --no-renames "$BASE...$HEAD" > "$RUNNER_TEMP/diffstation-changed.txt"
+        pattern='\.(kicad_sch|kicad_pcb|epro|esch|epcb|schdoc|pcbdoc|dxf|drawio|stp|step|igs|iges|brep|json)$'
+        count=$(grep -ciE "$pattern" "$RUNNER_TEMP/diffstation-changed.txt" || true)
+        kicad=$(grep -qiE '\.kicad_(sch|pcb)$' "$RUNNER_TEMP/diffstation-changed.txt" && echo true || echo false)
+        echo "count=$count" >> "$GITHUB_OUTPUT"
+        echo "kicad=$kicad" >> "$GITHUB_OUTPUT"
+        echo "$count file(s) that may be drawings or models"
+
+    - uses: actions/setup-node@v4
+      if: steps.files.outputs.count != '0'
+      with:
+        node-version: 22
+
+    - name: Install DiffStation
+      if: steps.files.outputs.count != '0'
+      shell: bash
+      run: |
+        cd "$GITHUB_ACTION_PATH/../.."
+        npm ci --no-audit --no-fund
+
+    - name: Install KiCad
+      if: steps.files.outputs.count != '0' && (inputs.kicad == 'always' || (inputs.kicad == 'auto' && steps.files.outputs.kicad == 'true'))
+      shell: bash
+      env:
+        PPA: ${{ inputs.kicad-ppa }}
+      run: |
+        sudo add-apt-repository -y "$PPA"
+        sudo apt-get update -q
+        sudo apt-get install -y -q --no-install-recommends kicad
+        kicad-cli version
+
+    - name: Take the pictures
+      if: steps.files.outputs.count != '0'
+      shell: bash
+      env:
+        REPO: ${{ inputs.repository }}
+        BASE: ${{ inputs.base }}
+        HEAD: ${{ inputs.head }}
+        PULL: ${{ inputs.pull-request }}
+        LIMIT: ${{ inputs.limit }}
+      run: bash "$GITHUB_ACTION_PATH/take.sh"
+
+    - uses: actions/upload-artifact@v4
+      if: steps.files.outputs.count != '0'
+      with:
+        name: diffstation-diff-images
+        path: ${{ runner.temp }}/diffstation-diff-images
+        retention-days: 3
+        if-no-files-found: error

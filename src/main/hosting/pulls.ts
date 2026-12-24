@@ -14,6 +14,8 @@ import type {
 import { pullTerms, siteLabel } from '../../shared/hosting'
 import { status } from '../git/commands'
 import { git } from '../git/exec'
+import { GITHUB_HOST } from '../github/hosts'
+import { diffImagesInfo } from './diffImages'
 import { fullName, sameRepo, type HostProvider, type PullCore } from './provider'
 import { hostedRemotes, NO_HOSTED_REMOTE } from './remotes'
 
@@ -183,7 +185,9 @@ export async function draft(repo: string, provider: HostProvider): Promise<PullR
     unpushed: pushedTo ? st.branch.ahead : null,
     existing,
     suggestedTitle,
-    suggestedBody
+    suggestedBody,
+    diffImages:
+      remotes.base.kind === 'github' && remotes.base.host === GITHUB_HOST && (await localSha(repo, baseTip)) ? await diffImagesInfo(repo, baseTip) : null
   }
 }
 

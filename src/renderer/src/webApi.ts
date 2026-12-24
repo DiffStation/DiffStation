@@ -1,7 +1,7 @@
 // Browser preview only: when the page isn't running inside Electron (no preload script),
 // install a `window.api` that talks to src/web/server.ts over HTTP. In the desktop app this does nothing.
 // Must be imported before anything that reads window.api.
-import { API_METHODS, type LaunchResult, type TerminalEvent, type OperationProgress, type RepoChange, type WindowApi } from '../../shared/api'
+import { API_METHODS, type LaunchResult, type RepoInfo, type TerminalEvent, type OperationProgress, type RepoChange, type WindowApi } from '../../shared/api'
 
 async function call(method: string, args: unknown[]): Promise<unknown> {
   const res = await fetch(`/api/${method}`, {
@@ -14,6 +14,9 @@ async function call(method: string, args: unknown[]): Promise<unknown> {
   if (body.error) throw new Error(body.error)
   return body.value
 }
+
+/** Browser preview: add the repository in this folder without asking (for the capture page). */
+export const previewAddRepo = (dir: string) => call('addRepo', [dir]) as Promise<RepoInfo>
 
 /** Running in the browser preview, not the desktop app (whose preload script provides window.api). */
 export const isPreview = !('api' in window)
