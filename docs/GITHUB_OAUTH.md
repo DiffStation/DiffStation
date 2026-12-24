@@ -4,14 +4,18 @@ DiffStation signs in with GitHub's **OAuth Device Flow**. The app shows a short 
 
 ## 1. Register an OAuth App (once, by the maintainer)
 
-1. Go to GitHub → **Settings → Developer settings → OAuth Apps → New OAuth App**.
-   For an organization: **Org settings → Developer settings → OAuth Apps**.
+Register the app under an **organization**, not a personal account. GitHub's sign-in page names the app's owner: an app owned by a person reads "DiffStation by *their name*" with the button "Authorize *their-login*". Users can take that to mean they're giving access to that person. Under an organization, the page names the organization instead.
+
+1. Go to GitHub → **Org settings → Developer settings → OAuth Apps → New OAuth App**. If you need an organization first, the Free plan is enough.
 2. Fill in:
    - **Application name:** DiffStation (users see this name on the consent screen)
    - **Homepage URL:** your project's repository URL
    - **Authorization callback URL:** `http://127.0.0.1/callback`. GitHub requires a value, but Device Flow never uses it.
 3. Create the app, then tick **Enable Device Flow** and save.
 4. Copy the **Client ID**. Do *not* generate a client secret; the app doesn't need one.
+5. Upload the logo and write a short description. Both appear on the consent screen.
+
+**Already registered under a personal account?** Move it: **Settings → Developer settings → OAuth Apps → DiffStation → Advanced → Transfer ownership**, then enter the organization's name. The Client ID stays the same, so builds you have already shipped keep working and users stay signed in.
 
 ## 2. Configure the app
 
