@@ -62,6 +62,7 @@ Goal: everyday simplicity together with the power features of advanced Git clien
 - [x] KiCad schematic and board diffs, drawn by the user's own kicad-cli, layer by layer
 - [x] EasyEDA Standard and Pro schematic and board diffs, drawn by DiffStation; unpacked Pro projects read their symbols and footprints from the same commit
 - [x] Altium schematic and board diffs (.SchDoc, .PcbDoc, ASCII and binary), drawn by DiffStation with altiumts
+- [x] 3D model diffs (STEP, IGES, BREP): side by side, swipe or overlay in 3D, parts added, removed, changed or moved (OpenCASCADE via occt-import-js, three.js)
 - [x] Binary conflicts resolved by picking a side after seeing both pictures
 - [ ] DWG drawings
 

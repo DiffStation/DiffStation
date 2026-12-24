@@ -1,6 +1,7 @@
-import { cloneElement, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactElement, type ReactNode, type RefObject } from 'react'
+import { cloneElement, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactElement, type ReactNode, type RefObject } from 'react'
 import { folderPaths, setCollapsed, setFileViewMode, toggleFolder, treeRows, useCollapsed, useFileViewMode } from '../fileTree'
 import { Icon } from './Icon'
+import { isCad } from './cadFiles'
 
 export interface FileRowOptions {
   /** Indent level in the tree; 0 in the flat list. */
@@ -135,6 +136,12 @@ export function FileTree<T>({
   /** Set to the files in the order they are listed (closed folders' files left out), e.g. for Shift+click ranges. */
   orderRef?: { current: T[] }
 }) {
+  // A 3D model among changed files: get its reader ready (it takes a moment to start) before it is
+  // opened. Not for the list of every file in the repository (that starts closed).
+  const hasModel = !startCollapsed && items.some((it) => isCad(pathOf(it)))
+  useEffect(() => {
+    if (hasModel) void import('./cadReader').then((m) => m.warmCadReader())
+  }, [hasModel])
   const mode = useFileViewMode()
   const flipped = useCollapsed(id)
   const rows = useMemo(() => (mode === 'tree' ? treeRows(items, pathOf, flipped, startCollapsed, openAll) : null), [mode, items, pathOf, flipped, startCollapsed, openAll])

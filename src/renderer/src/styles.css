@@ -5807,6 +5807,22 @@ button.tool-more {
   background: #9aa0aa;
 }
 
+/* 3D models (STEP, IGES, BREP): the same frame, one canvas for both versions */
+.cad-stage {
+  cursor: grab;
+}
+.cad-stage .img-label.cad-swipe-after {
+  left: auto;
+  right: 8px;
+  z-index: 3;
+}
+.kicad-key.cad-changed {
+  background: #f5a524;
+}
+.kicad-key.cad-moved {
+  background: #3e8ed0;
+}
+
 /* EasyEDA: the same viewer, with a sheet/board picker and the parts that changed */
 .eda-docs {
   max-width: 280px;

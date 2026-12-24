@@ -10,6 +10,14 @@ files:
   - resources/**
   # Debug symbols of the terminal's native module, if a build ships any: large, not needed to run.
   - '!node_modules/@lydell/node-pty*/**/*.pdb'
+# Licenses of what is bundled into out/ from devDependencies and so not shipped as a package:
+# OpenCASCADE and occt-import-js (LGPL-2.1; the 3D viewer's .wasm stays a file of its own in out/,
+# so it can be replaced).
+extraResources:
+  - from: node_modules/occt-import-js/dist
+    to: licenses/occt-import-js
+    filter:
+      - license*.txt
 # dugite ships a real Git binary; it must live outside the asar archive to be executable.
 # Note: dugite downloads the Git build for the OS it is *installed* on, so build the
 # Windows installer on Windows (see .github/workflows/build.yml).

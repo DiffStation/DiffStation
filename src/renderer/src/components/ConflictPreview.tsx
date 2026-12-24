@@ -10,11 +10,13 @@ import { ImageDiff, imageMime, isDrawio, isDxf, isPdf, type ImageFile } from './
 import { isKicad } from './kicadFiles'
 import { isEasyeda } from './easyedaFiles'
 import { isAltium } from './altiumFiles'
+import { isCad } from './cadFiles'
 
 const PdfDiff = lazy(() => import('./PdfDiff'))
 const DxfDiff = lazy(() => import('./DxfDiff'))
 const DrawioDiff = lazy(() => import('./DrawioDiff'))
 const KicadDiff = lazy(() => import('./KicadDiff'))
+const CadDiff = lazy(() => import('./CadDiff'))
 
 /** Unchanged lines shown around each change. */
 const CONTEXT = 3
@@ -90,7 +92,7 @@ export function ConflictPreview({ repoId, info, labels }: { repoId: string; info
   const { path, blobs } = info
   // A text conflict is no EasyEDA Pro project (a zip): an .epro then is some other program's.
   const easyeda = isEasyeda(path, [info.ours, info.theirs, info.base], info.textMergeable ? false : undefined)
-  const visual = easyeda || isPdf(path) || isDxf(path) || isDrawio(path) || isKicad(path) || isAltium(path) || !!imageMime(path)
+  const visual = easyeda || isPdf(path) || isDxf(path) || isDrawio(path) || isKicad(path) || isAltium(path) || isCad(path) || !!imageMime(path)
 
   if (visual && (blobs.ours || blobs.theirs)) {
     const file: ImageFile = { path, oldOid: blobs.ours?.oid, newOid: blobs.theirs?.oid, names: { before: labels.ours, after: labels.theirs } }
@@ -101,6 +103,8 @@ export function ConflictPreview({ repoId, info, labels }: { repoId: string; info
             <KicadDiff repoId={repoId} file={{ ...file, easyeda: true }} source="easyeda" />
           ) : isPdf(path) ? (
             <PdfDiff repoId={repoId} file={file} />
+          ) : isCad(path) ? (
+            <CadDiff repoId={repoId} file={file} />
           ) : isAltium(path) ? (
             <KicadDiff repoId={repoId} file={file} source="altium" />
           ) : isKicad(path) ? (

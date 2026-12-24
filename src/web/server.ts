@@ -352,6 +352,8 @@ async function main(): Promise<void> {
     root: join(ROOT, 'src/renderer'),
     plugins: [react(), pdfjsAssets(ROOT)],
     appType: 'spa',
+    // As in electron.vite.config.ts: ready at start, not when the first 3D model is opened.
+    optimizeDeps: { include: ['three', 'three/examples/jsm/controls/OrbitControls.js', 'occt-import-js'] },
     server: { middlewareMode: true, hmr: { server: httpServer } }
   })
 

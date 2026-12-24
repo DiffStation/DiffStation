@@ -19,5 +19,10 @@ export default defineConfig({
   // altiumts is ESM-only: bundled into the main process (loaded when an Altium file is first drawn).
   main: { plugins: [externalizeDepsPlugin({ exclude: ['altiumts'] })] },
   preload: { plugins: [externalizeDepsPlugin()] },
-  renderer: { plugins: [react(), injectCsp, pdfjsAssets(__dirname)] }
+  renderer: {
+    plugins: [react(), injectCsp, pdfjsAssets(__dirname)],
+    // Dev only: prepared when the dev server starts, not the first time a 3D model is opened (which
+    // would reload the window).
+    optimizeDeps: { include: ['three', 'three/examples/jsm/controls/OrbitControls.js', 'occt-import-js'] }
+  }
 })

@@ -9,12 +9,14 @@ import { ImageDiff, ImageDiffDialog, imageMime, isDrawio, isDxf, isPdf, isSvg, t
 import { isKicad, isKicadBoard } from './kicadFiles'
 import { easyedaBoardByName, isEasyeda } from './easyedaFiles'
 import { isAltium, isAltiumBoard } from './altiumFiles'
+import { isCad } from './cadFiles'
 
 // pdf.js is large: loaded the first time a PDF is shown.
 const PdfDiff = lazy(() => import('./PdfDiff'))
 const DxfDiff = lazy(() => import('./DxfDiff'))
 const DrawioDiff = lazy(() => import('./DrawioDiff'))
 const KicadDiff = lazy(() => import('./KicadDiff'))
+const CadDiff = lazy(() => import('./CadDiff'))
 import { useMonaco } from '../useMonaco'
 
 const ACTION_LABELS: Record<LineAction, string> = {
@@ -48,8 +50,8 @@ const isEda = (f: DocFile) => {
   }
   return v
 }
-/** Drawn by a viewer of its own (not an image): PDF, DXF, draw.io, KiCad, EasyEDA, Altium. */
-const isDrawing = (f: DocFile) => isPdf(f.path) || isDxf(f.path) || isDrawio(f.path) || isKicad(f.path) || isAltium(f.path) || isEda(f)
+/** Drawn by a viewer of its own (not an image): PDF, DXF, draw.io, KiCad, EasyEDA, Altium, 3D models. */
+const isDrawing = (f: DocFile) => isPdf(f.path) || isDxf(f.path) || isDrawio(f.path) || isKicad(f.path) || isAltium(f.path) || isCad(f.path) || isEda(f)
 const isPicture = (f: DocFile) => !!(f.oldOid || f.newOid) && (isDrawing(f) || (!!imageMime(f.path) && (f.binary || isSvg(f.path) || isLfsPointer(f))))
 /** Shown as pictures, but also has a text diff to switch to: SVGs, and PDFs Git sees as text. */
 const hasText = (f: DocFile) => isSvg(f.path) || (isDrawing(f) && !f.binary && !isLfsPointer(f) && f.hunkCount > 0)
@@ -206,6 +208,10 @@ export function DiffView({ text, empty, actions = [], onLineAction, busy = false
       <Suspense key={file.path} fallback={<div className="diff empty">Loading the PDF viewer…</div>}>
         <PdfDiff repoId={repoId!} file={file} fill={props.fill} title={props.title} onExpand={props.onExpand} onShowText={props.onShowText} extra={props.extra} />
       </Suspense>
+    ) : isCad(file.path) ? (
+      <Suspense key={file.path} fallback={<div className="diff empty">Loading the 3D viewer…</div>}>
+        <CadDiff repoId={repoId!} file={file} {...props} />
+      </Suspense>
     ) : isAltium(file.path) ? (
       <Suspense key={file.path} fallback={<div className="diff empty">Loading the Altium viewer…</div>}>
         <KicadDiff repoId={repoId!} file={file} source="altium" {...props} />
@@ -227,7 +233,7 @@ export function DiffView({ text, empty, actions = [], onLineAction, busy = false
     )
   const bigDialog = bigImage && repoId && (
     <ImageDiffDialog repoId={repoId} file={bigImage} onClose={() => setBigImage(null)}>
-      {bigImage.easyeda || isPdf(bigImage.path) || isDxf(bigImage.path) || isDrawio(bigImage.path) || isKicad(bigImage.path) || isAltium(bigImage.path) ? viewer(bigImage, { fill: true, wheelZoom: true }) : undefined}
+      {bigImage.easyeda || isPdf(bigImage.path) || isDxf(bigImage.path) || isDrawio(bigImage.path) || isKicad(bigImage.path) || isAltium(bigImage.path) || isCad(bigImage.path) ? viewer(bigImage, { fill: true, wheelZoom: true }) : undefined}
     </ImageDiffDialog>
   )
 
@@ -310,7 +316,7 @@ export function DiffView({ text, empty, actions = [], onLineAction, busy = false
           <span className="spacer" />
           {pictures && hasSvg && svgText && (
             <button className="small" onClick={() => setSvgText(false)} title="Show the pictures, pages or drawings">
-              {base.files.some((f) => isPdf(f.path)) ? 'Pages' : base.files.some((f) => isDxf(f.path) || isKicad(f.path) || isAltium(f.path) || isEda(f)) ? 'Drawing' : base.files.some((f) => isDrawio(f.path)) ? 'Diagram' : 'Picture'}
+              {base.files.some((f) => isPdf(f.path)) ? 'Pages' : base.files.some((f) => isDxf(f.path) || isKicad(f.path) || isAltium(f.path) || isEda(f)) ? 'Drawing' : base.files.some((f) => isCad(f.path)) ? 'Model' : base.files.some((f) => isDrawio(f.path)) ? 'Diagram' : 'Picture'}
             </button>
           )}
           {doc.files.length > 1 && (
@@ -461,8 +467,8 @@ function ZoneContent({ slot, doc, split, actions, busy, run, onOpenFile, onShowG
           )}
           {showButtons && onImages && isPicture(f) && (
             <span className="md-actions">
-              <button className="small" onClick={() => onImages(zone.file)} title={isEda(f) ? `Compare the ${easyedaBoardByName(f.path) ? 'board' : 'schematics and boards'} before and after` : isPdf(f.path) ? 'Compare the pages before and after' : isDxf(f.path) ? 'Compare the drawings before and after' : isDrawio(f.path) ? 'Compare the diagrams before and after' : isKicad(f.path) || isAltium(f.path) ? `Compare the ${isKicadBoard(f.path) || isAltiumBoard(f.path) ? 'board' : 'schematic'} before and after` : 'Compare the images before and after'}>
-                {isEda(f) ? (easyedaBoardByName(f.path) ? 'Compare boards' : 'Compare drawings') : isPdf(f.path) ? 'Compare pages' : isDxf(f.path) ? 'Compare drawings' : isDrawio(f.path) ? 'Compare diagrams' : isKicad(f.path) || isAltium(f.path) ? (isKicadBoard(f.path) || isAltiumBoard(f.path) ? 'Compare boards' : 'Compare schematics') : 'Compare images'}
+              <button className="small" onClick={() => onImages(zone.file)} title={isCad(f.path) ? 'Compare the 3D models before and after' : isEda(f) ? `Compare the ${easyedaBoardByName(f.path) ? 'board' : 'schematics and boards'} before and after` : isPdf(f.path) ? 'Compare the pages before and after' : isDxf(f.path) ? 'Compare the drawings before and after' : isDrawio(f.path) ? 'Compare the diagrams before and after' : isKicad(f.path) || isAltium(f.path) ? `Compare the ${isKicadBoard(f.path) || isAltiumBoard(f.path) ? 'board' : 'schematic'} before and after` : 'Compare the images before and after'}>
+                {isCad(f.path) ? 'Compare models' : isEda(f) ? (easyedaBoardByName(f.path) ? 'Compare boards' : 'Compare drawings') : isPdf(f.path) ? 'Compare pages' : isDxf(f.path) ? 'Compare drawings' : isDrawio(f.path) ? 'Compare diagrams' : isKicad(f.path) || isAltium(f.path) ? (isKicadBoard(f.path) || isAltiumBoard(f.path) ? 'Compare boards' : 'Compare schematics') : 'Compare images'}
               </button>
             </span>
           )}
