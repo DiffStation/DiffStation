@@ -133,12 +133,14 @@ export const T = {
 export const P = {
     /**
      * Checks that the first item in the list is "name". For example,
-     * (thing 1 2 3) would use start("thing").
+     * (thing 1 2 3) would use start("thing"). More names may follow: other
+     * words that start the same thing (DiffStation: KiCad 5's "module").
      */
-    start(name: string): PropertyDefinition {
+    start(name: string, ...also: string[]): PropertyDefinition {
         return {
             kind: Kind.start,
             name: name,
+            accepts: [name, ...also],
             fn: T.string,
         };
     },
@@ -351,7 +353,7 @@ export function parse_expr(expr: string | List, ...defs: PropertyDefinition[]) {
     }
 
     if (start_def) {
-        const acceptable_start_strings = as_array(start_def.name);
+        const acceptable_start_strings = start_def.accepts ?? as_array(start_def.name);
         const first = expr.at(0) as string;
 
         if (!acceptable_start_strings.includes(first)) {

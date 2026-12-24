@@ -14,6 +14,7 @@ Copied from commit `b031159` (2026-04-29). Only the files the painters need are 
 - `base/log.ts`: quiet unless asked (only errors), and `globalThis.console` instead of `window.console` (this runs in Electron's main process). `kicad/parser.ts`: its warnings name the unknown element instead of printing the whole expression (megabytes for a board).
 - `base/math/matrix3.ts`, `base/math/camera2.ts`, `graphics/renderer.ts`: the DOM-only parts (DOMMatrix, canvas types) left out or made opaque.
 - `viewers/board/painter.ts`: imports `common` without the `.ts` extension.
+- KiCad 5 boards (`.kicad_pcb` version 20171130): `kicad/board.ts` reads `module` as well as `footprint`, and pad numbers written without quotes (numbers to the tokenizer) as text; `kicad/parser.ts`'s `P.start` takes other words that start the same thing.
 - Fields that the parser fills (`Object.assign(this, parse_expr(…))`) carry `!`, for DiffStation's stricter type checking. This changes nothing at run time.
 
 KiCanvas relies on TypeScript's older class-field semantics (`useDefineForClassFields: false`): it fills objects in constructors that newer semantics would undo in subclasses. DiffStation's main process is compiled that way (`tsconfig.node.json`, `electron.vite.config.ts`, and `npm run web`'s `--tsconfig`).

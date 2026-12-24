@@ -90,6 +90,28 @@ function useModel(repoId: string, oid: string | undefined, path: string): [Model
   return [model, oid && onDisk === 'no' ? bytes : null, loadAnyway]
 }
 
+/**
+ * "Reading the model…", with the time it has taken so far once it takes a while. OpenCASCADE reads
+ * about 2–4 MB of STEP a second (both versions at once), so a big model says so up front; once read,
+ * a model is kept and opens at once.
+ */
+function Reading({ size }: { size?: number }) {
+  const [start] = useState(() => Date.now())
+  const [, tick] = useState(0)
+  useEffect(() => {
+    const t = setInterval(() => tick((n) => n + 1), 1000)
+    return () => clearInterval(t)
+  }, [])
+  const s = Math.floor((Date.now() - start) / 1000)
+  const big = size !== undefined && size > 5 * 1024 * 1024
+  return (
+    <span>
+      Reading the model{size !== undefined ? ` (${formatSize(size)})` : ''}…{s >= 3 && ` ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`}
+      {big && <span className="muted"> A model this big can take a minute or more to read the first time.</span>}
+    </span>
+  )
+}
+
 // ---------------------------------------------------------------- colours
 
 const COLOURS = {
@@ -451,7 +473,7 @@ export default function CadDiff({ repoId, file, fill = false, wheelZoom = false,
     const b = side === 'before' ? bytesBefore : bytesAfter
     const load = side === 'before' ? loadBefore : loadAfter
     if (!m) return null
-    if (m.state === 'loading' && !b) return 'Reading the model…'
+    if (m.state === 'loading' && !b) return <Reading />
     if (!b) return null
     if (b.state === 'too-large')
       return (
@@ -465,7 +487,7 @@ export default function CadDiff({ repoId, file, fill = false, wheelZoom = false,
     if (b.state === 'lfs') return 'This version is stored with Git LFS, and isn’t in the repository.'
     if (b.state === 'missing') return 'This version isn’t there to read.'
     if (b.state === 'error') return `Couldn’t read this version: ${b.message}`
-    if (m.state === 'loading') return 'Reading the model…'
+    if (m.state === 'loading') return <Reading size={b.state === 'ok' ? b.size : undefined} />
     if (m.state === 'failed') return `Couldn’t read this version: ${m.message}`
     return null
   }

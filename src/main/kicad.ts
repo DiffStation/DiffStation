@@ -15,7 +15,7 @@ export async function kicadRender(repo: string, oid: string, path: string, force
   if (version.status !== 'ok') return version
   const text = version.bytes.toString('utf8')
   if (!/^\s*\(\s*kicad_(sch|pcb)\b/.test(text)) {
-    return { status: 'error', message: 'This isn’t a KiCad 6 (or later) file: older KiCad files can’t be drawn here.' }
+    return { status: 'error', message: 'This isn’t a KiCad 6 (or later) schematic or KiCad 5 (or later) board: older KiCad files can’t be drawn here.' }
   }
   const { drawKicad } = await import('./kicadDraw')
   const r = drawKicad(text, basename(path))

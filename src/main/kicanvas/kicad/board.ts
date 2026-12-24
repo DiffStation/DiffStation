@@ -90,6 +90,8 @@ export class KicadPCB {
                     "footprint",
                     T.item(Footprint, this),
                 ),
+                // DiffStation: KiCad 5 boards call footprints modules.
+                P.collection("footprints", "module", T.item(Footprint, this)),
                 P.collection("zones", "zone", T.item(Zone, this)),
                 P.collection("segments", "segment", T.item(LineSegment, this)),
                 P.collection("segments", "arc", T.item(ArcSegment, this)),
@@ -885,7 +887,7 @@ export class Footprint implements HasUniqueID {
             this,
             parse_expr(
                 expr,
-                P.start("footprint"),
+                P.start("footprint", "module"),
                 P.positional("library_link", T.string),
                 P.pair("version", T.number),
                 P.pair("generator", T.string),
@@ -1661,7 +1663,10 @@ export class Pad implements HasUniqueID, HasNetInfo {
         const parsed = parse_expr(
             expr,
             P.start("pad"),
-            P.positional("number", T.string),
+            // DiffStation: KiCad 5 writes pad numbers without quotes.
+            P.positional("number", (obj, name, e) =>
+                typeof e === "number" ? String(e) : T.string(obj, name, e),
+            ),
             P.positional("type", T.string),
             P.positional("shape", T.string),
             P.item("at", At),
