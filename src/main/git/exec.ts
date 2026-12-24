@@ -1,5 +1,5 @@
 import type { ChildProcess } from 'node:child_process'
-import { GitProcess } from 'dugite'
+import { exec } from 'dugite'
 
 export class GitError extends Error {
   constructor(
@@ -51,7 +51,7 @@ export function setAuthEnv(part: 'https' | 'ssh', env: Record<string, string>): 
 
 /** Run Git (the copy bundled by dugite) in `cwd` and return stdout. */
 export async function git(args: string[], cwd: string, opts: GitOptions = {}): Promise<string> {
-  const result = await GitProcess.exec(args, cwd, {
+  const result = await exec(args, cwd, {
     env: { ...ENV, ...authEnv, ...opts.env },
     stdin: opts.stdin,
     maxBuffer: 256 * 1024 * 1024,

@@ -2,7 +2,7 @@
 // one Git hasn't stored (an unstaged or untracked change: the diff names it by the hash of the file).
 import { promises as fs } from 'node:fs'
 import { resolve } from 'node:path'
-import { GitProcess } from 'dugite'
+import { spawn } from 'dugite'
 import type { ImageBlob } from '../../shared/api'
 import { git } from './exec'
 import { assertFilePath } from './files'
@@ -16,7 +16,7 @@ const LFS_POINTER = /^version https:\/\/git-lfs\.github\.com\/spec\/v1\n/
 
 export function readBlob(repo: string, oid: string): Promise<Buffer> {
   return new Promise((done, reject) => {
-    const child = GitProcess.spawn(['cat-file', 'blob', oid], repo, { env: { GIT_TERMINAL_PROMPT: '0' } })
+    const child = spawn(['cat-file', 'blob', oid], repo, { env: { GIT_TERMINAL_PROMPT: '0' } })
     const chunks: Buffer[] = []
     child.stdout!.on('data', (c: Buffer) => chunks.push(c))
     child.on('error', reject)

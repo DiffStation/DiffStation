@@ -1,6 +1,6 @@
 // File contents by blob id, for the diff view: the old side of a diff, to show the unchanged
 // lines a diff leaves out and to highlight whole files. One `git cat-file --batch` for all.
-import { GitProcess } from 'dugite'
+import { spawn } from 'dugite'
 import { git } from './exec'
 
 /** Larger files, and binary ones, come back as null. */
@@ -32,7 +32,7 @@ export async function blobs(repo: string, oids: string[]): Promise<(string | nul
   const found = new Map<string, string | null>()
   if (wanted.length) {
     const out = await new Promise<Buffer>((resolve, reject) => {
-      const child = GitProcess.spawn(['cat-file', '--batch'], repo, { env: { GIT_TERMINAL_PROMPT: '0' } })
+      const child = spawn(['cat-file', '--batch'], repo, { env: { GIT_TERMINAL_PROMPT: '0' } })
       const chunks: Buffer[] = []
       child.stdout!.on('data', (c: Buffer) => chunks.push(c))
       child.on('error', reject)
