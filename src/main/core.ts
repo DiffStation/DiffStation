@@ -455,7 +455,6 @@ export function createCore(host: Host) {
       images.imageBlob((await repos.getRepo(repoId)).path, oid, path, force === true),
     kicadRender: async (repoId: string, oid: string, path: string, force?: boolean) =>
       kicad.kicadRender((await repos.getRepo(repoId)).path, oid, path, force === true),
-    kicadInfo: (again?: boolean) => kicad.kicadInfo(again === true),
     easyedaRender: async (repoId: string, oid: string, path: string, force?: boolean) =>
       easyedaRender((await repos.getRepo(repoId)).path, oid, path, force === true),
     altiumRender: async (repoId: string, oid: string, path: string, force?: boolean) =>

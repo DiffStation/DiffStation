@@ -33,9 +33,6 @@ type EdaOk = Extract<EdaRender, { status: 'ok' }>
 /** Drawn versions by repository and blob id (a blob never changes); the oldest are let go. */
 const cache = new Map<string, AnyRender>()
 const CACHE_MAX = 30
-/** Bumped when the user asks to look for KiCad again, so every viewer loads again. */
-let generation = 0
-const listeners = new Set<() => void>()
 
 function remember(key: string, value: AnyRender): void {
   cache.delete(key)
@@ -47,14 +44,6 @@ function useVersion(source: Source, repoId: string, oid: string | undefined, pat
   const key = `${source}:${repoId}:${oid}`
   const [loaded, setLoaded] = useState<Loaded | null>(() => (oid ? (cache.get(key) ?? { state: 'loading' }) : null))
   const [force, setForce] = useState(false)
-  const [gen, setGen] = useState(generation)
-  useEffect(() => {
-    const on = () => setGen(generation)
-    listeners.add(on)
-    return () => {
-      listeners.delete(on)
-    }
-  }, [])
   useEffect(() => {
     if (!oid) return setLoaded(null)
     const hit = cache.get(key)
@@ -76,14 +65,8 @@ function useVersion(source: Source, repoId: string, oid: string | undefined, pat
     return () => {
       live = false
     }
-  }, [source, repoId, oid, path, key, force, gen])
+  }, [source, repoId, oid, path, key, force])
   return [loaded, () => setForce(true)]
-}
-
-async function lookAgain(): Promise<void> {
-  await window.api.kicadInfo(true)
-  generation++
-  for (const on of listeners) on()
 }
 
 // ---------------------------------------------------------------- EasyEDA: documents and parts
@@ -91,7 +74,7 @@ async function lookAgain(): Promise<void> {
 /** One sheet or board of an EasyEDA file as the viewer shows it (what a KiCad export gives). */
 function asOk(r: EdaOk | null, doc: EdaDocument | undefined): Ok | null {
   if (!r || !doc) return null
-  return { status: 'ok', kind: doc.kind, kicad: '', size: r.size, page: doc.page, bounds: doc.bounds, layers: doc.layers }
+  return { status: 'ok', kind: doc.kind, size: r.size, page: doc.page, bounds: doc.bounds, layers: doc.layers }
 }
 
 type DocState = 'changed' | 'same' | 'added' | 'removed' | 'only'
@@ -633,24 +616,12 @@ export default function KicadDiff({ repoId, file, fill = false, wheelZoom = fals
   const problem = (side: Side): ReactNode | null => {
     const l = side === 'before' ? before : after
     if (!l) return null
-    if ('state' in l) return l.state === 'loading' ? (eda ? `Reading the ${source === 'altium' ? 'Altium' : 'EasyEDA'} file…` : `Drawing the ${what} with KiCad…`) : `Couldn’t draw this version: ${l.message}`
+    if ('state' in l) return l.state === 'loading' ? (eda ? `Reading the ${source === 'altium' ? 'Altium' : 'EasyEDA'} file…` : `Drawing the ${what}…`) : `Couldn’t draw this version: ${l.message}`
     switch (l.status) {
       case 'ok':
         // An EasyEDA file without this sheet or board (added or removed in the other version).
         if (eda && !(side === 'before' ? docBefore : docAfter) && docs.length) return `This ${what} isn’t in this version.`
         return null
-      case 'no-kicad':
-        return (
-          <span className="kicad-missing">
-            <strong>KiCad wasn’t found on this computer.</strong>
-            <span>DiffStation uses your own KiCad (7 or later) to draw schematics and boards. Install it from kicad.org, then look again.</span>
-            <button type="button" className="small" onClick={() => void lookAgain()}>
-              Look again
-            </button>
-          </span>
-        )
-      case 'old-kicad':
-        return `KiCad ${l.version} is too old to draw this here: DiffStation needs KiCad 7 or later.`
       case 'too-large':
         return (
           <span>
@@ -715,7 +686,6 @@ export default function KicadDiff({ repoId, file, fill = false, wheelZoom = fals
     )
   }
 
-  const kicadVersion = eda ? null : (okAfter?.kicad ?? okBefore?.kicad)
   const edaFormat = (edaAfter ?? edaBefore)?.format
   const edaNotes = [...new Set([...(edaBefore?.notes ?? []), ...(edaAfter?.notes ?? [])])]
   const partCount = (c: PartChange) => parts.filter((p) => p.change === c).length
@@ -905,7 +875,7 @@ export default function KicadDiff({ repoId, file, fill = false, wheelZoom = fals
           </span>
         )}
         <span className="spacer" />
-        {kicadVersion && <span className="muted">Drawn by KiCad {kicadVersion}</span>}
+        {!eda && (okAfter || okBefore) && <span className="muted">Drawn by DiffStation (with KiCanvas)</span>}
         {edaFormat && (
           <span className="muted" title={edaNotes.join('\n') || undefined}>
             {edaFormat === 'altium' ? 'Drawn by DiffStation from Altium (with altiumts)' : `Drawn by DiffStation from EasyEDA ${edaFormat === 'pro' ? 'Pro' : 'Standard'}`}

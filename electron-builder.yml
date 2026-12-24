@@ -14,6 +14,9 @@ files:
 # OpenCASCADE and occt-import-js (LGPL-2.1; the 3D viewer's .wasm stays a file of its own in out/,
 # so it can be replaced).
 extraResources:
+  # KiCanvas (MIT), copied into src/main/kicanvas and bundled into out/main.
+  - from: src/main/kicanvas/LICENSE.md
+    to: licenses/kicanvas/LICENSE.md
   - from: node_modules/occt-import-js/dist
     to: licenses/occt-import-js
     filter:

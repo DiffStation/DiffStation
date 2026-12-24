@@ -650,29 +650,24 @@ export interface HostSignInRequest {
   email?: string
 }
 
-/** The KiCad DiffStation found on this computer, for drawing schematics and boards. */
-export type KicadInfo = { found: false } | { found: true; version: string; where: string; tooOld: boolean }
-
-/** One layer of a board (or a schematic's sheet) as KiCad drew it. */
+/** One layer of a board (or a schematic's sheet), drawn by DiffStation. */
 export interface KicadLayer {
   /** KiCad's own name, e.g. F.Cu. */
   name: string
   /** What to call it, with the board's own name for it if it has one. */
   label: string
-  /** The colour KiCad drew it in. */
+  /** The colour it is drawn in (KiCad's own colour for the layer). */
   colour: string | null
   /** Same hash, same picture: tells changed layers apart. */
   hash: string
   svg: string
 }
 
-/** One version of a KiCad schematic or board, drawn by the user's KiCad. */
+/** One version of a KiCad schematic or board, drawn by DiffStation (with KiCanvas). */
 export type KicadRender =
   | {
       status: 'ok'
       kind: 'sch' | 'pcb'
-      /** KiCad's version. */
-      kicad: string
       size: number
       /** Page size, mm: every layer's SVG covers this page. */
       page: { w: number; h: number }
@@ -681,8 +676,6 @@ export type KicadRender =
       /** Bottom of the stack first. */
       layers: KicadLayer[]
     }
-  | { status: 'no-kicad' }
-  | { status: 'old-kicad'; version: string }
   | { status: 'error'; message: string }
   | { status: 'too-large'; size: number }
   | { status: 'lfs'; size: number }
@@ -1356,8 +1349,6 @@ export interface AppApi {
   imageBlob(repoId: string, oid: string, path: string, force?: boolean): Promise<ImageBlob>
   /** A version of a .kicad_sch or .kicad_pcb, drawn by the user's KiCad. Over 20 MB only with force. */
   kicadRender(repoId: string, oid: string, path: string, force?: boolean): Promise<KicadRender>
-  /** The KiCad in use; with again, look for it again (after installing it). */
-  kicadInfo(again?: boolean): Promise<KicadInfo>
   /** A version of an EasyEDA schematic or board (Standard .json, Pro .epro), drawn by DiffStation. Over 20 MB only with force. */
   easyedaRender(repoId: string, oid: string, path: string, force?: boolean): Promise<EdaRender>
   /** A version of an Altium schematic (.SchDoc) or board (.PcbDoc), ASCII or binary, drawn by DiffStation. Over 20 MB only with force. */
@@ -1584,7 +1575,6 @@ export const API_METHODS = [
   'fileInfo',
   'imageBlob',
   'kicadRender',
-  'kicadInfo',
   'easyedaRender',
   'altiumRender',
   'fileDiff',

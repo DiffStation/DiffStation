@@ -1357,7 +1357,7 @@ function AboutSection() {
           GNU General Public License, version 3 or later
         </a>{' '}
         (GPL-3.0-or-later). It comes with no warranty. It is built on open-source software, including Electron, React,
-        Monaco Editor, dugite (which brings its own Git), pdf.js, dxf-viewer, altiumts, three.js and OpenCASCADE (through occt-import-js).
+        Monaco Editor, dugite (which brings its own Git), pdf.js, dxf-viewer, KiCanvas, altiumts, three.js and OpenCASCADE (through occt-import-js).
       </p>
     </>
   )

@@ -16,8 +16,13 @@ const injectCsp: Plugin = {
 }
 
 export default defineConfig({
-  // altiumts is ESM-only: bundled into the main process (loaded when an Altium file is first drawn).
-  main: { plugins: [externalizeDepsPlugin({ exclude: ['altiumts'] })] },
+  main: {
+    // altiumts is ESM-only: bundled into the main process (loaded when an Altium file is first drawn).
+    plugins: [externalizeDepsPlugin({ exclude: ['altiumts'] })],
+    // Class fields as TypeScript always compiled them: KiCanvas (src/main/kicanvas) fills its objects
+    // in base-class constructors, which "define" semantics would undo. As in tsconfig.node.json.
+    esbuild: { tsconfigRaw: { compilerOptions: { useDefineForClassFields: false } } }
+  },
   preload: { plugins: [externalizeDepsPlugin()] },
   renderer: {
     plugins: [react(), injectCsp, pdfjsAssets(__dirname)],
