@@ -716,11 +716,11 @@ export interface EdaDocument {
   parts: EdaPart[]
 }
 
-/** One version of an EasyEDA Standard (.json) or Pro (.epro) file. */
+/** One version of an EasyEDA Standard (.json) or Pro (.epro) file, or of an Altium .SchDoc or .PcbDoc ('altium'). */
 export type EdaRender =
   | {
       status: 'ok'
-      format: 'standard' | 'pro'
+      format: 'standard' | 'pro' | 'altium'
       size: number
       documents: EdaDocument[]
       /** What couldn't be drawn, said once (e.g. a part whose symbol isn't in the project). */
@@ -1360,6 +1360,8 @@ export interface AppApi {
   kicadInfo(again?: boolean): Promise<KicadInfo>
   /** A version of an EasyEDA schematic or board (Standard .json, Pro .epro), drawn by DiffStation. Over 20 MB only with force. */
   easyedaRender(repoId: string, oid: string, path: string, force?: boolean): Promise<EdaRender>
+  /** A version of an Altium schematic (.SchDoc) or board (.PcbDoc), ASCII or binary, drawn by DiffStation. Over 20 MB only with force. */
+  altiumRender(repoId: string, oid: string, path: string, force?: boolean): Promise<EdaRender>
   /** One commit's change to one file. Pass oldPath for a rename. */
   fileDiff(repoId: string, sha: string, path: string, oldPath: string | null): Promise<string>
   /** Blame the working-copy file (rev null) or the file as of a commit. */
@@ -1584,6 +1586,7 @@ export const API_METHODS = [
   'kicadRender',
   'kicadInfo',
   'easyedaRender',
+  'altiumRender',
   'fileDiff',
   'blame',
   'stashes',

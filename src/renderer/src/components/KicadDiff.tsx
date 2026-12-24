@@ -7,6 +7,7 @@
 // are stacked pictures, and there is no overlay.
 // EasyEDA files (source 'easyeda') go through the same viewer: DiffStation draws them itself, a file can
 // hold several sheets and boards (picked above the drawing), and the parts that changed are listed.
+// Altium sheets and boards (source 'altium') too: drawn by DiffStation with altiumts, one per file.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import type { EdaDocument, EdaPart, EdaRender, KicadLayer, KicadRender } from '../../../shared/api'
 import { formatSize } from '../fileType'
@@ -15,11 +16,12 @@ import { usePref, type ImageFile, sideName } from './ImageDiff'
 import { KicadGl, rasterize, type LayerDraw, type MmRect, type PaneFrame } from './kicadGl'
 import { isKicadBoard } from './kicadFiles'
 import { easyedaBoardByName } from './easyedaFiles'
+import { isAltiumBoard } from './altiumFiles'
 
 type Side = 'before' | 'after'
 type Mode = 'side' | 'swipe' | 'overlay'
 type Backdrop = 'dark' | 'light'
-type Source = 'kicad' | 'easyeda'
+type Source = 'kicad' | 'easyeda' | 'altium'
 type AnyRender = KicadRender | EdaRender
 type Loaded = { state: 'loading' } | { state: 'failed'; message: string } | AnyRender
 type Ok = Extract<KicadRender, { status: 'ok' }>
@@ -59,7 +61,12 @@ function useVersion(source: Source, repoId: string, oid: string | undefined, pat
     if (hit && !force) return setLoaded(hit)
     let live = true
     setLoaded({ state: 'loading' })
-    ;(source === 'easyeda' ? window.api.easyedaRender(repoId, oid, path, force) : window.api.kicadRender(repoId, oid, path, force)).then(
+    ;(source === 'easyeda'
+      ? window.api.easyedaRender(repoId, oid, path, force)
+      : source === 'altium'
+        ? window.api.altiumRender(repoId, oid, path, force)
+        : window.api.kicadRender(repoId, oid, path, force)
+    ).then(
       (r) => {
         remember(key, r)
         if (live) setLoaded(r)
@@ -225,12 +232,14 @@ interface Props {
   onExpand?(): void
   onShowText?(): void
   extra?: ReactNode
-  /** Who draws it: the user's KiCad, or DiffStation from an EasyEDA file. */
+  /** Who draws it: the user's KiCad, or DiffStation from an EasyEDA or Altium file. */
   source?: Source
 }
 
 export default function KicadDiff({ repoId, file, fill = false, wheelZoom = false, title = false, onExpand, onShowText, extra, source = 'kicad' }: Props) {
-  const eda = source === 'easyeda'
+  // Drawn by DiffStation (EasyEDA, Altium): documents and parts, as an EasyEDA file gives them.
+  const eda = source !== 'kicad'
+  const prefKey = source === 'altium' ? 'altiumDiff' : eda ? 'easyedaDiff' : 'kicadDiff'
   const [before, loadBefore] = useVersion(source, repoId, file.oldOid, file.path)
   const [after, loadAfter] = useVersion(source, repoId, file.newOid, file.path)
   const both = !!file.oldOid && !!file.newOid
@@ -245,11 +254,11 @@ export default function KicadDiff({ repoId, file, fill = false, wheelZoom = fals
   const docBefore = edaBefore?.documents.find((d) => d.id === docId)
   const docAfter = edaAfter?.documents.find((d) => d.id === docId)
   const shownDoc = docs.find((d) => d.id === docId)
-  const board = eda ? (shownDoc ? shownDoc.kind === 'pcb' : easyedaBoardByName(file.path)) : isKicadBoard(file.path)
-  const [prefMode, setMode] = usePref<Mode>(eda ? 'diffstation.easyedaDiff.mode' : 'diffstation.kicadDiff.mode', ['side', 'swipe', 'overlay'], 'side')
+  const board = eda ? (shownDoc ? shownDoc.kind === 'pcb' : source === 'altium' ? isAltiumBoard(file.path) : easyedaBoardByName(file.path)) : isKicadBoard(file.path)
+  const [prefMode, setMode] = usePref<Mode>(`diffstation.${prefKey}.mode`, ['side', 'swipe', 'overlay'], 'side')
   const mode: Mode = both ? prefMode : 'side'
   const [backdrop, setBackdrop] = usePref<Backdrop>(
-    `diffstation.${eda ? 'easyedaDiff' : 'kicadDiff'}.${board ? 'boardBackdrop' : 'sheetBackdrop'}`,
+    `diffstation.${prefKey}.${board ? 'boardBackdrop' : 'sheetBackdrop'}`,
     ['dark', 'light'],
     board ? 'dark' : 'light'
   )
@@ -624,7 +633,7 @@ export default function KicadDiff({ repoId, file, fill = false, wheelZoom = fals
   const problem = (side: Side): ReactNode | null => {
     const l = side === 'before' ? before : after
     if (!l) return null
-    if ('state' in l) return l.state === 'loading' ? (eda ? 'Reading the EasyEDA file…' : `Drawing the ${what} with KiCad…`) : `Couldn’t draw this version: ${l.message}`
+    if ('state' in l) return l.state === 'loading' ? (eda ? `Reading the ${source === 'altium' ? 'Altium' : 'EasyEDA'} file…` : `Drawing the ${what} with KiCad…`) : `Couldn’t draw this version: ${l.message}`
     switch (l.status) {
       case 'ok':
         // An EasyEDA file without this sheet or board (added or removed in the other version).
@@ -899,7 +908,7 @@ export default function KicadDiff({ repoId, file, fill = false, wheelZoom = fals
         {kicadVersion && <span className="muted">Drawn by KiCad {kicadVersion}</span>}
         {edaFormat && (
           <span className="muted" title={edaNotes.join('\n') || undefined}>
-            Drawn by DiffStation from EasyEDA {edaFormat === 'pro' ? 'Pro' : 'Standard'}
+            {edaFormat === 'altium' ? 'Drawn by DiffStation from Altium (with altiumts)' : `Drawn by DiffStation from EasyEDA ${edaFormat === 'pro' ? 'Pro' : 'Standard'}`}
             {edaNotes.length > 0 ? ' · some parts not drawn' : ''}
           </span>
         )}

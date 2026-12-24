@@ -103,6 +103,8 @@ const BY_EXT: Record<string, Entry> = {
   epcb: ['PCB', 'EasyEDA Pro board', 145],
   esym: ['SYM', 'EasyEDA Pro symbol', 205],
   efoo: ['FOOT', 'EasyEDA Pro footprint', 145],
+  schdoc: ['SCH', 'Altium schematic', 205],
+  pcbdoc: ['PCB', 'Altium board', 145],
   nsh: ['NSIS', 'NSIS script', 0],
   nsi: ['NSIS', 'NSIS script', 0]
 }

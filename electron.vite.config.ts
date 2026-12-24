@@ -16,7 +16,8 @@ const injectCsp: Plugin = {
 }
 
 export default defineConfig({
-  main: { plugins: [externalizeDepsPlugin()] },
+  // altiumts is ESM-only: bundled into the main process (loaded when an Altium file is first drawn).
+  main: { plugins: [externalizeDepsPlugin({ exclude: ['altiumts'] })] },
   preload: { plugins: [externalizeDepsPlugin()] },
   renderer: { plugins: [react(), injectCsp, pdfjsAssets(__dirname)] }
 })
