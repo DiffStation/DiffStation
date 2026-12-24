@@ -151,6 +151,8 @@ DiffStation's code and look are its own. Please don't copy code, icons, images o
 
 Thanks to [Omar Faruk](https://github.com/omar-faruk), whose suggestion of the name DiffDesk led to DiffStation.
 
+Thanks to [tscircuit](https://github.com/tscircuit) and the contributors of [altiumts](https://github.com/tscircuit/altiumts) (MIT), whose parser and SVG renderer let DiffStation show Altium schematics and boards.
+
 ## License
 
 DiffStation is free software: you can redistribute it and/or modify it under the terms of the [GNU General Public License](LICENSE) as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.

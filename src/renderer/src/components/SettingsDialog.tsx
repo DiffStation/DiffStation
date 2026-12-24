@@ -1338,6 +1338,17 @@ function AboutSection() {
         </a>
         , whose suggestion of the name DiffDesk led to DiffStation.
       </p>
+      <p className="settings-value">
+        Thanks to{' '}
+        <a href="https://github.com/tscircuit" target="_blank" rel="noreferrer">
+          tscircuit
+        </a>{' '}
+        and the contributors of{' '}
+        <a href="https://github.com/tscircuit/altiumts" target="_blank" rel="noreferrer">
+          altiumts
+        </a>{' '}
+        (MIT), whose parser and SVG renderer let DiffStation show Altium schematics and boards.
+      </p>
 
       <h3 className="settings-sub">License</h3>
       <p className="settings-value">
